@@ -37,4 +37,4 @@ async def on_message(message):
             await message.channel.send(response_functional)
 
 def run_bot():
-    client.run(SystemConfig.DISCORD_BOT_TOKEN)
+    client.run(SystemConfig.DISCORD_BOT_TOKEN) 
