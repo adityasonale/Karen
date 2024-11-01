@@ -1,0 +1,93 @@
+import torch
+from utils import KarenDataset, preprocessing, tensors_from_sentence, pad_single_sentence
+from torch.nn.utils.rnn import pad_sequence
+from models.karenV2_1_intent_classifier import KarenIntentClassifier
+from settings import *
+from modules.speech_recognition_module import Listen
+from modules.response_module import Speak
+import json
+import random
+from modules.function_module import FunctionExecution
+
+# Chatbot class with persistent dataset and model
+class Karen:
+    def __init__(self, model_path):
+        # Load dataset and model once during initialization
+        self.dataset = KarenDataset()
+        self.model = self.load_model(model_path)
+        self.model.eval()
+
+        with open(DatasetConfig.BASE_DATASET_PATH) as f:
+            intents = json.load(f)['intents']
+            self.intents_dict = {intent['tag']: intent['responses'] for intent in intents}
+
+
+    def load_model(self, model_path):
+        # Loading the model only once
+
+        model = KarenIntentClassifier(
+            vocab_size=self.dataset.index_count, 
+            embedding_dim=ModelConfig.EMBEDDING_DIM, 
+            n_layers=ModelConfig.NUM_LAYERS,
+            hidden_size=ModelConfig.HIDDEN_SIZE,
+            num_classes=ModelConfig.NUM_CLASSES
+        )
+        model.load_state_dict(torch.load(model_path, weights_only=True))
+        return model.to(DeviceConfig.DEVICE)
+
+    def predict_intent(self, sentence):
+        # Preprocess the input sentence
+        sentence = preprocessing(sentence)
+
+        # Convert sentence to tensor
+        sentence_tensor = tensors_from_sentence(sentence=sentence, dataset_class=self.dataset)
+
+        # Pad the sentence tensor
+        padded_sentence_tensor = pad_single_sentence(sentence=sentence_tensor, max_length=self.dataset.max_sentence_length, padding_token=0)
+
+        # Prepare input for the model
+        input_tensor = padded_sentence_tensor.view(1, -1).to(DeviceConfig.DEVICE)
+
+        # Perform prediction
+        with torch.no_grad():
+            prediction = self.model(input_tensor)
+            predicted_class = torch.argmax(prediction, dim=1)
+
+        # Get intent from predicted class index
+        intent = DatasetConfig.idx_to_intent[predicted_class.item()]
+        functional = DatasetConfig.intent_to_functionality.get(intent)
+        return intent, functional
+    
+    def get_intent_response(self, intent_tag):
+
+        if intent_tag in self.intents_dict:
+            # Select a random response from the list of responses
+            return random.choice(self.intents_dict[intent_tag])
+        return "Sorry, I don't understand."
+
+
+# Main function to interact with the chatbot
+def run():
+    # Initialize chatbot (this loads the dataset and model once)
+    chatbot = Karen(model_path='./saved_models/first_model_acc100_100.pth')
+
+    while True:
+        # Get user input
+        # user_input = input("You: ")
+        query = Listen()
+
+        # Exit condition
+        if query.lower() in ['exit', 'quit']:
+            print("Exiting Karen...")
+            Speak("goodbye sir...")
+            break
+
+        # Get the predicted intent
+        intent, functional = chatbot.predict_intent(query)
+        response = chatbot.get_intent_response(intent)
+        Speak(response)
+        if functional:
+            FunctionExecution(intent)
+
+if __name__ == "__main__":
+    run()
