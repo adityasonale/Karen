@@ -7,7 +7,7 @@ import torch.optim as optim
 from utils import KarenDataset
 from datetime import datetime
 
-from models.karenV2_1_intent_classifier import KarenIntentClassifier
+from models.karenV2_1_intent_classifier import KarenIntentClassifier, KarenIntentClassifierSelfAttention
 
 # Loading Training Tensors
 
@@ -103,7 +103,7 @@ def main():
 
     dataset = KarenDataset()
 
-    trainer = KarenTrainer(model=KarenIntentClassifier(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, n_layers=ModelConfig.NUM_LAYERS,hidden_size=ModelConfig.HIDDEN_SIZE,num_classes=ModelConfig.NUM_CLASSES))
+    trainer = KarenTrainer(model=KarenIntentClassifierSelfAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, n_layers=ModelConfig.NUM_LAYERS,hidden_size=ModelConfig.HIDDEN_SIZE,num_classes=ModelConfig.NUM_CLASSES))
 
     X_train = torch.load("./datasets/tensor_dataset/X_train.pt")
     y_train = torch.load("./datasets/tensor_dataset/y_train.pt")

@@ -35,3 +35,43 @@ class KarenIntentClassifier(nn.Module):
         x = self.fc_layer(final_hidden_state)
 
         return x
+    
+
+class KarenIntentClassifierSelfAttention(nn.Module):
+    def __init__(self, vocab_size, embedding_dim, n_layers, hidden_size,num_classes):
+        super(KarenIntentClassifier, self).__init__()
+
+        self.embedding_dim = embedding_dim
+
+        self.key_W = nn.Parameter(torch.zeros(embedding_dim, embedding_dim))   # Key matrix weight initialisation (seq len X embedding dim)
+        self.query_W = nn.Parameter(torch.zeros(embedding_dim, embedding_dim)) # query matrix initialisation (seq len X embedding dim)
+        self.value_W = nn.Parameter(torch.zeros(embedding_dim, embedding_dim)) # value matrix initialisation (seq len X embedding dim)
+
+        # there wont be any need for LSTM Layer.
+
+        self.softmax_layer = nn.LogSoftmax(dim=1)
+        self.fc_layer = nn.Linear(self.embedding_dim, num_classes)
+
+    def forward(self, x):
+
+        x = self.embedding_layer(x)
+
+        # Getting Key, Query and Value Matrix for each of x
+
+        key_matrix = torch.bmm(x, self.key_W)
+        query_matrix = torch.bmm(x, self.query_W)
+        value_matrix = torch.bmm(x, self.value_W)
+
+        # Attention mechanism will be implemented here.
+
+        attention_score = torch.bmm(key_matrix, query_matrix.transpose(1,2)) / self.embedding_dim**2
+
+        attention_weights = self.softmax_layer(attention_score)
+
+        context_vector = torch.bmm(attention_weights, value_matrix)
+
+        pooled_output = context_vector.mean(dim=1)
+
+        x = self.fc_layer(pooled_output)
+
+        return x

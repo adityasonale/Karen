@@ -5,7 +5,7 @@ from karen_tensor_pipeline.tensor_creation import KarenTrainingTensor
 from karen import run
 from settings import *
 from train import KarenTrainer
-from models.karenV2_1_intent_classifier import KarenIntentClassifier
+from models.karenV2_1_intent_classifier import KarenIntentClassifier, KarenIntentClassifierSelfAttention
 from utils import KarenDataset
 from discordwebhook import Discord # type: ignore
 from modules import discord_bot

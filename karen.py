@@ -15,7 +15,9 @@ class Karen:
         # Load dataset and model once during initialization
         self.dataset = KarenDataset()
         self.model = self.load_model(model_path)
-        self.model.eval()
+
+        if self.model is not None:
+            self.model.eval()
 
         with open(DatasetConfig.BASE_DATASET_PATH) as f:
             intents = json.load(f)['intents']
@@ -25,15 +27,17 @@ class Karen:
     def load_model(self, model_path):
         # Loading the model only once
 
-        model = KarenIntentClassifier(
-            vocab_size=self.dataset.index_count, 
-            embedding_dim=ModelConfig.EMBEDDING_DIM, 
-            n_layers=ModelConfig.NUM_LAYERS,
-            hidden_size=ModelConfig.HIDDEN_SIZE,
-            num_classes=ModelConfig.NUM_CLASSES
-        )
-        model.load_state_dict(torch.load(model_path, weights_only=True))
-        return model.to(DeviceConfig.DEVICE)
+        if os.path.exists(model_path):
+            model = KarenIntentClassifier(
+                vocab_size=self.dataset.index_count, 
+                embedding_dim=ModelConfig.EMBEDDING_DIM, 
+                n_layers=ModelConfig.NUM_LAYERS,
+                hidden_size=ModelConfig.HIDDEN_SIZE,
+                num_classes=ModelConfig.NUM_CLASSES
+            )
+            model.load_state_dict(torch.load(model_path, weights_only=True))
+            return model.to(DeviceConfig.DEVICE)
+        return None
 
     def predict_intent(self, sentence):
         # Preprocess the input sentence
