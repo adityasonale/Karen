@@ -4,7 +4,7 @@ from modules.function_module import FunctionExecution
 from karen import Karen, run
 
 client = discord.Client(intents=discord.Intents.default())
-chatbot = Karen(model_path='./saved_models/first_model_acc100_100.pth')
+chatbot = Karen(model_path='./saved_models/first_model_acc99_99.pth')
 
 @client.event
 async def on_ready():

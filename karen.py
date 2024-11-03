@@ -1,7 +1,7 @@
 import torch
 from utils import KarenDataset, preprocessing, tensors_from_sentence, pad_single_sentence
 from torch.nn.utils.rnn import pad_sequence
-from models.karenV2_1_intent_classifier import KarenIntentClassifier
+from models.karenV2_1_intent_classifier import KarenIntentClassifierSelfAttention
 from settings import *
 from modules.speech_recognition_module import Listen
 from modules.response_module import Speak
@@ -28,7 +28,7 @@ class Karen:
         # Loading the model only once
 
         if os.path.exists(model_path):
-            model = KarenIntentClassifier(
+            model = KarenIntentClassifierSelfAttention(
                 vocab_size=self.dataset.index_count, 
                 embedding_dim=ModelConfig.EMBEDDING_DIM, 
                 n_layers=ModelConfig.NUM_LAYERS,
@@ -73,7 +73,7 @@ class Karen:
 # Main function to interact with the chatbot
 def run():
     # Initialize chatbot (this loads the dataset and model once)
-    chatbot = Karen(model_path='./saved_models/first_model_acc100_100.pth')
+    chatbot = Karen(model_path='./saved_models/first_model_acc99_99.pth')
 
     while True:
         # Get user input

@@ -39,7 +39,7 @@ class KarenIntentClassifier(nn.Module):
 
 class KarenIntentClassifierSelfAttention(nn.Module):
     def __init__(self, vocab_size, embedding_dim, n_layers, hidden_size,num_classes):
-        super(KarenIntentClassifier, self).__init__()
+        super(KarenIntentClassifierSelfAttention, self).__init__()
 
         self.embedding_dim = embedding_dim
 
@@ -51,16 +51,20 @@ class KarenIntentClassifierSelfAttention(nn.Module):
 
         self.softmax_layer = nn.LogSoftmax(dim=1)
         self.fc_layer = nn.Linear(self.embedding_dim, num_classes)
+        self.embedding_layer = nn.Embedding(vocab_size, embedding_dim)
+
 
     def forward(self, x):
 
         x = self.embedding_layer(x)
 
+        batch_size = x.shape[0]
+
         # Getting Key, Query and Value Matrix for each of x
 
-        key_matrix = torch.bmm(x, self.key_W)
-        query_matrix = torch.bmm(x, self.query_W)
-        value_matrix = torch.bmm(x, self.value_W)
+        key_matrix = torch.bmm(x, self.key_W.unsqueeze(0).expand(batch_size, -1, -1))
+        query_matrix = torch.bmm(x, self.query_W.unsqueeze(0).expand(batch_size, -1, -1))
+        value_matrix = torch.bmm(x, self.value_W.unsqueeze(0).expand(batch_size, -1, -1))
 
         # Attention mechanism will be implemented here.
 
