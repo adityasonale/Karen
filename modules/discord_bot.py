@@ -1,7 +1,7 @@
 import discord
 from settings import SystemConfig
 from modules.function_module import FunctionExecution
-from karen import Karen
+from karen import Karen, run
 
 client = discord.Client(intents=discord.Intents.default())
 chatbot = Karen(model_path='./saved_models/first_model_acc100_100.pth')
@@ -30,6 +30,15 @@ async def on_message(message):
 
     print(f"Karen : {response}")
     await message.channel.send(response)
+
+    if intent == 'deactivate_bot_mode':
+        await client.close()
+        run()
+        return
+    
+    elif intent == 'switch_to_bot_mode':
+        await message.channel.send("Already on Bot Mode")
+        functional = False
 
     if functional:
         response_functional = FunctionExecution(intent)

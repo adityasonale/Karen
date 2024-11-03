@@ -30,7 +30,9 @@ class DatasetConfig:
         'battery_level': 13,
         'cpu_temperature': 14,
         'activate_gesture_recognition': 15,
-        'deactivate_gesture_recognition': 16
+        'deactivate_gesture_recognition': 16,
+        'switch_to_bot_mode': 17,
+        'deactivate_bot_mode': 18
     }
 
     idx_to_intent = {
@@ -50,7 +52,9 @@ class DatasetConfig:
         13: 'battery_level',
         14: 'cpu_temperature',
         15: 'activate_gesture_recognition',
-        16: 'deactivate_gesture_recognition'
+        16: 'deactivate_gesture_recognition',
+        17: 'switch_to_bot_mode',
+        18: 'deactivate_bot_mode'
     }
 
     intent_to_functionality = {
@@ -70,7 +74,10 @@ class DatasetConfig:
         'battery_level': True,
         'cpu_temperature': True,
         'activate_gesture_recognition': True,
-        'deactivate_gesture_recognition': True
+        'deactivate_gesture_recognition': True,
+        'deactivate_bot_mode': True,
+        'switch_to_bot_mode': True
+
     }
 
 class ModelConfig(DatasetConfig):

@@ -89,7 +89,10 @@ def run():
         # Get the predicted intent
         intent, functional = chatbot.predict_intent(query)
         response = chatbot.get_intent_response(intent)
+        print("Intent:",intent)
         Speak(response)
+        if intent == 'chatbot_goodbye':
+            functional = False
         if functional:
             FunctionExecution(intent)
 

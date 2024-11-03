@@ -3,7 +3,9 @@ from modules.response_module import Speak
 import webbrowser
 import time
 import psutil
-
+import discord
+import asyncio
+from settings import SystemConfig
 
 def Time():
     strTime = datetime.datetime.now().strftime("%H:%M:%S")
@@ -71,6 +73,40 @@ def Battery_status():
             Speak("Requesting you to please plug in")
         time.sleep(900)
 
+# def BotMode(intent):
+
+#     async def stop_bot():
+#         # This function stops the bot asynchronously
+#         await client.close()
+
+
+#     async def run_bot():
+#         try:
+#             # Run the bot asynchronously, waiting for it to start
+#             client.run(SystemConfig.DISCORD_BOT_TOKEN) 
+#         except KeyboardInterrupt:
+#             # Handle bot shutdown on a keyboard interrupt
+#             print("Shutting down bot...")
+#             await client.close()
+#         except Exception as e:
+#             # Handle any other exceptions that might occur
+#             print(f"An error occurred: {e}")
+#             await client.close()
+
+#     client = discord.Client(intents=discord.Intents.default())
+
+#     @client.event
+#     async def on_ready():
+#         print('Hello {0.user}!'.format(client))
+#         await client.change_presence(activity=discord.Game('_scan help'))
+
+#     if intent == 'switch_to_bot_mode':
+#         asyncio.run(run_bot())
+
+#     if intent == 'deactivate_bot_mode':
+#         asyncio.run(stop_bot())
+
+
 def FunctionExecution(intent):
     if intent == 'date':
         response = Date()
@@ -92,6 +128,12 @@ def FunctionExecution(intent):
 
     elif intent == 'battery_level':
         response = BatteryLevel()
+
+    # elif intent == 'switch_to_bot_mode':
+    #     response = BotMode('switch_to_bot_mode')
+
+    # elif intent == 'deactivate_bot_mode':
+    #     response = BotMode('deactivate_bot_mode')
 
     # elif intent == 'deactivate_gesture_recognition':
     #     deactivate_gesture_recognition()
