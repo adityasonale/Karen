@@ -7,7 +7,7 @@ import torch.optim as optim
 from utils import KarenDataset
 from datetime import datetime
 
-from models.karenV2_1_intent_classifier import KarenIntentClassifier, KarenIntentClassifierSelfAttention
+from models.karenV2_1_intent_classifier import KarenIntentClassifier, KarenIntentClassifierSelfAttention, KarenIntentClassifierMultiHeadAttention
 
 # Loading Training Tensors
 
@@ -73,8 +73,8 @@ class KarenTrainer:
                     # Update progress bar with current loss and accuracy
                     tepoch.set_postfix(loss=running_loss/total, accuracy=100*correct/total)
 
-        print(f"Epoch {epoch+1}/{self.epochs}, Loss: {running_loss/total:.4f}, Accuracy: {100*correct/total:.2f}%")
-        self.accuracy = int(100*correct/total)
+            print(f"Epoch {epoch+1}/{self.epochs}, Loss: {running_loss/total:.4f}, Accuracy: {100*correct/total:.2f}%")
+            self.accuracy = int(100*correct/total)
 
     def save_model(self,model_name):
 
@@ -102,7 +102,7 @@ def main():
 
     dataset = KarenDataset()
 
-    trainer = KarenTrainer(model=KarenIntentClassifierSelfAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, n_layers=ModelConfig.NUM_LAYERS,hidden_size=ModelConfig.HIDDEN_SIZE,num_classes=ModelConfig.NUM_CLASSES))
+    trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM,hidden_size=ModelConfig.HIDDEN_SIZE,num_classes=ModelConfig.NUM_CLASSES, num_heads=5))
 
     X_train = torch.load("./datasets/tensor_dataset/X_train.pt")
     y_train = torch.load("./datasets/tensor_dataset/y_train.pt")

@@ -31,8 +31,8 @@ class Karen:
             model = KarenIntentClassifierSelfAttention(
                 vocab_size=self.dataset.index_count, 
                 embedding_dim=ModelConfig.EMBEDDING_DIM, 
-                n_layers=ModelConfig.NUM_LAYERS,
-                hidden_size=ModelConfig.HIDDEN_SIZE,
+                # n_layers=ModelConfig.NUM_LAYERS,
+                # hidden_size=ModelConfig.HIDDEN_SIZE,
                 num_classes=ModelConfig.NUM_CLASSES
             )
             model.load_state_dict(torch.load(model_path, weights_only=True))

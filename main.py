@@ -5,7 +5,7 @@ from karen_tensor_pipeline.tensor_creation import KarenTrainingTensor
 from karen import run
 from settings import *
 from train import KarenTrainer
-from models.karenV2_1_intent_classifier import  KarenIntentClassifierSelfAttention
+from models.karenV2_1_intent_classifier import  KarenIntentClassifierSelfAttention, KarenIntentClassifierMultiHeadAttention
 from utils import KarenDataset
 from discordwebhook import Discord # type: ignore
 from modules import discord_bot
@@ -24,7 +24,7 @@ def train_model():
     print("Starting training pipeline...")
     dataset = KarenDataset()
 
-    trainer = KarenTrainer(model=KarenIntentClassifierSelfAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, n_layers=ModelConfig.NUM_LAYERS,hidden_size=ModelConfig.HIDDEN_SIZE,num_classes=ModelConfig.NUM_CLASSES))
+    trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM,num_classes=ModelConfig.NUM_CLASSES, num_heads=4))
 
     X_train = torch.load("./datasets/tensors/X_train.pt", weights_only=True)
     y_train = torch.load("./datasets/tensors/y_train.pt", weights_only=True)
