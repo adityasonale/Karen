@@ -39,16 +39,17 @@ def train_model(model_name, model_type=None):
     trainer.train(dataloader)
     trainer.save_model(model_name=model_name, model_type=model_type)
 
-def start_karen():
+def start_karen(model_name):
     print("💻 Initializing system... Please hold on.")
-    run()
+    run(model_name)
 
 def main():
 
     parser = argparse.ArgumentParser(description="Karen AI Command Line Interface")
     parser.add_argument('action', choices=['update-dataset', 'train', 'online', 'bot-online'], help='Action to perform')
     parser.add_argument('--model', choices=['multi-head','self-attention'], help='Model type.')
-    parser.add_argument('model_name', type=str, help='Name of the model')
+    parser.add_argument('--model-name', type=str, help='Name of the model')
+    parser.add_argument('--load-model', type=str, help='Path to the pre-trained model to load (optional)')
 
     args = parser.parse_args()
 
@@ -68,7 +69,7 @@ def main():
         discord.post(content="Karen v2.1 Training Complete.")
         
     elif args.action == 'online':
-        start_karen()
+        start_karen(model_name=args.load_model)
 
     elif args.action == 'bot-online':
         discord_bot.run_bot()

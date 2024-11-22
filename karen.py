@@ -1,7 +1,7 @@
 import torch
 from utils import KarenDataset, preprocessing, tensors_from_sentence, pad_single_sentence
 from torch.nn.utils.rnn import pad_sequence
-from models.karenV2_1_intent_classifier import KarenIntentClassifierSelfAttention
+from models.karenV2_1_intent_classifier import KarenIntentClassifierSelfAttention, KarenIntentClassifier, KarenIntentClassifierMultiHeadAttention
 from settings import *
 from modules.speech_recognition_module import Listen
 from modules.response_module import Speak
@@ -28,13 +28,29 @@ class Karen:
         # Loading the model only once
 
         if os.path.exists(model_path):
-            model = KarenIntentClassifierSelfAttention(
-                vocab_size=self.dataset.index_count, 
-                embedding_dim=ModelConfig.EMBEDDING_DIM, 
-                # n_layers=ModelConfig.NUM_LAYERS,
-                # hidden_size=ModelConfig.HIDDEN_SIZE,
-                num_classes=ModelConfig.NUM_CLASSES
-            )
+            model_type = model_path.split('_')[-1][:-4]
+
+            if model_type == 'self-attention':
+                model = KarenIntentClassifierSelfAttention(
+                    vocab_size=self.dataset.index_count, 
+                    embedding_dim=ModelConfig.EMBEDDING_DIM, 
+                    num_classes=ModelConfig.NUM_CLASSES
+                )
+            elif model_type == 'multi-head':
+                model = KarenIntentClassifierMultiHeadAttention(
+                    vocab_size=self.dataset.index_count, 
+                    embedding_dim=ModelConfig.EMBEDDING_DIM, 
+                    num_heads=4,
+                    num_classes=ModelConfig.NUM_CLASSES
+                )
+            else:
+                model = KarenIntentClassifier(
+                    vocab_size=self.dataset.index_count, 
+                    embedding_dim=ModelConfig.EMBEDDING_DIM, 
+                    n_layers=ModelConfig.NUM_LAYERS,
+                    hidden_size=ModelConfig.HIDDEN_SIZE,
+                    num_classes=ModelConfig.NUM_CLASSES
+                )
             model.load_state_dict(torch.load(model_path, weights_only=True))
             return model.to(DeviceConfig.DEVICE)
         return None
@@ -71,9 +87,9 @@ class Karen:
 
 
 # Main function to interact with the chatbot
-def run():
+def run(model_name):
     # Initialize chatbot (this loads the dataset and model once)
-    chatbot = Karen(model_path='./saved_models/first_model_acc99_99.pth')
+    chatbot = Karen(model_path=f'./saved_models/{model_name}.pth')
 
     while True:
         # Get user input

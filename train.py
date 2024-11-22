@@ -86,8 +86,7 @@ class KarenTrainer:
         model (torch.nn.Module): The trained model to be saved.
         """
 
-        model_name = f"{model_name}_acc{self.accuracy}"
-        save_path = os.path.join(ModelConfig.MODEL_CHECKPOINT, f"{model_name}_{model_type}_{self.accuracy}.pth")
+        save_path = os.path.join(ModelConfig.MODEL_CHECKPOINT, f"{model_name}_{self.accuracy}_{model_type}.pth")
 
         # Check if the model file already exists
         if os.path.exists(save_path):

@@ -33,7 +33,7 @@ async def on_message(message):
 
     if intent == 'deactivate_bot_mode':
         await client.close()
-        run()
+        run(model_name='first_model_acc99_99')
         return
     
     elif intent == 'switch_to_bot_mode':

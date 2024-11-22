@@ -148,5 +148,4 @@ class KarenIntentClassifierMultiHeadAttention(nn.Module):
         pooled_output = attn_output.mean(dim=1)
 
         output = self.fc_layer(pooled_output)
-        print(f"Printing output shape : {pooled_output.shape}")
         return output
