@@ -5,7 +5,7 @@ from karen_tensor_pipeline.tensor_creation import KarenTrainingTensor
 from karen import run
 from settings import *
 from train import KarenTrainer
-from models.karenV2_1_intent_classifier import  KarenIntentClassifierSelfAttention, KarenIntentClassifierMultiHeadAttention
+from models.karenV2_1_intent_classifier import  KarenIntentClassifierSelfAttention, KarenIntentClassifierMultiHeadAttention, KarenIntentClassifier
 from utils import KarenDataset
 from discordwebhook import Discord # type: ignore
 from modules import discord_bot
@@ -20,11 +20,16 @@ def update_dataset():
     except Exception as e:
         print(f"An error occurred in the main process: {e}")
 
-def train_model():
+def train_model(model_name, model_type=None):
     print("Starting training pipeline...")
     dataset = KarenDataset()
 
-    trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM,num_classes=ModelConfig.NUM_CLASSES, num_heads=4))
+    if model_type == 'multi-head':
+        trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM,num_classes=ModelConfig.NUM_CLASSES, num_heads=4))
+    elif model_type == 'self-attention':
+        trainer = KarenTrainer(model=KarenIntentClassifierSelfAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, num_classes=ModelConfig.NUM_CLASSES))
+    else:
+        trainer = KarenTrainer(model=KarenIntentClassifier(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, num_classes=ModelConfig.NUM_CLASSES, hidden_size=ModelConfig.HIDDEN_SIZE, bidirectional=True, n_layers=ModelConfig.NUM_LAYERS))
 
     X_train = torch.load("./datasets/tensors/X_train.pt", weights_only=True)
     y_train = torch.load("./datasets/tensors/y_train.pt", weights_only=True)
@@ -32,15 +37,18 @@ def train_model():
     dataloader = trainer.create_tensor_dataset(X_train,y_train)
 
     trainer.train(dataloader)
-    trainer.save_model("first_model")
+    trainer.save_model(model_name=model_name, model_type=model_type)
 
 def start_karen():
     print("💻 Initializing system... Please hold on.")
     run()
 
 def main():
+
     parser = argparse.ArgumentParser(description="Karen AI Command Line Interface")
     parser.add_argument('action', choices=['update-dataset', 'train', 'online', 'bot-online'], help='Action to perform')
+    parser.add_argument('--model', choices=['multi-head','self-attention'], help='Model type.')
+    parser.add_argument('model_name', type=str, help='Name of the model')
 
     args = parser.parse_args()
 
@@ -50,7 +58,12 @@ def main():
         discord.post(content="Database Updated for Karen v2.1.")
 
     elif args.action == 'train':
-        train_model()
+        if args.model == 'multi-head':
+            train_model(model_name=args.model_name,model_type='multi-head')
+        elif args.model == 'self-attention':
+            train_model(model_name=args.model_name, model_type='self-attention')
+        else:
+            train_model(model_name=args.model_name)
         discord = Discord(url=SystemConfig.DISCORD_URL)
         discord.post(content="Karen v2.1 Training Complete.")
         

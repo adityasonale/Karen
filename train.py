@@ -76,7 +76,7 @@ class KarenTrainer:
             print(f"Epoch {epoch+1}/{self.epochs}, Loss: {running_loss/total:.4f}, Accuracy: {100*correct/total:.2f}%")
             self.accuracy = int(100*correct/total)
 
-    def save_model(self,model_name):
+    def save_model(self,model_name, model_type):
 
         """
         Saves a PyTorch model to the specified path.
@@ -87,7 +87,7 @@ class KarenTrainer:
         """
 
         model_name = f"{model_name}_acc{self.accuracy}"
-        save_path = os.path.join(ModelConfig.MODEL_CHECKPOINT, f"{model_name}_{self.accuracy}.pth")
+        save_path = os.path.join(ModelConfig.MODEL_CHECKPOINT, f"{model_name}_{model_type}_{self.accuracy}.pth")
 
         # Check if the model file already exists
         if os.path.exists(save_path):
