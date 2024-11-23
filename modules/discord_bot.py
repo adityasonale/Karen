@@ -4,7 +4,7 @@ from modules.function_module import FunctionExecution
 from karen import Karen, run
 
 client = discord.Client(intents=discord.Intents.default())
-chatbot = Karen(model_path='./saved_models/first_model_acc99_99.pth')
+chatbot = Karen(model_path='./saved_models/first_model_98_self-attention.pth')
 
 @client.event
 async def on_ready():
@@ -33,7 +33,7 @@ async def on_message(message):
 
     if intent == 'deactivate_bot_mode':
         await client.close()
-        run(model_name='first_model_acc99_99')
+        run(model_name='first_model_98_self-attention')
         return
     
     elif intent == 'switch_to_bot_mode':
