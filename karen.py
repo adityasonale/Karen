@@ -53,6 +53,8 @@ class Karen:
                 )
             model.load_state_dict(torch.load(model_path, weights_only=True))
             return model.to(DeviceConfig.DEVICE)
+        
+        print("Model path does not exist...")
         return None
 
     def predict_intent(self, sentence):
