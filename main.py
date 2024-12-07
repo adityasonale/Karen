@@ -1,9 +1,11 @@
 import argparse
-import sys
 from settings import *
 from discordwebhook import Discord # type: ignore
 from modules.discord_bot import DiscordBot
 from controller import start_karen, update_dataset, train_model, run_discord_bot
+from dotenv import load_dotenv
+
+load_dotenv()
 
 def main():
 
@@ -25,7 +27,7 @@ def main():
             train_model(model_name=args.model_name, model_type='self-attention')
         else:
             train_model(model_name=args.model_name)
-        discord = Discord(url=SystemConfig.DISCORD_URL)
+        discord = Discord(url=os.getenv('DISCORD_URL'))
         discord.post(content="Karen v2.1 Training Complete.")
         
     elif args.action == 'online':

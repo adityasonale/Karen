@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 
+# Defining Variables.
 
 class KarenIntentClassifier(nn.Module):
     def __init__(self, vocab_size, embedding_dim, n_layers, hidden_size,num_classes ,bidirectional=True):
@@ -92,7 +93,10 @@ class KarenIntentClassifierMultiHeadAttention(nn.Module):
         # concatenate the results.
         # Get results.
 
-        assert embedding_dim % num_heads == 0, "Embedding dimension must be divisible by the number of heads"
+        embedding_dim = int(embedding_dim)  # Ensure it's an integer
+        num_heads = int(num_heads)   
+
+        assert (embedding_dim % num_heads == 0), "Embedding dimension must be divisible by the number of heads"
 
         self.embedding_dim = embedding_dim
         self.num_heads = num_heads

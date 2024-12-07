@@ -3,9 +3,6 @@ from modules.response_module import Speak
 import webbrowser
 import time
 import psutil
-import discord
-import asyncio
-from settings import SystemConfig
 
 def Time():
     strTime = datetime.datetime.now().strftime("%H:%M:%S")
