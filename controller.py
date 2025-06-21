@@ -1,91 +1,87 @@
-from karen_tensor_pipeline.dataset_creation import DatasetCreation
-from karen_tensor_pipeline.tensor_creation import KarenTrainingTensor
-from karen import run, Karen
-from settings import *
-from train import KarenTrainer
-from models.karenV2_1_intent_classifier import  KarenIntentClassifierSelfAttention, KarenIntentClassifierMultiHeadAttention, KarenIntentClassifier
-from utils import KarenDataset
-from discordwebhook import Discord # type: ignore
-from modules.discord_bot import DiscordBot
-from modules.speech_recognition_module import Listen
+from llm.model import load_llm
+from llm.chains import conversation_chain, intent_classification_chain, conversation_with_content_chain
+from llm.document_loader import DocumentLoader
+
 from modules.response_module import Speak
-from modules.function_module import FunctionExecution
+from modules.speech_recognition_module import Listen
+from utils import preprocess_response
+from modules.discord_bot import DiscordBot
 
-from dotenv import load_dotenv
+import yaml
 
-load_dotenv()
-
-embedding_dim = int(os.getenv('EMBEDDING_DIM'))
-num_heads = int(os.getenv('NUM_HEADS'))
-num_classes = int(os.getenv('NUM_CLASSES'))
-n_layers= int(os.getenv('NUM_LAYERS'))
-hidden_size= int(os.getenv('HIDDEN_SIZE'))
-learning_rate = float(os.getenv('LEARNING_RATE'))
-epochs = int(os.getenv('NUM_EPOCHS'))
-batch_size = int(os.getenv('BATCH_SIZE'))
-
-def start_karen(model_name):
-    print("💻 Initializing system... Please hold on.")
-    # Initialize chatbot (this loads the dataset and model once)
-    chatbot = Karen(model_path=f'./saved_models/{model_name}.pth')
-
-    while True:
-        # Get user input
-        # user_input = input("You: ")
-        query = Listen()
-
-        # Exit condition
-        if query.lower() in ['exit', 'quit']:
-            print("Exiting Karen...")
-            Speak("goodbye sir...")
-            break
-
-        # Get the predicted intent
-        intent, functional = chatbot.predict_intent(query)
-        response = chatbot.get_intent_response(intent)
-        print("Intent:",intent)
-        Speak(response)
-        if intent == 'chatbot_goodbye':
-            functional = False
-        if functional:
-            result = FunctionExecution(intent)
-            if result == 'activate-bot-mode':
-                run_discord_bot()
-
-def update_dataset():
-    print("Updating dataset...")
-    try:
-        dataset = DatasetCreation()
-        dataset.create_dataset()
-        karen_dataset = KarenTrainingTensor(DatasetConfig.TRAINING_DATASET_PATH)
-        karen_dataset.create_tensors()
-        discord = Discord(url=os.getenv('DISCORD_URL'))
-        discord.post(content="Database Updated for Karen v2.1.")
-    except Exception as e:
-        print(f"An error occurred in the main process: {e}")
-
-def train_model(model_name, model_type=None):
-    print("Starting training pipeline...")
-    dataset = KarenDataset()
-
-    if model_type == 'multi-head':
-        trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=embedding_dim,num_classes=num_classes, num_heads=4))
-    elif model_type == 'self-attention':
-        trainer = KarenTrainer(model=KarenIntentClassifierSelfAttention(vocab_size=dataset.index_count, embedding_dim=embedding_dim, num_classes=num_classes))
-    else:
-        trainer = KarenTrainer(model=KarenIntentClassifier(vocab_size=dataset.index_count, embedding_dim=embedding_dim, num_classes=num_classes, hidden_size=hidden_size, bidirectional=True, n_layers=n_layers))
-
-    X_train = torch.load("./datasets/tensors/X_train.pt", weights_only=True)
-    y_train = torch.load("./datasets/tensors/y_train.pt", weights_only=True)
-
-    dataloader = trainer.create_tensor_dataset(X_train,y_train)
-
-    trainer.train(dataloader)
-    trainer.save_model(model_name=model_name, model_type=model_type)
+with open("config.yaml", "r") as file:
+    data = yaml.safe_load(file)
 
 
-def run_discord_bot(model_name:str='first_model_99_multi-head'):
+def run(mode="online", session_id="1"):
+    print("Loading LLM...")
+    model = load_llm()
+    print("Loading intent classification model...")
+    intent_classification_model = load_llm('roberta-intent')
+    print("LLM Loading Successful...")
+    llm_chain = conversation_chain(model)
+    content_llm_chain = conversation_with_content_chain(model)
+    is_awake = True
 
-    karen = Karen(model_path=f'./saved_models/{model_name}.pth')
-    karen_bot = DiscordBot(karen)
-    karen_bot.run()
+    document_me = data['document_paths']['me']
+    vdb_me = data["document_paths"]["vdb_dir"]
+
+    loader = DocumentLoader(directory_path=document_me, index_path=vdb_me)
+
+    vector_store = loader.create_or_load_vector_store()
+    
+    if mode == 'online':
+        while True:
+            try:
+                query = Listen()
+                # query = input("User: ")
+
+                if query == "":
+                    continue
+
+                elif query.lower() in data['wakeup_commands']:
+                    is_awake = True
+                    Speak("Now awake!")
+                    continue
+
+                elif query.lower() in data['sleep_commands']:
+                    is_awake = False
+                    Speak("Going to sleep")
+
+                # Exit condition
+                elif is_awake and query.lower() in ['exit', 'quit']:
+                    print("Exiting Karen...")
+                    # Speak("Goodbye Sir...")
+                    break
+                
+                # Generating Response
+                if is_awake:
+
+                    # Lower score = more similar
+                    docs = vector_store.similarity_search_with_score(query, k=3)
+
+                    for doc, score in docs:
+                        similarity = 1 - score  # Convert L2 distance to similarity (approx.)
+                        print(f"Similarity: {similarity:.2f}")
+                        print(doc.page_content)
+
+                    # Combine retrieved chunks into a single context string
+                    context = "\n\n".join([doc.page_content for doc, _ in docs])
+                    
+                    response = content_llm_chain.invoke({"query": query, "content":context})
+                    response = preprocess_response(response)
+                    Speak(response)
+                    # print("Karen : ", response)
+                    
+                    # Intent classification
+                    intent = intent_classification_model(query)
+
+                    print("Intent : ", intent)
+
+            except Exception as e:
+                print(f"Error: {e}")
+    
+    elif mode == 'chat':
+        print("Starting Karen in Discord bot mode...")
+        bot = DiscordBot() # Initialize the discord bot
+        bot.run()

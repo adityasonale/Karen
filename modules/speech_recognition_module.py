@@ -16,6 +16,10 @@ def Listen():
     except Exception as e:
         # print(e)
         print("Say that again please...")
+<<<<<<< HEAD
         return "None"
+=======
+        return ""
+>>>>>>> v3-dev
 
     return query

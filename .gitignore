@@ -1,1 +1,9 @@
+<<<<<<< HEAD
 .env
+=======
+.env
+llm/models/
+data/
+__pycache__/
+*.py[cod]
+>>>>>>> v3-dev

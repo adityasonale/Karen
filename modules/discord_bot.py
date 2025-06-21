@@ -1,55 +1,53 @@
 import discord
-from modules.function_module import FunctionExecution
-from karen import Karen
 import os
 from dotenv import load_dotenv
+from modules.function_module import FunctionExecution
+from utils import preprocess_response  # Assuming you have a utility function
+from llm.model import load_llm
+from llm.chains import conversation_chain  # Assuming you have these functions
 
 load_dotenv()
 
 class DiscordBot:
-  def __init__(self, model:Karen):
-    self.client = discord.Client(intents=discord.Intents.default())
-    self.chatbot =  model
-    
-    # Register event handlers
-    self.client.event(self.on_ready)
-    self.client.event(self.on_message)
+    def __init__(self):
+        print("Loading LLM...")
+        self.model = load_llm()
+        print("LLM Loading Successful...")
+        self.llm_chain = conversation_chain(self.model)
 
-  async def on_ready(self):
-    print(f'Hello {self.client.user}!')
-    await self.client.change_presence(activity=discord.Game('_scan help'))
+        self.client = discord.Client(intents=discord.Intents.default())
 
-  async def on_message(self, message):
-    # Ignore messages from the bot itself to prevent loops
-    if message.author == self.client.user:
-      return
+        # Register event handlers
+        self.client.event(self.on_ready)
+        self.client.event(self.on_message)
 
-    query = message.content
-    message_author = message.author
+    async def on_ready(self):
+        print(f'Logged in as {self.client.user}!')
+        await self.client.change_presence(activity=discord.Game('_scan help'))
 
-    if query.lower() in ['exit', 'quit']:
-      print("Exiting Bot Mode...")
-      await self.client.close()  # Close the bot gracefully
-      return
+    async def on_message(self, message):
+        if message.author == self.client.user:
+            return
 
-    intent, functional = self.chatbot.predict_intent(query)
-    response = self.chatbot.get_intent_response(intent)
+        query = message.content.strip()
 
-    print(f"Karen : {response}")
-    await message.channel.send(response)
+        if query.lower() in ['exit', 'quit']:
+            print("Exiting Chat Mode...")
+            await self.client.close()
+            return
 
-    if intent == 'deactivate_bot_mode':
-      await self.client.close()
-      return
+        try:
+            # response = self.llm_chain.invoke({"query": query})
+            response = self.llm_chain.invoke({"query": query, "memory":""})
+            processed_response = preprocess_response(response['text'])
 
-    elif intent == 'switch_to_bot_mode':
-      await message.channel.send("Already on Bot Mode")
-      functional = False
+            print(f"Karen: {processed_response}")
+            await message.channel.send(processed_response)
 
-    if functional:
-      response_functional = FunctionExecution(intent)
-      if response_functional is not None:
-        await message.channel.send(response_functional)
+        except Exception as e:
+            print(f"Error: {e}")
+            await message.channel.send("Oops! Something went wrong.")
 
-  def run(self):
-    self.client.run(os.getenv('DISCORD_BOT_TOKEN'))
+    def run(self):
+        discord_bot_token = os.getenv("DISCORD_BOT_TOKEN")
+        self.client.run(discord_bot_token)
