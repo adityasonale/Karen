@@ -1,0 +1,5 @@
+.env
+llm/models/
+data/
+__pycache__/
+*.py[cod]

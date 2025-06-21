@@ -1,0 +1,28 @@
+wakeup_commands: 
+  - "wake up karen"
+  - "wakeup karen"
+  - "Power on, karen!"
+
+sleep_commands:
+  - "sleep"
+  - "mute"
+  - "shutdown karen"
+  - "karen, go to sleep"
+  - "karen, power down"
+  - "Deactivate karen"
+  - "karen, standby mode"
+  - "karen, take a break"
+  - "karen, offline now"
+  - "karen, shut down sequence"
+  - "karen, rest mode"
+
+special_intents:
+  - intent: google_tab
+    keywords:
+      - "open google"
+      - "new tab"
+      - "search engine"
+
+document_paths:
+  me: "./data/documents/"
+  vdb_dir: "./data/vdbs/me/"
