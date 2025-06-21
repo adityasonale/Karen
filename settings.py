@@ -1,5 +1,4 @@
 
-
 MINICHAT_CONFIG = {
     "model_path" : r".\llm\models\MiniChat-1.5-3B",
     "max_new_tokens": 512,
