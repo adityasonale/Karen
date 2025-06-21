@@ -8,6 +8,17 @@ from modules.response_module import Speak
 import json
 import random
 from modules.function_module import FunctionExecution
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
+embedding_dim = int(os.getenv('EMBEDDING_DIM'))
+num_heads = int(os.getenv('NUM_HEADS'))
+num_classes = int(os.getenv('NUM_CLASSES'))
+n_layers= int(os.getenv('NUM_LAYERS'))
+hidden_size= int(os.getenv('HIDDEN_SIZE'))
+
 
 # Chatbot class with persistent dataset and model
 class Karen:
@@ -26,30 +37,29 @@ class Karen:
 
     def load_model(self, model_path):
         # Loading the model only once
-
         if os.path.exists(model_path):
             model_type = model_path.split('_')[-1][:-4]
 
             if model_type == 'self-attention':
                 model = KarenIntentClassifierSelfAttention(
                     vocab_size=self.dataset.index_count, 
-                    embedding_dim=ModelConfig.EMBEDDING_DIM, 
-                    num_classes=ModelConfig.NUM_CLASSES
+                    embedding_dim=embedding_dim, 
+                    num_classes=num_classes
                 )
             elif model_type == 'multi-head':
                 model = KarenIntentClassifierMultiHeadAttention(
                     vocab_size=self.dataset.index_count, 
-                    embedding_dim=ModelConfig.EMBEDDING_DIM, 
-                    num_heads=4,
-                    num_classes=ModelConfig.NUM_CLASSES
+                    embedding_dim=embedding_dim, 
+                    num_heads=num_heads,
+                    num_classes=num_classes
                 )
             else:
                 model = KarenIntentClassifier(
                     vocab_size=self.dataset.index_count, 
-                    embedding_dim=ModelConfig.EMBEDDING_DIM, 
-                    n_layers=ModelConfig.NUM_LAYERS,
-                    hidden_size=ModelConfig.HIDDEN_SIZE,
-                    num_classes=ModelConfig.NUM_CLASSES
+                    embedding_dim=embedding_dim, 
+                    n_layers=n_layers,
+                    hidden_size=hidden_size,
+                    num_classes=num_classes
                 )
             model.load_state_dict(torch.load(model_path, weights_only=True))
             return model.to(DeviceConfig.DEVICE)

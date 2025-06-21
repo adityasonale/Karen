@@ -1,7 +1,10 @@
 import discord
-from settings import SystemConfig
 from modules.function_module import FunctionExecution
 from karen import Karen
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class DiscordBot:
   def __init__(self, model:Karen):
@@ -49,4 +52,4 @@ class DiscordBot:
         await message.channel.send(response_functional)
 
   def run(self):
-    self.client.run(SystemConfig.DISCORD_BOT_TOKEN)
+    self.client.run(os.getenv('DISCORD_BOT_TOKEN'))

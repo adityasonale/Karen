@@ -11,6 +11,19 @@ from modules.speech_recognition_module import Listen
 from modules.response_module import Speak
 from modules.function_module import FunctionExecution
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
+embedding_dim = int(os.getenv('EMBEDDING_DIM'))
+num_heads = int(os.getenv('NUM_HEADS'))
+num_classes = int(os.getenv('NUM_CLASSES'))
+n_layers= int(os.getenv('NUM_LAYERS'))
+hidden_size= int(os.getenv('HIDDEN_SIZE'))
+learning_rate = float(os.getenv('LEARNING_RATE'))
+epochs = int(os.getenv('NUM_EPOCHS'))
+batch_size = int(os.getenv('BATCH_SIZE'))
+
 def start_karen(model_name):
     print("💻 Initializing system... Please hold on.")
     # Initialize chatbot (this loads the dataset and model once)
@@ -46,7 +59,7 @@ def update_dataset():
         dataset.create_dataset()
         karen_dataset = KarenTrainingTensor(DatasetConfig.TRAINING_DATASET_PATH)
         karen_dataset.create_tensors()
-        discord = Discord(url=SystemConfig.DISCORD_URL)
+        discord = Discord(url=os.getenv('DISCORD_URL'))
         discord.post(content="Database Updated for Karen v2.1.")
     except Exception as e:
         print(f"An error occurred in the main process: {e}")
@@ -56,11 +69,11 @@ def train_model(model_name, model_type=None):
     dataset = KarenDataset()
 
     if model_type == 'multi-head':
-        trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM,num_classes=ModelConfig.NUM_CLASSES, num_heads=4))
+        trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=embedding_dim,num_classes=num_classes, num_heads=4))
     elif model_type == 'self-attention':
-        trainer = KarenTrainer(model=KarenIntentClassifierSelfAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, num_classes=ModelConfig.NUM_CLASSES))
+        trainer = KarenTrainer(model=KarenIntentClassifierSelfAttention(vocab_size=dataset.index_count, embedding_dim=embedding_dim, num_classes=num_classes))
     else:
-        trainer = KarenTrainer(model=KarenIntentClassifier(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM, num_classes=ModelConfig.NUM_CLASSES, hidden_size=ModelConfig.HIDDEN_SIZE, bidirectional=True, n_layers=ModelConfig.NUM_LAYERS))
+        trainer = KarenTrainer(model=KarenIntentClassifier(vocab_size=dataset.index_count, embedding_dim=embedding_dim, num_classes=num_classes, hidden_size=hidden_size, bidirectional=True, n_layers=n_layers))
 
     X_train = torch.load("./datasets/tensors/X_train.pt", weights_only=True)
     y_train = torch.load("./datasets/tensors/y_train.pt", weights_only=True)

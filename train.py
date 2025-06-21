@@ -6,8 +6,20 @@ from tqdm import tqdm
 import torch.optim as optim
 from utils import KarenDataset
 from datetime import datetime
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from models.karenV2_1_intent_classifier import KarenIntentClassifier, KarenIntentClassifierSelfAttention, KarenIntentClassifierMultiHeadAttention
+
+embedding_dim = int(os.getenv('EMBEDDING_DIM'))
+num_heads = int(os.getenv('NUM_HEADS'))
+num_classes = int(os.getenv('NUM_CLASSES'))
+n_layers= int(os.getenv('NUM_LAYERS'))
+hidden_size= int(os.getenv('HIDDEN_SIZE'))
+learning_rate = float(os.getenv('LEARNING_RATE'))
+epochs = int(os.getenv('NUM_EPOCHS'))
+batch_size = int(os.getenv('BATCH_SIZE'))
 
 # Loading Training Tensors
 
@@ -16,9 +28,9 @@ class KarenTrainer:
 
         # Training Parameters
 
-        self.lr = TrainingConfig.LEARNING_RATE
-        self.epochs = TrainingConfig.NUM_EPOCHS
-        self.batch_size = TrainingConfig.BATCH_SIZE
+        self.lr = learning_rate
+        self.epochs = epochs
+        self.batch_size = batch_size
 
         # Device
         self.device = DeviceConfig.DEVICE
@@ -86,7 +98,7 @@ class KarenTrainer:
         model (torch.nn.Module): The trained model to be saved.
         """
 
-        save_path = os.path.join(ModelConfig.MODEL_CHECKPOINT, f"{model_name}_{self.accuracy}_{model_type}.pth")
+        save_path = os.path.join(os.getenv('MODEL_CHECKPOINT'), f"{model_name}_{self.accuracy}_{model_type}.pth")
 
         # Check if the model file already exists
         if os.path.exists(save_path):
@@ -101,7 +113,7 @@ def main():
 
     dataset = KarenDataset()
 
-    trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=ModelConfig.EMBEDDING_DIM,hidden_size=ModelConfig.HIDDEN_SIZE,num_classes=ModelConfig.NUM_CLASSES, num_heads=5))
+    trainer = KarenTrainer(model=KarenIntentClassifierMultiHeadAttention(vocab_size=dataset.index_count, embedding_dim=embedding_dim,hidden_size=hidden_size,num_classes=num_classes, num_heads=num_heads))
 
     X_train = torch.load("./datasets/tensor_dataset/X_train.pt")
     y_train = torch.load("./datasets/tensor_dataset/y_train.pt")

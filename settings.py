@@ -80,27 +80,11 @@ class DatasetConfig:
 
     }
 
-class ModelConfig(DatasetConfig):
-    
-    EMBEDDING_DIM = 256
-    NUM_LAYERS = 2
-    HIDDEN_SIZE = 256
-    NUM_CLASSES = len(DatasetConfig.intent_to_idx)
-
-    MODEL_CHECKPOINT = './saved_models'
-
 # Optimizer Configuration
 class OptimizerConfig:
     NAME = "Adam"
     LEARNING_RATE = 0.001
     WEIGHT_DECAY = 1e-5
-
-
-# Scheduler settings
-class SchedulerConfig:
-    NAME = "StepLR"
-    STEP_SIZE = 10
-    GAMMA = 0.1
 
 # Training settings
 class TrainingConfig:
@@ -134,8 +118,3 @@ class DeviceConfig:
             print(f"Using {DeviceConfig.NUM_GPUS} GPUs: {DeviceConfig.DEVICE_LIST}")
         else:
             print(f"Using device: {DeviceConfig.DEVICE}")
-
-class SystemConfig:
-    DISCORD_URL = "https://discord.com/api/webhooks/1159367662258892810/ay4nRvPFhN7qxYAJoa2lMKjZFTwljCvfPBHFs9bkK5amQ96QYCGblxvzgzmiJxnHVdMx"
-    DISCORD_BOT_TOKEN = "MTMwMTc5NDM3NDIyNDU3NjU2Mw.GgJPik.UiOsilr7A-MGL9yAW8vA38Ll5iWjqFNiGy5dek"
-    CHANNEL_ID = "1159367533481168907"
