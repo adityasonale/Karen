@@ -56,18 +56,31 @@ class DocumentLoader:
         return FAISS.from_documents(
             docs,
             self.embeddings,
-            distance_strategy=DistanceStrategy.MAX_INNER_PRODUCT,
+            distance_strategy=DistanceStrategy.COSINE,
             normalize_L2=True,
         )
 
     def create_or_load_vector_store(self):
-        if self.index_path and os.path.exists(self.index_path):
-            return FAISS.load_local(
-                self.index_path,
-                self.embeddings,
-                allow_dangerous_deserialization=True
-            )
+        # Check if index exists and has the required files
+        faiss_index_file = os.path.join(self.index_path, "index.faiss") if self.index_path else None
+        faiss_pkl_file = os.path.join(self.index_path, "index.pkl") if self.index_path else None
+        
+        if (self.index_path and 
+            os.path.exists(faiss_index_file) and 
+            os.path.exists(faiss_pkl_file)):
+            try:
+                print(f"Loading existing FAISS index from: {self.index_path}")
+                return FAISS.load_local(
+                    self.index_path,
+                    self.embeddings,
+                    allow_dangerous_deserialization=True
+                )
+            except Exception as e:
+                print(f"[!] Failed to load existing index: {e}")
+                print("Creating new index...")
 
+        # Create new index
+        print("Creating new FAISS index...")
         all_docs = []
         for file in os.listdir(self.directory_path):
             full_path = os.path.join(self.directory_path, file)
@@ -80,13 +93,21 @@ class DocumentLoader:
                 loader = self._get_loader(full_path)
                 docs = loader.load()
                 all_docs.extend(docs)
+                print(f"Loaded: {file}")
             except Exception as e:
                 print(f"[!] Skipping {file}: {e}")
+
+        if not all_docs:
+            raise ValueError("No documents were successfully loaded!")
 
         cleaned = self._sanitize(all_docs)
         split_docs = self._split(cleaned)
         db = self._build_db(split_docs)
 
         if self.index_path:
+            # Create directory if it doesn't exist
+            os.makedirs(self.index_path, exist_ok=True)
             db.save_local(self.index_path)
+            print(f"FAISS index saved to: {self.index_path}")
+        
         return db
