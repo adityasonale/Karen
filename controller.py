@@ -33,8 +33,8 @@ def run(mode="online", session_id="1"):
     if mode == 'online':
         while True:
             try:
-                query = Listen()
-                # query = input("User: ")
+                # query = Listen()
+                query = input("User: ")
 
                 if query == "":
                     continue
@@ -59,11 +59,14 @@ def run(mode="online", session_id="1"):
 
                     # Lower score = more similar
                     docs = vector_store.similarity_search_with_score(query, k=3)
+                    content = ''
 
                     for doc, score in docs:
-                        similarity = 1 - score  # Convert L2 distance to similarity (approx.)
-                        print(f"Similarity: {similarity:.2f}")
+                        cosine_similarity = 1 - score  # Convert distance to similarity
+                        print(f"Cosine Similarity: {cosine_similarity:.2f}")
                         print(doc.page_content)
+                        if cosine_similarity > data['similarity_threshold']:
+                            content += f"\n\n{doc.page_content}"
 
                     # Combine retrieved chunks into a single context string
                     context = "\n\n".join([doc.page_content for doc, _ in docs])
