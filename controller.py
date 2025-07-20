@@ -79,13 +79,11 @@ def run(mode="online", session_id="1"):
                 # Generating Response
                 if is_awake:
 
-                    output_state = graph.invoke(
+                    graph.invoke(
                         {
                             "query": query
                         }
                     )
-
-                    print("Response: ", output_state['response'])
 
             except Exception as e:
                 print(f"Error: {e}")
