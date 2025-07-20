@@ -26,12 +26,13 @@ def run(mode="online", session_id="1"):
 
     print("LLM Loading Successful...")
 
-    # conv_chain = conversation_chain(model)
+    conv_chain = conversation_chain(model)
     content_llm_chain = conversation_with_content_chain(model)
     is_awake = True
 
     chains = {
-        'content_chain': content_llm_chain
+        'content_chain': content_llm_chain,
+        'conversation_chain': conv_chain
     }
 
     document_me = data['document_paths']['me']

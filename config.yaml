@@ -27,4 +27,4 @@ document_paths:
   me: "./data/documents/"
   vdb_dir: "./data/vdbs/me/"
 
-similarity_threshold: 0.8
+similarity_threshold: -0.4

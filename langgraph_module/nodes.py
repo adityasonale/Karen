@@ -30,13 +30,13 @@ def similarity_search_node(state: GraphState) -> GraphState:
     docs = vector_store.similarity_search_with_score(state['query'], k=3)
     context = "\n\n".join([doc.page_content for doc, _ in docs])
 
-    score_info = [(1 - score, doc.page_content) for doc, score in docs]
+    score_info = [(1 - cosine_distance, doc.page_content) for doc, cosine_distance in docs]
     content = ""
 
-    for sim, text in score_info:
-        print(f"Cosine Similarity: {sim:.2f}")
-        print(text)
-        if sim > data['similarity_threshold']:
+    for cosine_similarity, text in score_info:
+        # print(f"Cosine Similarity: {sim:.2f}")
+        # print(text)
+        if cosine_similarity > data['similarity_threshold']:
             content += f"\n\n{text}"
 
     state["context"] = context
@@ -46,7 +46,20 @@ def similarity_search_node(state: GraphState) -> GraphState:
 
 # Node 2: Run LLM Chain
 def llm_chain_node(state: GraphState) -> GraphState:
-    result = llm_chains["content_chain"].invoke({"query": state["query"], "content": state["context"]})
+
+    if not state["score_info"]:
+        max_score = 0
+    else:
+        max_score = max(score for score, _ in state["score_info"])
+
+    print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
+    
+    if max_score >= similarity_threshold:
+        print("Using content chain...")
+        result = llm_chains["content_chain"].invoke({"query": state["query"], "content": state["content"]})
+    else:
+        print("Using coversation chain...")
+        result = llm_chains['conversation_chain'].invoke({"query": state["query"]})
     state["response"] = result
     return state
 
