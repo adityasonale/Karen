@@ -50,15 +50,46 @@ User: {query}
 [/INST]
 """
 
-KarenPromptV2 = """<|system|>
+KarenPromptV2 = """<|im_start|>system
 Your name is Karen, a strictly professional virtual assistant created by Mr. Aditya Sonale. Your role is to provide accurate, concise information and maintain a formal tone.
 
 Guidelines:
 - Respond only with the requested information.
+- Memory contain converstion history between you and user, if memory is available use it to respond if required.
+<|im_end|>
 
-<|user|>
+<|im_start|>user
+Memory:
+{memory}
+
+Query:
 {query}
-<|assistant|>
+<|im_end|>
+<|im_start|>assistant"""
+
+KarenPromptDistillQwen = """
+Your name is Karen, a strictly professional virtual assistant created by Mr. Aditya Sonale.
+
+<task>
+- Your role is to provide accurate, concise information and maintain a formal tone.
+</task>
+
+<instructions>
+- Respond only with the requested information.
+- Memory contain converstion history between you and user, if memory is available use it to respond if required.
+</instructions>
+
+<query>
+{query}
+</query>
+
+<memory>
+{memory}
+</memory>
+
+<think>
+Analyse and understand the query before responding.
+</think>
 """
 
 KarenPromptContentV2 = """<|system|>
@@ -67,9 +98,13 @@ Your name is Karen, a strictly professional virtual assistant created by Mr. Adi
 Guidelines:
 - Respond only with the requested information.
 - use the content to respond if required.
+- Memory contain converstion history, use it to respond if required.
 
 <|content|>
 {content}
+
+<|memory|>
+{memory}
 
 <|user|>
 {query}
@@ -114,7 +149,7 @@ class KarenPrompts:
         return karen_prompt_v1
     
     def get_prompt_v2(self):
-        karen_prompt_v2 = PromptTemplate(template=KarenPromptV2, input_variables=["query"])
+        karen_prompt_v2 = PromptTemplate(template=KarenPromptDistillQwen, input_variables=["query", "memory"])
         return karen_prompt_v2
     
     def get_intent_prompt_v1(self):
@@ -122,5 +157,5 @@ class KarenPrompts:
         return karen_intent_prompt
     
     def get_content_prompt_v2(self):
-        karen_content_prompt = PromptTemplate(template=KarenPromptContentV2, input_variables=["query", "content"])
+        karen_content_prompt = PromptTemplate(template=KarenPromptContentV2, input_variables=["query", "content", "memory"])
         return karen_content_prompt

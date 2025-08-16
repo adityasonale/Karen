@@ -5,7 +5,7 @@ from .checkpoint import get_checkpointer
 
 def build_graph(prod: bool | None = None):
     
-    builder = StateGraph(GraphState)
+    builder = StateGraph(GraphState, configurable=["thread_id"])
 
     builder.add_node("similarity_search", similarity_search_node)
     builder.add_node("generate_response", llm_chain_node)
@@ -20,4 +20,6 @@ def build_graph(prod: bool | None = None):
     builder.set_finish_point("speak_response")
 
     # compile the graph with memory backend
-    return builder.compile()
+    checkpointer = get_checkpointer()
+
+    return builder.compile(checkpointer=checkpointer)

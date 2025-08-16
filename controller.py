@@ -10,6 +10,7 @@ from modules.discord_bot import DiscordBot
 
 from langgraph_module.builders import build_graph
 from langgraph_module.nodes import initialize_nodes
+from langgraph_module.state import GraphState
 
 import yaml
 
@@ -19,10 +20,10 @@ with open("config.yaml", "r") as file:
 
 def run(mode="online", session_id="1"):
     print("Loading LLM...")
-    model = load_llm()
+    model = load_llm('distill-qwen')
 
-    print("Loading intent classification model...")
-    intent_classification_model = load_llm('roberta-intent')
+    # print("Loading intent classification model...")
+    # intent_classification_model = load_llm('roberta-intent')
 
     print("LLM Loading Successful...")
 
@@ -78,11 +79,9 @@ def run(mode="online", session_id="1"):
                 
                 # Generating Response
                 if is_awake:
-
                     graph.invoke(
-                        {
-                            "query": query
-                        }
+                        config={"thread_id": "session-001"},
+                        input={"query": query}
                     )
 
             except Exception as e:

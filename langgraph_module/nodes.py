@@ -2,8 +2,11 @@ from typing import Dict, Callable, Any
 from .state import GraphState
 from utils import preprocess_response
 from modules.response_module import Speak
+from langchain.globals import set_debug
 
 import yaml
+
+set_debug(False)
 
 with open("config.yaml", "r") as file:
     data = yaml.safe_load(file)
@@ -30,7 +33,7 @@ def similarity_search_node(state: GraphState) -> GraphState:
     docs = vector_store.similarity_search_with_score(state['query'], k=3)
     context = "\n\n".join([doc.page_content for doc, _ in docs])
 
-    score_info = [(1 - cosine_distance, doc.page_content) for doc, cosine_distance in docs]
+    score_info = [(float(1 - cosine_distance), doc.page_content) for doc, cosine_distance in docs]
     content = ""
 
     for cosine_similarity, text in score_info:
@@ -53,14 +56,27 @@ def llm_chain_node(state: GraphState) -> GraphState:
         max_score = max(score for score, _ in state["score_info"])
 
     print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
+
+    memory = state.get('memory', [])
     
+    if memory:
+        last_user, last_assistant = memory[-1]
+        memory_content = f"User: {last_user}\Karen: {last_assistant}"
+
+    else:
+        memory_content = ""
+
     if max_score >= similarity_threshold:
         print("Using content chain...")
-        result = llm_chains["content_chain"].invoke({"query": state["query"], "content": state["content"]})
+        result = llm_chains["content_chain"].invoke({"query": state["query"], "content": state["content"], "memory": memory_content})
     else:
         print("Using coversation chain...")
-        result = llm_chains['conversation_chain'].invoke({"query": state["query"]})
+        result = llm_chains['conversation_chain'].invoke({"query": state["query"], "memory": memory_content})
+
     state["response"] = result
+    memory.append((state["query"], result))
+    state["memory"] = memory
+
     return state
 
 # Node 3: Preprocess

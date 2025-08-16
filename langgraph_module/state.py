@@ -9,3 +9,5 @@ class GraphState(TypedDict, total=False):
     intent: str
     score_info: List[Tuple[float, str]]
     thread_id: str  # <-- required for checkpointing
+
+    memory: List[Tuple[str, str]]
