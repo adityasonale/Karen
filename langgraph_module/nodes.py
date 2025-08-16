@@ -60,8 +60,13 @@ def llm_chain_node(state: GraphState) -> GraphState:
     memory = state.get('memory', [])
     
     if memory:
-        last_user, last_assistant = memory[-1]
-        memory_content = f"User: {last_user}\Karen: {last_assistant}"
+        # Take the last 3 (or fewer if memory has less than 3)
+        recent_memories = memory[-3:]
+        
+        # Format each as "User: ... \nKaren: ..."
+        memory_content = "\n".join(
+            f"User: {user}\nKaren: {assistant}" for user, assistant in recent_memories
+        )
 
     else:
         memory_content = ""
