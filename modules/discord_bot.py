@@ -9,12 +9,8 @@ from llm.chains import conversation_chain  # Assuming you have these functions
 load_dotenv()
 
 class DiscordBot:
-    def __init__(self):
-        print("Loading LLM...")
-        self.model = load_llm()
-        print("LLM Loading Successful...")
-        self.llm_chain = conversation_chain(self.model)
-
+    def __init__(self, graph):
+        self.graph = graph
         self.client = discord.Client(intents=discord.Intents.default())
 
         # Register event handlers
@@ -38,11 +34,15 @@ class DiscordBot:
 
         try:
             # response = self.llm_chain.invoke({"query": query})
-            response = self.llm_chain.invoke({"query": query, "memory":""})
-            processed_response = preprocess_response(response['text'])
+            response = self.graph.invoke(
+                config={"thread_id": "session-002"},
+                input={"query": query}
+            )
 
-            print(f"Karen: {processed_response}")
-            await message.channel.send(processed_response)
+            print("==========> ",response)
+
+            print(f"Karen: {response['response']}")
+            await message.channel.send(response['response'])
 
         except Exception as e:
             print(f"Error: {e}")

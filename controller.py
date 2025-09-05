@@ -49,11 +49,11 @@ def run(mode="online", session_id="1"):
         vstore=vector_store,
         threshold=data['similarity_threshold']
     )
-
-    # Build graph
-    graph = build_graph(prod=False)
     
     if mode == 'online':
+        # Build graph
+        graph = build_graph(prod=False)
+
         while True:
             try:
                 query = Listen()
@@ -89,5 +89,6 @@ def run(mode="online", session_id="1"):
     
     elif mode == 'chat':
         print("Starting Karen in Discord bot mode...")
-        bot = DiscordBot() # Initialize the discord bot
+        graph = build_graph(prod=False, mode='chat')
+        bot = DiscordBot(graph) # Initialize the discord bot
         bot.run()

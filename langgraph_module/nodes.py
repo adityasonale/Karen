@@ -60,8 +60,8 @@ def llm_chain_node(state: GraphState) -> GraphState:
     memory = state.get('memory', [])
     
     if memory:
-        # Take the last 3 (or fewer if memory has less than 3)
-        recent_memories = memory[-3:]
+        # Take the last 2 (or fewer if memory has less than 3)
+        recent_memories = memory[-2:]
         
         # Format each as "User: ... \nKaren: ..."
         memory_content = "\n".join(
@@ -92,4 +92,7 @@ def preprocess_node(state: GraphState) -> GraphState:
 # Node 4: Speak Node
 def speak_node(state: GraphState) -> GraphState:
     Speak(state['response'])
+    return state
+
+def return_response_node(state: GraphState) -> GraphState:
     return state
