@@ -11,7 +11,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--mode",
         type=str,
-        choices=['online', 'chat'],
+        choices=['online', 'chat', 'api'],
         default="online",
         help="Choose the mode to run Karen: 'online', 'chat' "
     )

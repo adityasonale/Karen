@@ -12,6 +12,9 @@ from langgraph_module.builders import build_graph
 from langgraph_module.nodes import initialize_nodes
 from langgraph_module.state import GraphState
 
+from api import create_karen_app
+
+import uvicorn
 import yaml
 
 with open("config.yaml", "r") as file:
@@ -92,3 +95,8 @@ def run(mode="online", session_id="1"):
         graph = build_graph(prod=False, mode='chat')
         bot = DiscordBot(graph) # Initialize the discord bot
         bot.run()
+
+    elif mode == 'api':
+        graph = build_graph(prod=False, mode='chat')
+        app = create_karen_app(graph=graph)
+        uvicorn.run(app, host="0.0.0.0", port=8000)
