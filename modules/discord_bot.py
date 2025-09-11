@@ -39,8 +39,6 @@ class DiscordBot:
                 input={"query": query}
             )
 
-            print("==========> ",response)
-
             print(f"Karen: {response['response']}")
             await message.channel.send(response['response'])
 
