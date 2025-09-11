@@ -1,0 +1,12 @@
+# Python Cache
+__pycache__/
+
+# Git
+.git
+.gitignore
+
+# Environment files
+.env
+
+# Model files (don't copy these into Docker image)
+llm/models
