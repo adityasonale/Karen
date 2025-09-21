@@ -10,3 +10,5 @@ __pycache__/
 
 # Model files (don't copy these into Docker image)
 llm/models
+
+karen-v3-venv/

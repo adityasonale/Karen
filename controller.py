@@ -4,13 +4,11 @@ from llm.document_loader import DocumentLoader
 
 from modules.response_module import Speak
 from modules.speech_recognition_module import Listen
-from utils import preprocess_response
+from utils import create_vdb_empty
 from modules.discord_bot import DiscordBot
-
 
 from langgraph_module.builders import build_graph
 from langgraph_module.nodes import initialize_nodes
-from langgraph_module.state import GraphState
 
 from api import create_karen_app
 
@@ -22,7 +20,6 @@ with open("config.yaml", "r") as file:
 
 
 def run(mode="online", session_id="1"):
-    print("Loading LLM...")
     model = load_llm('distill-qwen')
 
     # print("Loading intent classification model...")
@@ -50,7 +47,8 @@ def run(mode="online", session_id="1"):
     initialize_nodes(
         chains=chains,
         vstore=vector_store,
-        threshold=data['similarity_threshold']
+        threshold=data['similarity_threshold'],
+        embed_model=loader.embeddings
     )
     
     if mode == 'online':
@@ -59,8 +57,8 @@ def run(mode="online", session_id="1"):
 
         while True:
             try:
-                query = Listen()
-                # query = input("User: ")
+                # query = Listen()
+                query = input("User: ")
 
                 if query == "":
                     continue

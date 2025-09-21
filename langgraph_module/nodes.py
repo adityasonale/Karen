@@ -1,10 +1,12 @@
 from typing import Dict, Callable, Any
 from .state import GraphState
-from utils import preprocess_response
+from utils import preprocess_response, format_conversation_memory, retrieve_msg_short_term
 from modules.response_module import Speak
 from langchain.globals import set_debug
-
+from langchain_community.embeddings import HuggingFaceEmbeddings
 import yaml
+from settings import MINILM_CONFIG
+from collections import deque
 
 set_debug(False)
 
@@ -16,16 +18,25 @@ vdb_me = data["document_paths"]["vdb_dir"]
 # Global objects to be injected from outside
 llm_chains: dict[str, Any] = {}
 vector_store: Any = None
+embedding_model = None
+short_term_memory = deque(maxlen=7)
 # intent_model: Callable[[str], str] = None
 similarity_threshold: float = 0.75  # default, can override
 
 # Optional: provide initialization method for injecting dependencies
-def initialize_nodes(chains: dict[str, Any], vstore: Any, threshold: float):
-    global llm_chains, vector_store, similarity_threshold
+def initialize_nodes(chains: dict[str, Any], vstore: Any, threshold: float, embed_model=None):
+    global llm_chains, vector_store, similarity_threshold, embedding_model, mem_vdb
     llm_chains = chains
     vector_store = vstore
     # intent_model = intent_fn
     similarity_threshold = threshold
+
+    if embedding_model:
+        embedding_model = embed_model
+    else:
+        embedding_model = HuggingFaceEmbeddings(
+            model_name=MINILM_CONFIG["model_path"]
+        )
 
 # Node 1: Similarity Search
 def similarity_search_node(state: GraphState) -> GraphState:
@@ -57,19 +68,14 @@ def llm_chain_node(state: GraphState) -> GraphState:
 
     print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
 
-    memory = state.get('memory', [])
+    memory_content = ""
     
-    if memory:
-        # Take the last 2 (or fewer if memory has less than 3)
-        recent_memories = memory[-2:]
-        
-        # Format each as "User: ... \nKaren: ..."
-        memory_content = "\n".join(
-            f"User: {user}\nKaren: {assistant}" for user, assistant in recent_memories
-        )
+    if short_term_memory:
+        # Get embedding for the user input with HuggingFace embeddings)
+        query_embedding = embedding_model.embed_query(state["query"])
+        messages = retrieve_msg_short_term(short_term_memory, query_embedding, 1)
 
-    else:
-        memory_content = ""
+        memory_content = "\n".join([msg[0] for msg in messages])
 
     if max_score >= similarity_threshold:
         print("Using content chain...")
@@ -78,9 +84,11 @@ def llm_chain_node(state: GraphState) -> GraphState:
         print("Using coversation chain...")
         result = llm_chains['conversation_chain'].invoke({"query": state["query"], "memory": memory_content})
 
-    state["response"] = result
-    memory.append((state["query"], result))
-    state["memory"] = memory
+    state["response"] = preprocess_response(result)
+
+    formatted_response = format_conversation_memory(state['query'], state['response'])
+    formatted_response_embedding = embedding_model.embed_query(formatted_response)
+    short_term_memory.append((formatted_response, formatted_response_embedding))
 
     return state
 
