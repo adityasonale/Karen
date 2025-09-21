@@ -92,12 +92,12 @@ def llm_chain_node(state: GraphState) -> GraphState:
 
     return state
 
-# Node 3: Preprocess
-def preprocess_node(state: GraphState) -> GraphState:
-    state["response"] = preprocess_response(state["response"])
-    return  state
+# Node ?: Preprocess
+# def preprocess_node(state: GraphState) -> GraphState:
+#     state["response"] = preprocess_response(state["response"])
+#     return  state
 
-# Node 4: Speak Node
+# Node 3: Speak Node
 def speak_node(state: GraphState) -> GraphState:
     Speak(state['response'])
     return state
