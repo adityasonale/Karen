@@ -111,7 +111,7 @@ class CustomLLM(LLM):
         try:
             self._model = AutoModelForCausalLM.from_pretrained(
                 self.model_path,
-                torch_dtype=torch.float16,  # Using float16 for better memory efficiency
+                dtype=torch.float16,  # Using float16 for better memory efficiency
                 device_map="auto",          # Let the library handle device placement
                 trust_remote_code=False,     # Needed for some models
                 local_files_only=True,

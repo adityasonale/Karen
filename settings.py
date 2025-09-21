@@ -23,7 +23,8 @@ ROBERTA_CONFIG = {
 }
 
 MINILM_CONFIG = {
-    "model_path" : r".\llm\models\all-MiniLM-L6-v2"
+    "model_path" : r".\llm\models\all-MiniLM-L6-v2",
+    "embedding_dim": 384
 }
 
 # Other global settings (e.g., logging level, API keys)

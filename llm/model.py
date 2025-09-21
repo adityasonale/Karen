@@ -1,35 +1,3 @@
-# from langchain_community.llms import LlamaCpp
-# from langchain_core.callbacks import CallbackManager, StreamingStdOutCallbackHandler
-
-
-# def load_llm():
-#     callback_manager = CallbackManager([StreamingStdOutCallbackHandler()])
-#     model = LlamaCpp(
-#         model_path=r"D:\vs code\python\DeepLearning\Projects\Karen\v3\llm\llama-2\llama-2-7b-chat.Q8_0.gguf",
-#         max_tokens=2000,
-#         n_gpu_layers=15,
-#         n_batch = 512,
-#         temperature=0.5,
-#         callback_manager=callback_manager,
-#         verbose=True
-#     )
-#     return model
-
-# from llm.custom_llm import CustomLLM
-# from settings import LLAMA3_CONFIG
-
-# def load_llm():
-
-#     model = CustomLLM(
-#         model_path=LLAMA3_CONFIG['model_path'],
-#         max_new_tokens=LLAMA3_CONFIG['max_token'],
-#         temperature=0.7,
-#         top_p=0.9,
-#         top_k=50,
-#         repetition_penalty=1.1,
-#     )
-#     return model
-
 from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline, BitsAndBytesConfig, AutoModelForSequenceClassification, TextClassificationPipeline
 from settings import MINICHAT_CONFIG, ROBERTA_CONFIG, DEEPSEEK_R1_CONFIG
 from langchain_community.llms import HuggingFacePipeline
@@ -67,7 +35,7 @@ def load_llm(llm_model_name = 'mini-chat'):
         automodel = AutoModelForCausalLM.from_pretrained(
             MINICHAT_CONFIG['model_path'],
             device_map="auto",
-            torch_dtype=torch.float16,
+            dtype=torch.float16,
             trust_remote_code=True,
             local_files_only=True,
             quantization_config=quantization_config
@@ -102,6 +70,9 @@ def load_llm(llm_model_name = 'mini-chat'):
                 bnb_4bit_quant_type="nf4",
                 bnb_4bit_use_double_quant=True
             )
+        
+        elif quantize_model == '8bit':
+            quantization_config = BitsAndBytesConfig(load_in_8bit=True, llm_int8_threshold=200.0)
 
         # Load tokenizer
         autotokenizer = AutoTokenizer.from_pretrained(
@@ -118,7 +89,7 @@ def load_llm(llm_model_name = 'mini-chat'):
         automodel = AutoModelForCausalLM.from_pretrained(
             DEEPSEEK_R1_CONFIG['model_path'],
             device_map="auto",
-            torch_dtype=torch.float16,
+            dtype=torch.float16,
             trust_remote_code=True,
             local_files_only=True,
             quantization_config=quantization_config
