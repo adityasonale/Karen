@@ -1,10 +1,6 @@
 import discord
 import os
 from dotenv import load_dotenv
-from modules.function_module import FunctionExecution
-from utils import preprocess_response  # Assuming you have a utility function
-from llm.model import load_llm
-from llm.chains import conversation_chain  # Assuming you have these functions
 
 load_dotenv()
 
@@ -17,6 +13,8 @@ class DiscordBot:
         self.client.event(self.on_ready)
         self.client.event(self.on_message)
 
+        self.allowed_users = set(map(int, os.getenv("ALLOWED_USERS", "").split(",")))
+
     async def on_ready(self):
         print(f'Logged in as {self.client.user}!')
         await self.client.change_presence(activity=discord.Game('_scan help'))
@@ -24,6 +22,11 @@ class DiscordBot:
     async def on_message(self, message):
         if message.author == self.client.user:
             return
+        
+        if message.author.id not in self.allowed_users:
+            print(f"Unauthorized access attempt by {message.author} ({message.author.id})")
+            return
+
 
         query = message.content.strip()
 
