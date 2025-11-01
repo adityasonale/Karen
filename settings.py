@@ -1,5 +1,5 @@
 MINICHAT_CONFIG = {
-    "model_path" : r".\llm\models\MiniChat-1.5-3B",
+    "model_path" : r"./llm/models/MiniChat-1.5-3B",
     "max_new_tokens": 512,
     "top_p": 0.9,
     "top_k":40,
@@ -9,7 +9,7 @@ MINICHAT_CONFIG = {
 }
 
 DEEPSEEK_R1_CONFIG = {
-    "model_path" : r".\llm\models\DeepSeek-R1-Distilled-Qwen-7B",
+    "model_path" : r"./llm/models/DeepSeek-R1-Distilled-Qwen-7B",
     "max_new_tokens": 12288,
     "top_p": 0.5,
     "top_k":50,
@@ -19,11 +19,11 @@ DEEPSEEK_R1_CONFIG = {
 }
 
 ROBERTA_CONFIG = {
-    "model_path" : r".\llm\models\Roberta-Intent"
+    "model_path" : r"./llm/models/Roberta-Intent"
 }
 
 MINILM_CONFIG = {
-    "model_path" : r".\llm\models\all-MiniLM-L6-v2",
+    "model_path" : r"./llm/models/all-MiniLM-L6-v2",
     "embedding_dim": 384
 }
 
