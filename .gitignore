@@ -3,4 +3,4 @@ llm/models/
 data/
 __pycache__/
 *.py[cod]
-karen-v3-venv
+karen_venv

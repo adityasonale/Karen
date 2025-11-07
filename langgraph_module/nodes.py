@@ -1,9 +1,15 @@
 from typing import Dict, Callable, Any
 from .state import GraphState
 from utils import preprocess_response, format_conversation_memory, retrieve_msg_short_term
+
 from modules.response_module import Speak
+from modules.function_module import create_reminder
+
+from llm.llm_request_handler import handle_llm_request
+
 from langchain.globals import set_debug
 from langchain_community.embeddings import HuggingFaceEmbeddings
+
 import yaml
 from settings import MINILM_CONFIG
 from collections import deque
@@ -16,7 +22,7 @@ document_me = data['document_paths']['me']
 vdb_me = data["document_paths"]["vdb_dir"]
 
 # Global objects to be injected from outside
-llm_chains: dict[str, Any] = {}
+llm_model = None
 vector_store: Any = None
 embedding_model = None
 short_term_memory = deque(maxlen=7)
@@ -24,9 +30,9 @@ short_term_memory = deque(maxlen=7)
 similarity_threshold: float = 0.75  # default, can override
 
 # Optional: provide initialization method for injecting dependencies
-def initialize_nodes(chains: dict[str, Any], vstore: Any, threshold: float, embed_model=None):
-    global llm_chains, vector_store, similarity_threshold, embedding_model, mem_vdb
-    llm_chains = chains
+def initialize_nodes(model, vstore: Any, threshold: float, embed_model=None):
+    global llm_model, vector_store, similarity_threshold, embedding_model, mem_vdb
+    llm_model = model
     vector_store = vstore
     # intent_model = intent_fn
     similarity_threshold = threshold
@@ -79,23 +85,36 @@ def llm_chain_node(state: GraphState) -> GraphState:
 
     if max_score >= similarity_threshold:
         print("Using content chain...")
-        result = llm_chains["content_chain"].invoke({"query": state["query"], "content": state["content"], "memory": memory_content})
+
+        llm_request = {
+            "request_type": "query-content",
+            "request_name": "conversation",
+            "query" : state["query"],
+            "content" : state["content"],
+            "memory" : memory_content
+        }
+
+        response = handle_llm_request(request=llm_request, model=llm_model)
+
     else:
         print("Using coversation chain...")
-        result = llm_chains['conversation_chain'].invoke({"query": state["query"], "memory": memory_content})
 
-    state["response"] = preprocess_response(result)
+        llm_request = {
+            "request_type": "query",
+            "request_name": "conversation",
+            "query" : state["query"],
+            "memory" : memory_content
+        }
+
+        response = handle_llm_request(request=llm_request, model=llm_model)
+        
+    state["response"] = preprocess_response(response)
 
     formatted_response = format_conversation_memory(state['query'], state['response'])
     formatted_response_embedding = embedding_model.embed_query(formatted_response)
     short_term_memory.append((formatted_response, formatted_response_embedding))
 
     return state
-
-# Node ?: Preprocess
-# def preprocess_node(state: GraphState) -> GraphState:
-#     state["response"] = preprocess_response(state["response"])
-#     return  state
 
 # Node 3: Speak Node
 def speak_node(state: GraphState) -> GraphState:
@@ -104,3 +123,14 @@ def speak_node(state: GraphState) -> GraphState:
 
 def return_response_node(state: GraphState) -> GraphState:
     return state
+
+def intent_classifier_node(state: GraphState) -> GraphState:
+    query = state['query']
+
+    if "reminder" in query:
+        state["intent"] = "reminder"
+
+    return state
+
+def implement_function(state:GraphState) -> GraphState:
+    pass

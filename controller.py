@@ -1,5 +1,5 @@
 from llm.model import load_llm
-from llm.chains import conversation_chain, conversation_with_content_chain
+# from llm.chains import conversation_chain, conversation_with_content_chain, reminder_content_chain
 from llm.document_loader import DocumentLoader
 
 from modules.response_module import Speak
@@ -27,14 +27,7 @@ def run(mode="online", session_id="1"):
 
     print("LLM Loading Successful...")
 
-    conv_chain = conversation_chain(model)
-    content_llm_chain = conversation_with_content_chain(model)
     is_awake = True
-
-    chains = {
-        'content_chain': content_llm_chain,
-        'conversation_chain': conv_chain
-    }
 
     document_me = data['document_paths']['me']
     vdb_me = data["document_paths"]["vdb_dir"]
@@ -45,7 +38,7 @@ def run(mode="online", session_id="1"):
 
     # initialise nodes
     initialize_nodes(
-        chains=chains,
+        model=model,
         vstore=vector_store,
         threshold=data['similarity_threshold'],
         embed_model=loader.embeddings
