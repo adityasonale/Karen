@@ -1,4 +1,4 @@
-from llm.chains import conversation_chain, conversation_with_content_chain, reminder_content_chain
+from llm.local.chains import conversation_chain, conversation_with_content_chain, reminder_content_chain
 from typing import Dict, Any
 
 def handle_query_requests(request: Dict[str, Any], model) -> Dict[str, Any]:
@@ -14,6 +14,13 @@ def handle_query_requests(request: Dict[str, Any], model) -> Dict[str, Any]:
         chain = conversation_chain(model)
 
         response = chain.invoke({"query": query, "memory": memory})
+
+    elif request_name == "reminder-extraction":
+        query = request.get("query", "")
+
+        chain = reminder_content_chain(model)
+        
+        response = chain.invoke({"query":query})
 
     return response
 

@@ -1,5 +1,6 @@
 import re
 import faiss
+import json
 from langchain_community.embeddings import HuggingFaceEmbeddings
 import numpy as np
 from sentence_transformers import SentenceTransformer
@@ -122,3 +123,23 @@ def preprocess_response(response:str) -> str:
     # Remove emojis
     response = _remove_emojis(response)
     return response.strip()
+
+def get_reminder_json(reminder_response: str):
+    try:
+        start = reminder_response.find('{')
+        end = reminder_response.rfind('}')
+
+        if start != -1 and end != -1 and start < end:
+            json_str = reminder_response[start:end + 1]
+            return json.loads(json_str)
+
+    except json.JSONDecodeError:
+        pass
+
+    # fallback default
+    return {
+        "title": "",
+        "short_description": "",
+        "date": "",
+        "time": ""
+    }

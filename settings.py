@@ -1,12 +1,11 @@
-MINICHAT_CONFIG = {
-    "model_path" : r"./llm/models/MiniChat-1.5-3B",
-    "max_new_tokens": 512,
-    "top_p": 0.9,
-    "top_k":40,
-    "repeat_penalty": 1.15,
-    "nctx" : 2048,
-    "temperature": 0.7,
-}
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+##############
+# LLM Config #
+##############
 
 DEEPSEEK_R1_CONFIG = {
     "model_path" : r"./llm/models/DeepSeek-R1-Distilled-Qwen-7B",
@@ -18,10 +17,6 @@ DEEPSEEK_R1_CONFIG = {
     "temperature": 0.7,
 }
 
-ROBERTA_CONFIG = {
-    "model_path" : r"./llm/models/Roberta-Intent"
-}
-
 MINILM_CONFIG = {
     "model_path" : r"./llm/models/all-MiniLM-L6-v2",
     "embedding_dim": 384
@@ -30,3 +25,16 @@ MINILM_CONFIG = {
 # Other global settings (e.g., logging level, API keys)
 DEBUG = True
 
+
+####################
+# DISCORD SETTINGS #
+####################
+
+DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN")
+ALLOWED_USERS = os.getenv("ALLOWED_USERS")
+
+#################
+# GROQ SETTINGS #
+#################
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")

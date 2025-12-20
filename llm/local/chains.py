@@ -2,7 +2,7 @@ from langchain.schema.runnable import RunnableSequence, RunnablePassthrough
 from langchain.memory import ConversationBufferWindowMemory
 from langchain_core.chat_history import InMemoryChatMessageHistory
 
-from llm.prompts import KarenPrompts
+from llm.local.prompts import KarenPrompts
 
 def get_session_history(session_id:str, store:dict={}) -> InMemoryChatMessageHistory:
     if session_id not in store:
@@ -44,4 +44,9 @@ def conversation_with_content_chain(llm):
     conv_with_cont_prompt_template = KarenPrompts().get_content_prompt_v2()
     
     chain = RunnableSequence(conv_with_cont_prompt_template | llm | RunnablePassthrough()) # RunnablePassthrough() — simply passes its input directly to the output without any changes.
+    return chain
+
+def reminder_content_chain(llm):
+    reminder_content_prompt_template = KarenPrompts().get_karen_reminder_extraction_prompt()
+    chain = RunnableSequence(reminder_content_prompt_template | llm | RunnablePassthrough()) # RunnablePassthrough() — simply passes its input directly to the output without any changes.
     return chain

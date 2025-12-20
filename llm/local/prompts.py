@@ -149,6 +149,30 @@ Decide what is relevant, reason through any calculations if needed, and then pro
 </think>
 """
 
+KarenReminderExtractionDistillQwen = """
+<task>
+- Extract reminder details (title, short description, date, and time) from the user's message.
+- Output must be a valid JSON object with exactly these keys: "title", "description", "time", "date".
+</task>
+
+<instructions>
+- The title should be 3-6 words summarizing the reminder.
+- The description should include relevant context or purpose.
+- Extract date in clear format like "Sept 10".
+- Extract time in clear format like "10 am" or "5:30 pm".
+- If a field is not mentioned, leave it as an empty string.
+- Return only a JSON object and nothing else.
+</instructions>
+
+<query>
+{query}
+</query>
+
+<think>
+Identify and output structured JSON for the reminder.
+</think>
+"""
+
 KarenIntentRecognition = """
 [INST] <<SYS>>
 You are a virtual assistant trained to classify user input into predefined intents. Here is a list of possible intents:
@@ -169,7 +193,6 @@ Return the response in the following format:
 {{"intent" : "intent_name"}}
 [/INST]
 """
-
 
 class KarenPrompts:
     def __init__(self):
@@ -196,4 +219,8 @@ class KarenPrompts:
     
     def get_content_prompt_v2(self):
         karen_content_prompt = PromptTemplate(template=KarenPromptContentDistillQwen, input_variables=["query", "content", "memory"])
+        return karen_content_prompt
+    
+    def get_karen_reminder_extraction_prompt(self):
+        karen_content_prompt = PromptTemplate(template=KarenReminderExtractionDistillQwen, input_variables=["query"])
         return karen_content_prompt

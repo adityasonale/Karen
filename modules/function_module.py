@@ -1,5 +1,8 @@
-import datetime
+from datetime import datetime, timedelta
 from modules.response_module import Speak
+from database.database import SessionLocal
+from database.models import Reminder
+
 import webbrowser
 import time
 import psutil
@@ -74,33 +77,23 @@ def activate_bot():
 def deactivate_bot():
     return "deactivate-bot-mode"
 
-def FunctionExecution(intent):
-    response = None
-    if intent == 'date':
-        response = Date()
+def create_reminder(title, description, due_date, user_id="user_admin"):
+    # Add a sample reminder
+    db = SessionLocal()
 
-    elif intent == 'time':
-        response = Time()
+    reminder = Reminder(
+        user_id = user_id,
+        title = title,
+        description = description,
+        due_time="temp"
+    )
 
-    elif intent == 'google':
-        response = Google()
+    db.add(reminder)
+    db.commit()
+    print("Reminder added!")
 
-    elif intent == 'youtube':
-        response = Youtube()
+    # Verify
+    for r in db.query(Reminder).all():
+        print(f"[{r.id}] {r.title} - due {r.due_time}")
 
-    elif intent == 'stackoverflow':
-        response = StackOverflow()
-
-    # elif intent == 'chatbot_goodbye':
-    #     Bye()
-
-    elif intent == 'battery_level':
-        response = BatteryLevel()
-
-    elif intent == 'switch_to_bot_mode':
-        response = activate_bot()
-
-    elif intent == 'deactivate_bot_mode':
-        response = deactivate_bot()
-
-    return response
+    db.close()
