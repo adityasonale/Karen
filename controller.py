@@ -1,4 +1,4 @@
-from llm.model import load_llm
+from llm.llm_service import LLMServices
 # from llm.chains import conversation_chain, conversation_with_content_chain, reminder_content_chain
 from llm.document_loader import DocumentLoader
 
@@ -20,7 +20,8 @@ with open("config.yaml", "r") as file:
 
 
 def run(mode="online", session_id="1"):
-    model = load_llm('distill-qwen')
+    llm_services = LLMServices()
+    model = llm_services.load_llm('distill-qwen')
 
     # print("Loading intent classification model...")
     # intent_classification_model = load_llm('roberta-intent')

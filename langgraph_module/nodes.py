@@ -5,7 +5,7 @@ from utils import preprocess_response, format_conversation_memory, retrieve_msg_
 from modules.response_module import Speak
 from modules.function_module import create_reminder
 
-from llm.llm_request_handler import handle_llm_request
+from llm.local.llm_request_handler import handle_llm_request
 
 from langchain.globals import set_debug
 from langchain_community.embeddings import HuggingFaceEmbeddings

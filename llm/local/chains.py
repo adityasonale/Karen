@@ -2,7 +2,7 @@ from langchain.schema.runnable import RunnableSequence, RunnablePassthrough
 from langchain.memory import ConversationBufferWindowMemory
 from langchain_core.chat_history import InMemoryChatMessageHistory
 
-from llm.prompts import KarenPrompts
+from llm.local.prompts import KarenPrompts
 
 def get_session_history(session_id:str, store:dict={}) -> InMemoryChatMessageHistory:
     if session_id not in store:

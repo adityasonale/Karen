@@ -1,8 +1,5 @@
 import discord
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
+from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN
 
 class DiscordBot:
     def __init__(self, graph):
@@ -13,7 +10,7 @@ class DiscordBot:
         self.client.event(self.on_ready)
         self.client.event(self.on_message)
 
-        self.allowed_users = set(map(int, os.getenv("ALLOWED_USERS", "").split(",")))
+        self.allowed_users = set(map(int, ALLOWED_USERS.split(",")))
 
     async def on_ready(self):
         print(f'Logged in as {self.client.user}!')
@@ -50,5 +47,4 @@ class DiscordBot:
             await message.channel.send("Oops! Something went wrong.")
 
     def run(self):
-        discord_bot_token = os.getenv("DISCORD_BOT_TOKEN")
-        self.client.run(discord_bot_token)
+        self.client.run(DISCORD_BOT_TOKEN)

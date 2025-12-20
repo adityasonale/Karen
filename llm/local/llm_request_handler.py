@@ -1,4 +1,4 @@
-from llm.chains import conversation_chain, conversation_with_content_chain, reminder_content_chain
+from llm.local.chains import conversation_chain, conversation_with_content_chain, reminder_content_chain
 from typing import Dict, Any
 
 def handle_query_requests(request: Dict[str, Any], model) -> Dict[str, Any]:
