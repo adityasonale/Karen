@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from modules.response_module import Speak
-from modules.database import SessionLocal
-from modules.models import Reminder
+from database.database import SessionLocal
+from database.models import Reminder
 
 import webbrowser
 import time

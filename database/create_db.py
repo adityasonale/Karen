@@ -1,5 +1,5 @@
-from modules.database import Base, engine
-from modules import models
+from database.database import Base, engine
+from database import models
 
 print("🔧 Creating SQLite database...")
 Base.metadata.create_all(bind=engine)
