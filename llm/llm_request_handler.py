@@ -15,6 +15,13 @@ def handle_query_requests(request: Dict[str, Any], model) -> Dict[str, Any]:
 
         response = chain.invoke({"query": query, "memory": memory})
 
+    elif request_name == "reminder-extraction":
+        query = request.get("query", "")
+
+        chain = reminder_content_chain(model)
+        
+        response = chain.invoke({"query":query})
+
     return response
 
 

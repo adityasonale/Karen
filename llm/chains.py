@@ -45,3 +45,8 @@ def conversation_with_content_chain(llm):
     
     chain = RunnableSequence(conv_with_cont_prompt_template | llm | RunnablePassthrough()) # RunnablePassthrough() — simply passes its input directly to the output without any changes.
     return chain
+
+def reminder_content_chain(llm):
+    reminder_content_prompt_template = KarenPrompts().get_karen_reminder_extraction_prompt()
+    chain = RunnableSequence(reminder_content_prompt_template | llm | RunnablePassthrough()) # RunnablePassthrough() — simply passes its input directly to the output without any changes.
+    return chain

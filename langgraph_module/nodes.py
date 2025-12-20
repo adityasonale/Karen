@@ -1,6 +1,6 @@
 from typing import Dict, Callable, Any
 from .state import GraphState
-from utils import preprocess_response, format_conversation_memory, retrieve_msg_short_term
+from utils import preprocess_response, format_conversation_memory, retrieve_msg_short_term, get_reminder_json
 
 from modules.response_module import Speak
 from modules.function_module import create_reminder
@@ -11,8 +11,11 @@ from langchain.globals import set_debug
 from langchain_community.embeddings import HuggingFaceEmbeddings
 
 import yaml
+import json
 from settings import MINILM_CONFIG
 from collections import deque
+
+from datetime import datetime
 
 set_debug(False)
 
@@ -125,12 +128,35 @@ def return_response_node(state: GraphState) -> GraphState:
     return state
 
 def intent_classifier_node(state: GraphState) -> GraphState:
-    query = state['query']
+    query = state["query"].lower()  # make it case-insensitive
 
-    if "reminder" in query:
+    reminder_keywords = ["remind", "reminder"]
+
+    if any(word in query for word in reminder_keywords):
         state["intent"] = "reminder"
+    else:
+        state["intent"] = "general"  # optional fallback
 
     return state
+    
+def reminder_extraction_node(state):
+    query = state["query"]
 
-def implement_function(state:GraphState) -> GraphState:
-    pass
+    query_input = f"{query}\nDate today: {datetime.now().strftime('%b %d, %Y')}"
+
+    llm_request = {
+        "request_type": "query",
+        "request_name": "reminder-extraction",
+        "query": query_input
+    }
+
+    response = handle_llm_request(request=llm_request, model=llm_model)
+    reminder = get_reminder_json(response)
+    state['content'] = reminder
+
+    return state
+    
+def save_reminder_node(state):
+    reminder_data = state.get("content", {})
+    
+    return state
