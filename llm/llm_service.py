@@ -1,15 +1,23 @@
 from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline, BitsAndBytesConfig
-from settings import DEEPSEEK_R1_CONFIG
+from settings import DEEPSEEK_R1_CONFIG, LLM_SERVICE, LOCAL_LLM_MODEL_NAME
 from langchain_community.llms import HuggingFacePipeline
 import torch
+from llm.local.llm_request_handler import handle_llm_request
 
 class LLMServices:
     def __init__(self):
-        pass
+        self.model = None
+
+        if LLM_SERVICE == 'local':
+            self.load_llm(LOCAL_LLM_MODEL_NAME)
+
+    def get_llm_response(self, request):
+        if LLM_SERVICE == 'local':
+            response = handle_llm_request(request, self.model)
+
+        return response
 
     def load_llm(self, llm_model_name = 'distill-qwen'):
-
-        llm = None
 
         if llm_model_name == 'distill-qwen':
             quantize_model = '4-bit'
@@ -74,4 +82,4 @@ class LLMServices:
                 }
             )
 
-        return llm
+        self.model = llm

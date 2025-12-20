@@ -5,7 +5,8 @@ from utils import preprocess_response, format_conversation_memory, retrieve_msg_
 from modules.response_module import Speak
 from modules.function_module import create_reminder
 
-from llm.local.llm_request_handler import handle_llm_request
+# from llm.local.llm_request_handler import handle_llm_request
+from llm.llm_service import LLMServices
 
 from langchain.globals import set_debug
 from langchain_community.embeddings import HuggingFaceEmbeddings
@@ -24,18 +25,16 @@ with open("config.yaml", "r") as file:
 document_me = data['document_paths']['me']
 vdb_me = data["document_paths"]["vdb_dir"]
 
-# Global objects to be injected from outside
-llm_model = None
+
 vector_store: Any = None
 embedding_model = None
 short_term_memory = deque(maxlen=7)
-# intent_model: Callable[[str], str] = None
 similarity_threshold: float = 0.75  # default, can override
+llm_service = LLMServices()
 
 # Optional: provide initialization method for injecting dependencies
-def initialize_nodes(model, vstore: Any, threshold: float, embed_model=None):
-    global llm_model, vector_store, similarity_threshold, embedding_model, mem_vdb
-    llm_model = model
+def initialize_nodes(vstore: Any, threshold: float, embed_model=None):
+    global vector_store, similarity_threshold, embedding_model, mem_vdb
     vector_store = vstore
     # intent_model = intent_fn
     similarity_threshold = threshold
@@ -97,7 +96,7 @@ def llm_chain_node(state: GraphState) -> GraphState:
             "memory" : memory_content
         }
 
-        response = handle_llm_request(request=llm_request, model=llm_model)
+        response = llm_service.get_llm_response(llm_request)
 
     else:
         print("Using coversation chain...")
@@ -109,7 +108,7 @@ def llm_chain_node(state: GraphState) -> GraphState:
             "memory" : memory_content
         }
 
-        response = handle_llm_request(request=llm_request, model=llm_model)
+        response = llm_service.get_llm_response(llm_request)
         
     state["response"] = preprocess_response(response)
 
@@ -150,7 +149,7 @@ def reminder_extraction_node(state):
         "query": query_input
     }
 
-    response = handle_llm_request(request=llm_request, model=llm_model)
+    response = llm_service.get_llm_response(llm_request)
     reminder = get_reminder_json(response)
     state['content'] = reminder
 

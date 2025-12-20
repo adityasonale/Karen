@@ -38,3 +38,7 @@ ALLOWED_USERS = os.getenv("ALLOWED_USERS")
 #################
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+# local, groq, add any other
+LLM_SERVICE = "local"
+LOCAL_LLM_MODEL_NAME = "distill-qwen"
