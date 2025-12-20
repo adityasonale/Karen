@@ -1,6 +1,6 @@
 from llm.llm_service import LLMServices
 # from llm.chains import conversation_chain, conversation_with_content_chain, reminder_content_chain
-from llm.document_loader import DocumentLoader
+from document_services.document_loader import DocumentLoader
 
 from modules.response_module import Speak
 from modules.speech_recognition_module import Listen
@@ -20,13 +20,6 @@ with open("config.yaml", "r") as file:
 
 
 def run(mode="online", session_id="1"):
-    llm_services = LLMServices()
-    model = llm_services.load_llm('distill-qwen')
-
-    # print("Loading intent classification model...")
-    # intent_classification_model = load_llm('roberta-intent')
-
-    print("LLM Loading Successful...")
 
     is_awake = True
 
@@ -39,7 +32,6 @@ def run(mode="online", session_id="1"):
 
     # initialise nodes
     initialize_nodes(
-        model=model,
         vstore=vector_store,
         threshold=data['similarity_threshold'],
         embed_model=loader.embeddings
