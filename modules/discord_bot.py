@@ -1,4 +1,5 @@
 import discord
+import json
 from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN
 
 class DiscordBot:
@@ -10,7 +11,7 @@ class DiscordBot:
         self.client.event(self.on_ready)
         self.client.event(self.on_message)
 
-        self.allowed_users = set(map(int, ALLOWED_USERS.split(",")))
+        self.allowed_users = set(map(int, json.loads(ALLOWED_USERS)))
 
     async def on_ready(self):
         print(f'Logged in as {self.client.user}!')

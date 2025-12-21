@@ -31,7 +31,7 @@ DEBUG = True
 ####################
 
 DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN")
-ALLOWED_USERS = os.getenv("ALLOWED_USERS")
+ALLOWED_USERS = os.getenv("ALLOWED_CHANNEL_ID")
 
 #################
 # GROQ SETTINGS #
@@ -40,5 +40,5 @@ ALLOWED_USERS = os.getenv("ALLOWED_USERS")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 # local, groq, add any other
-LLM_SERVICE = "local"
+LLM_SERVICE = "groq"
 LOCAL_LLM_MODEL_NAME = "distill-qwen"
