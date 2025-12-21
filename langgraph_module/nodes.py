@@ -13,7 +13,7 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 
 import yaml
 import json
-from settings import MINILM_CONFIG
+from settings import MINILM_CONFIG, LLM_SERVICE
 from collections import deque
 
 from datetime import datetime
@@ -81,7 +81,15 @@ def llm_chain_node(state: GraphState) -> GraphState:
     if short_term_memory:
         # Get embedding for the user input with HuggingFace embeddings)
         query_embedding = embedding_model.embed_query(state["query"])
-        messages = retrieve_msg_short_term(short_term_memory, query_embedding, 1)
+        if LLM_SERVICE == 'local':
+            messages = retrieve_msg_short_term(short_term_memory, query_embedding, 1)
+        else:
+            all_text = []
+
+            for text, embedding in short_term_memory:
+                all_text.append(text)
+
+            messages = "\n".join(all_text)
 
         memory_content = "\n".join([msg[0] for msg in messages])
 
