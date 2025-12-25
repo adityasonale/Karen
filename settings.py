@@ -1,29 +1,22 @@
 import os
 from dotenv import load_dotenv
+import yaml
 
 load_dotenv()
+
+with open("config.yaml", "r") as f:
+    cfg = yaml.safe_load(f)
 
 ##############
 # LLM Config #
 ##############
 
-DEEPSEEK_R1_CONFIG = {
-    "model_path" : r"./llm/models/DeepSeek-R1-Distilled-Qwen-7B",
-    "max_new_tokens": 12288,
-    "top_p": 0.5,
-    "top_k":50,
-    "repeat_penalty": 1.15,
-    "nctx" : 100000,
-    "temperature": 0.7,
-}
-
-MINILM_CONFIG = {
-    "model_path" : r"./llm/models/all-MiniLM-L6-v2",
-    "embedding_dim": 384
-}
+DEEPSEEK_R1_CONFIG = cfg["deepseek_r1"]
+MINILM_CONFIG = cfg["minilm"]
 
 # Other global settings (e.g., logging level, API keys)
-DEBUG = True
+DEBUG = cfg["debug"]
+SIMILARITY_THRESHOLD = cfg["similarity_threshold"]
 
 
 ####################
@@ -40,5 +33,5 @@ ALLOWED_USERS = os.getenv("ALLOWED_CHANNEL_ID")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 # local, groq, add any other
-LLM_SERVICE = "groq"
-LOCAL_LLM_MODEL_NAME = "distill-qwen"
+LLM_SERVICE = cfg["llm_service"]
+LOCAL_MODEL = cfg["local_model"]
