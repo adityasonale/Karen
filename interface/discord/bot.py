@@ -1,11 +1,14 @@
 import discord
 import json
 from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN
+from langgraph_module.builders import build_graph
+from core.assistant import VirtualAssistant
 
 class DiscordBot:
-    def __init__(self, graph):
-        self.graph = graph
+    def __init__(self, config):
+        self.graph = build_graph(prod=False, mode='chat')
         self.client = discord.Client(intents=discord.Intents.default())
+        self.assistant = VirtualAssistant(config)
 
         # Register event handlers
         self.client.event(self.on_ready)
@@ -40,6 +43,7 @@ class DiscordBot:
                 input={"query": query}
             )
 
+            print(f"User: {query}")
             print(f"Karen: {response['response']}")
             await message.channel.send(response['response'])
 
