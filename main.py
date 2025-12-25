@@ -1,13 +1,30 @@
-from controller import run
 import argparse
+import yaml
 
 def main(mode):
     # print("Starting Karen... (type 'exit' to quit)")
     print("💻 Initializing system... Please hold on.")
-    run(mode)
+    with open("config.yaml", "r") as file:
+        config = yaml.safe_load(file)
+
+    if mode == 'online':
+        from interface.cli.cli_controller import CLIInterface
+        cli_interface = CLIInterface(config)
+        cli_interface.run()
+
+    elif mode == 'chat':
+        from interface.discord.bot import DiscordBot
+        discord_bot = DiscordBot(config)
+        discord_bot.run()
+
+    elif mode == 'api':
+        from interface.api.server import APIInterface
+        server = APIInterface(config)
+        server.run()
+
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run Karen in Online mode or discord mode")
+    parser = argparse.ArgumentParser(description="online -- cli, chat -- discord mode, api -- server")
     parser.add_argument(
         "--mode",
         type=str,
