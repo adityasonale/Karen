@@ -40,6 +40,7 @@ class DiscordBot:
                 input={"query": query}
             )
 
+            print(f"User: {query}")
             print(f"Karen: {response['response']}")
             await message.channel.send(response['response'])
 
