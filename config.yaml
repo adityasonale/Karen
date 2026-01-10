@@ -44,4 +44,4 @@ similarity_threshold: -0.4
 
 debug: true
 llm_service: "groq"
-local_model: "distil-qwen"
+local_model: "distill-qwen"

@@ -88,6 +88,35 @@ Identify and output structured JSON for the reminder.
 </think>
 """
 
+KarenIntentGateRecognitionDistillQwen = """
+<task>
+Decide whether the user query requests performing an action or only seeks information.
+Rules:
+- If the user asks to DO something → action
+- If the user asks to EXPLAIN, DEFINE, or CLARIFY → non-action
+- Use memory only for disambiguation
+- Return ONLY one word
+
+Output:
+action
+or
+non-action
+</task>
+
+<query>
+{query}
+</query>
+
+<memory>
+{memory}
+</memory>
+
+<think>
+Analyze the query and memory internally.
+Decide whether the user intends to perform an action or only seek information.
+</think>
+"""
+
 KarenIntentRecognition = """
 [INST] <<SYS>>
 You are a virtual assistant trained to classify user input into predefined intents. Here is a list of possible intents:
@@ -172,6 +201,19 @@ Query:
 {query}
 """
 
+karenIntentGate = """
+Memory:
+{memory}
+
+User query:
+{query}
+
+Decide if the user is asking to PERFORM an ACTION or is only asking for INFORMATION.
+Return strictly one of:
+action
+non-action
+"""
+
 class KarenPrompts:
     def __init__(self):
         # Define response schema
@@ -187,8 +229,8 @@ class KarenPrompts:
         karen_prompt_v2 = PromptTemplate(template=KarenPromptDistillQwen, input_variables=["query", "memory"])
         return karen_prompt_v2
     
-    def get_intent_prompt_v1(self):
-        karen_intent_prompt = PromptTemplate(template=KarenIntentRecognition, input_variables=["query"])
+    def get_intent_gate_prompt(self):
+        karen_intent_prompt = PromptTemplate(template=KarenIntentGateRecognitionDistillQwen, input_variables=["query", "memory"])
         return karen_intent_prompt
     
     def get_content_prompt_v2(self):
@@ -221,6 +263,15 @@ class KarenProviderPrompts:
                 query=query,
                 memory=memory,
                 content=content
+            )
+            return system, user
+        
+    def get_karen_intent_gate_prompt(self, query, memory):
+        if self.service_name == "groq":
+            system = karenSystem
+            user = karenIntentGate.format(
+                query=query,
+                memory=memory,
             )
             return system, user
 

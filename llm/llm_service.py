@@ -15,12 +15,7 @@ class LLMServices:
             self.model = groq.Groq()
 
     def get_llm_response(self, request):
-        if LLM_SERVICE == 'local':
-            response = handle_llm_request(request, self.model)
-
-        elif LLM_SERVICE == 'groq':
-            response = handle_llm_request(request, self.model)
-
+        response = handle_llm_request(request, self.model)
         return response
 
     def load_llm(self, llm_model_name = 'distill-qwen'):

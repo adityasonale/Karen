@@ -50,3 +50,8 @@ def reminder_content_chain(llm):
     reminder_content_prompt_template = KarenPrompts().get_karen_reminder_extraction_prompt()
     chain = RunnableSequence(reminder_content_prompt_template | llm | RunnablePassthrough()) # RunnablePassthrough() — simply passes its input directly to the output without any changes.
     return chain
+
+def intent_gate_chain(llm):
+    intent_gate_prompt_template = KarenPrompts().get_intent_gate_prompt()
+    chain = RunnableSequence(intent_gate_prompt_template | llm | RunnablePassthrough())
+    return chain
