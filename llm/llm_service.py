@@ -1,5 +1,5 @@
 from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline, BitsAndBytesConfig
-from settings import DEEPSEEK_R1_CONFIG, LLM_SERVICE, LOCAL_LLM_MODEL_NAME
+from settings import DEEPSEEK_R1_CONFIG, LLM_SERVICE, LOCAL_MODEL
 from langchain_community.llms import HuggingFacePipeline
 import torch
 from llm.llm_request_handler import handle_llm_request
@@ -10,17 +10,12 @@ class LLMServices:
         self.model = None
 
         if LLM_SERVICE == 'local':
-            self.load_llm(LOCAL_LLM_MODEL_NAME)
+            self.load_llm(LOCAL_MODEL)
         elif LLM_SERVICE == 'groq':
             self.model = groq.Groq()
 
     def get_llm_response(self, request):
-        if LLM_SERVICE == 'local':
-            response = handle_llm_request(request, self.model)
-
-        elif LLM_SERVICE == 'groq':
-            response = handle_llm_request(request, self.model)
-
+        response = handle_llm_request(request, self.model)
         return response
 
     def load_llm(self, llm_model_name = 'distill-qwen'):
