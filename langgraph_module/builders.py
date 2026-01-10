@@ -9,26 +9,33 @@ def build_graph(prod=False, mode='online'):
     builder = StateGraph(GraphState, configurable=["thread_id"])
 
     # Core nodes
-    builder.add_node("intent_classification", intent_classifier_node)
+    builder.add_node("gate_intent", intent_gate_node)
 
     # Subgraphs
-    builder.add_node("reminder_graph", build_reminder_graph(checkpointer))
+    builder.add_node("action_handler", build_action_handler_graph(checkpointer))
+
     if mode == 'online':
         builder.add_node("conversation_graph", build_online_graph(checkpointer))
     else:
         builder.add_node("conversation_graph", build_api_graph(checkpointer))
 
-    # Flow
-    builder.set_entry_point("intent_classification")
+    ############# Start Flow #############
+    builder.set_entry_point("gate_intent")
 
     # Add conditional edges from router to subgraphs
     builder.add_conditional_edges(
-        "intent_classification",
-        lambda state: "reminder_graph" if state.get("intent") == "reminder" else "conversation_graph"
+        "gate_intent",
+        lambda state:(
+            "action_handler" 
+            if state.get("gate_intent") == "action" 
+            else "conversation_graph"
+        )
     )
 
-    builder.add_edge("reminder_graph", END)
+    builder.add_edge("action_handler", END)
     builder.add_edge("conversation_graph", END)
+
+    ############## End Flow #############
 
     return builder.compile(checkpointer=checkpointer)
 
@@ -68,5 +75,13 @@ def build_reminder_graph(checkpointer):
     builder.set_entry_point("extract_reminder")
     builder.add_edge("extract_reminder", "save_reminder")
     builder.set_finish_point("save_reminder")
+
+    return builder.compile(checkpointer=checkpointer)
+
+def build_action_handler_graph(checkpointer):
+    builder = StateGraph(GraphState)
+    builder.add_node("intent_classification", intent_classifier_node)
+    builder.set_entry_point("intent_classification")
+    builder.set_finish_point("intent_classification")
 
     return builder.compile(checkpointer=checkpointer)

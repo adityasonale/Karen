@@ -145,6 +145,27 @@ def intent_classifier_node(state: GraphState) -> GraphState:
         state["intent"] = "general"  # optional fallback
 
     return state
+
+def intent_gate_node(state: GraphState) -> GraphState:
+    query = state["query"].lower()
+    memory = ""
+    if short_term_memory:
+        # get last message from short term memory
+        memory = short_term_memory[-1][0].lower()
+
+    # Intent classification request
+    llm_request = {
+        "request_type": "intent",
+        "request_name": "gate-intent",
+        "query": query,
+        "memory": memory
+    }
+
+    response = llm_service.get_llm_response(llm_request)
+    if response.lower().strip() == "action":
+        print("No action available.")
+    state["gate_intent"] = response.strip().lower()
+    return state
     
 def reminder_extraction_node(state):
     query = state["query"]
