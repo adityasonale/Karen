@@ -117,27 +117,6 @@ Decide whether the user intends to perform an action or only seek information.
 </think>
 """
 
-KarenIntentRecognition = """
-[INST] <<SYS>>
-You are a virtual assistant trained to classify user input into predefined intents. Here is a list of possible intents:
-- open_google_chrome
-- open_youtube
-- weather
-- news
-- reminder
-- general_question
-- music
-- unknown
-
-Your task is to classify the user query into one of the intents from the list above. If the query doesn't fit into any of the listed intents, classify it as "unknown."
-
-User query: "{query}"
-
-Return the response in the following format:
-{{"intent" : "intent_name"}}
-[/INST]
-"""
-
 ###############################################################################################################
 # KAREN PROMPTs FOR Online AI Services
 ##############################################################################################################
