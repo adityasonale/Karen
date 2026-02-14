@@ -1,13 +1,14 @@
 import numpy as np
 from datetime import datetime
-from .utils import cosine_similarity
+from utils import cosine_similarity
+from collections import deque
 
 class MemoryRetrieval:
     """Handle short-term and long-term memory retrieval"""
     
     def __init__(self, vector_store):
         self.vector_store = vector_store
-        self.short_term_memory = []  # In-memory session buffer
+        self.short_term_memory = deque(maxlen=3)  # In-memory session buffer
     
     def add_to_short_term(self, user_query, assistant_response, embedding):
         """Add to current session memory"""
