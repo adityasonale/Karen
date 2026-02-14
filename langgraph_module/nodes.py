@@ -4,6 +4,7 @@ from utils import preprocess_response, format_conversation_memory, retrieve_msg_
 
 from modules.response_module import Speak
 from modules.function_module import create_reminder
+from memory_engine.services import MemoryEngine
 
 # from llm.local.llm_request_handler import handle_llm_request
 from llm.llm_service import LLMServices
@@ -14,7 +15,6 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 import yaml
 import json
 from settings import MINILM_CONFIG, LLM_SERVICE
-from collections import deque
 
 from datetime import datetime
 
@@ -28,7 +28,7 @@ vdb_me = data["document_paths"]["vdb_dir"]
 
 vector_store: Any = None
 embedding_model = None
-short_term_memory = deque(maxlen=7)
+memory_engine = MemoryEngine(embedding_dim=MINILM_CONFIG['embedding_dim'], data_dir='data')
 similarity_threshold: float = 0.75  # default, can override
 llm_service = LLMServices()
 
@@ -77,17 +77,18 @@ def llm_chain_node(state: GraphState) -> GraphState:
     print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
 
     memory_content = ""
-    
-    if short_term_memory:
+    if memory_engine.retrieval.short_term_memory:
         # Get embedding for the user input with HuggingFace embeddings)
         query_embedding = embedding_model.embed_query(state["query"])
         if LLM_SERVICE == 'local':
-            messages = retrieve_msg_short_term(short_term_memory, query_embedding, 1)
+            # messages = retrieve_msg_short_term(short_term_memory, query_embedding, 1)
+            messages = memory_engine.retrieve_short_term_memory(query_embedding, 1)
         else:
             all_text = []
 
-            for text, embedding in short_term_memory:
-                all_text.append(text)
+            for memory in memory_engine.retrieval.short_term_memory:
+                all_text.append(memory["user_query"])
+                all_text.append(memory["user_query"])
 
             messages = "\n".join(all_text)
 
@@ -122,7 +123,7 @@ def llm_chain_node(state: GraphState) -> GraphState:
 
     formatted_response = format_conversation_memory(state['query'], state['response'])
     formatted_response_embedding = embedding_model.embed_query(formatted_response)
-    short_term_memory.append((formatted_response, formatted_response_embedding))
+    memory_engine.add_to_short_term_memory(state['query'], state['response'], formatted_response_embedding)
 
     return state
 
@@ -148,17 +149,18 @@ def intent_classifier_node(state: GraphState) -> GraphState:
 
 def intent_gate_node(state: GraphState) -> GraphState:
     query = state["query"].lower()
-    memory = ""
-    if short_term_memory:
+    memory_formatted = ""
+    if memory_engine.retrieval.short_term_memory:
         # get last message from short term memory
-        memory = short_term_memory[-1][0].lower()
+        memory = memory_engine.retrieval.short_term_memory[-1]
+        memory_formatted = format_conversation_memory(memory['user_query'], memory['assistant_response']).lower()
 
     # Intent classification request
     llm_request = {
         "request_type": "intent",
         "request_name": "gate-intent",
         "query": query,
-        "memory": memory
+        "memory": memory_formatted
     }
 
     response = llm_service.get_llm_response(llm_request)
