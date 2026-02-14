@@ -1,0 +1,18 @@
+# memory_engine/__init__.py
+from .storage import VectorStore
+from .retrieval import MemoryRetrieval
+
+class MemoryEngine:
+    """Single unified interface"""
+    def __init__(self, embedding_dim, data_dir="data"):
+        self.vector_store = VectorStore(embedding_dim, data_dir)
+        self.retrieval = MemoryRetrieval(self.vector_store)
+    
+    def add_conversation(self, user_query, assistant_response, embedding):
+        self.retrieval.add_to_short_term(user_query, assistant_response, embedding)
+        return self.vector_store.add_conversation(user_query, assistant_response, embedding)
+    
+    def get_context(self, query_embedding, short_k=3, long_k=3):
+        return self.retrieval.get_combined_context(query_embedding, short_k, long_k)
+
+__all__ = ['MemoryEngine']
