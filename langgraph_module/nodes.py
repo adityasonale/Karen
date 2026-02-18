@@ -83,16 +83,16 @@ def llm_chain_node(state: GraphState) -> GraphState:
         if LLM_SERVICE == 'local':
             # messages = retrieve_msg_short_term(short_term_memory, query_embedding, 1)
             messages = memory_engine.retrieve_short_term_memory(query_embedding, 1)
+            memory_content = "\n".join([
+                f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
+                for msg in messages
+            ])
         else:
             all_text = []
-
             for memory in memory_engine.retrieval.short_term_memory:
                 all_text.append(memory["user_query"])
-                all_text.append(memory["user_query"])
-
-            messages = "\n".join(all_text)
-
-        memory_content = "\n".join([msg[0] for msg in messages])
+                all_text.append(memory["assistant_response"])  # was duplicating user_query
+            memory_content = "\n".join(all_text)
 
     if max_score >= similarity_threshold:
         print("Using content chain...")

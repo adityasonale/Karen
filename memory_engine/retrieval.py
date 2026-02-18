@@ -60,7 +60,7 @@ class MemoryRetrieval:
         
         # Calculate similarity scores for all messages except the last one
         similarity_scores = []
-        for idx, mem in enumerate(self.short_term_memory[:-1]):
+        for idx, mem in enumerate(self.short_term_memory):
             score = cosine_similarity(mem["embedding"], query_embedding)
             # Only include messages above threshold
             if score >= threshold:
