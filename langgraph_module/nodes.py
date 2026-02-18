@@ -44,6 +44,7 @@ def initialize_nodes(vstore: Any, threshold: float, embed_model=None):
     else:
         embedding_model = HuggingFaceEmbeddings(
             model_name=MINILM_CONFIG["model_path"]
+            encode_kwargs={"batch_size": 32}
         )
 
 # Node 1: Similarity Search
