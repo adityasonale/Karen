@@ -14,8 +14,34 @@ class LLMServices:
         elif LLM_SERVICE == 'groq':
             self.model = groq.Groq()
 
+    def show_vram(self):
+        allocated = torch.cuda.memory_allocated() / 1024**3
+        reserved = torch.cuda.memory_reserved() / 1024**3
+
+        return f"Karen VRAM: alloc={allocated:.2f}GB | reserved={reserved:.2f}GB"
+    
+    def show_vram_bar(self):
+        device = torch.cuda.current_device()
+        allocated = torch.cuda.memory_allocated(device) / 1024**3
+        reserved  = torch.cuda.memory_reserved(device)  / 1024**3
+        total     = torch.cuda.get_device_properties(device).total_memory / 1024**3
+
+        total_cubes     = 24
+        alloc_cubes     = int(total_cubes * allocated / total)
+        reserved_cubes  = int(total_cubes * reserved  / total)
+
+        bar = (
+            "▮" * alloc_cubes +
+            "▬" * (reserved_cubes - alloc_cubes) +
+            "▯" * (total_cubes - reserved_cubes)
+        )
+        return f"VRAM: {allocated:.2f} alloc / {reserved:.2f} reserved / {total:.2f}GB total [{bar}]"
+
+
     def get_llm_response(self, request):
         response = handle_llm_request(request, self.model)
+        if LLM_SERVICE == 'local':
+            print(self.show_vram_bar())
         return response
 
     def load_llm(self, llm_model_name = 'distill-qwen'):

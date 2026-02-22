@@ -43,5 +43,6 @@ minilm:
 similarity_threshold: -0.4
 
 debug: true
+# Available llm services: "local", "groq"
 llm_service: "groq"
 local_model: "distill-qwen"

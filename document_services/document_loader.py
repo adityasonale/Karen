@@ -22,7 +22,8 @@ class DocumentLoader:
         self.directory_path = directory_path
         self.index_path = index_path
         self.embeddings = HuggingFaceEmbeddings(
-            model_name=MINILM_CONFIG["model_path"]
+            model_name=MINILM_CONFIG["model_path"],
+            encode_kwargs={"batch_size": 32}
         )
 
         if not os.path.isdir(self.directory_path):

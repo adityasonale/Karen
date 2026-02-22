@@ -1,10 +1,10 @@
-from .storage import VectorStore
+from .storage import FaissVectorStore
 from .retrieval import MemoryRetrieval
 
 class MemoryEngine:
     """Single unified interface"""
     def __init__(self, embedding_dim, data_dir="data"):
-        self.vector_store = VectorStore(embedding_dim, data_dir)
+        self.vector_store = FaissVectorStore(embedding_dim, data_dir)
         self.retrieval = MemoryRetrieval(self.vector_store)
     
     def add_conversation(self, user_query, assistant_response, embedding):
