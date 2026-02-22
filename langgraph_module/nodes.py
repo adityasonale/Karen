@@ -1,6 +1,6 @@
 from typing import Dict, Callable, Any
 from .state import GraphState
-from utils import preprocess_response, format_conversation_memory, retrieve_msg_short_term, get_reminder_json
+from utils import preprocess_response, format_conversation_memory, get_reminder_json
 
 from modules.response_module import Speak
 from modules.function_module import create_reminder
@@ -44,7 +44,6 @@ def initialize_nodes(vstore: Any, threshold: float, embed_model=None):
     else:
         embedding_model = HuggingFaceEmbeddings(
             model_name=MINILM_CONFIG["model_path"]
-            encode_kwargs={"batch_size": 32}
         )
 
 # Node 1: Similarity Search
