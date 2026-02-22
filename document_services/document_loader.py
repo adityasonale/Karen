@@ -74,7 +74,8 @@ class DocumentLoader:
                 return FAISS.load_local(
                     self.index_path,
                     self.embeddings,
-                    allow_dangerous_deserialization=True
+                    allow_dangerous_deserialization=True,
+                    normalize_L2=True
                 )
             except Exception as e:
                 print(f"[!] Failed to load existing index: {e}")

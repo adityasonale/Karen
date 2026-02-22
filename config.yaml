@@ -40,7 +40,7 @@ minilm:
   model_path: ./llm/models/all-MiniLM-L6-v2
   embedding_dim: 384
 
-similarity_threshold: -0.4
+similarity_threshold: 0.3
 
 debug: true
 # Available llm services: "local", "groq"
