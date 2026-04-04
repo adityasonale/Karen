@@ -35,3 +35,9 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 # local, groq, add any other
 LLM_SERVICE = cfg["llm_service"]
 LOCAL_MODEL = cfg["local_model"]
+
+##################################
+# Short term memory context size #
+##################################
+
+SHORT_TERM_MEM = cfg['short_term_memory']
