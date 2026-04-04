@@ -80,7 +80,7 @@ def llm_chain_node(state: GraphState) -> GraphState:
     if memory_engine.retrieval.short_term_memory:
         query_embedding = embedding_model.embed_query(state["query"]) if SHORT_TERM_MEM['use_embedding'] else None
         messages = memory_engine.retrieve_short_term_memory(
-            k=SHORT_TERM_MEM['context_size'],
+            k=SHORT_TERM_MEM['short_term_mem_context_size'],
             use_similarity=SHORT_TERM_MEM['use_embedding'],
             query_embedding=query_embedding
         )

@@ -2,14 +2,14 @@ import numpy as np
 from datetime import datetime
 from utils import cosine_similarity
 from collections import deque
-from settings import SHORT_TERM_MEM_CONTEXT_SIZE
+from settings import SHORT_TERM_MEM
 
 class MemoryRetrieval:
     """Handle short-term and long-term memory retrieval"""
     
     def __init__(self, vector_store):
         self.vector_store = vector_store
-        self.short_term_memory = deque(maxlen=SHORT_TERM_MEM_CONTEXT_SIZE)  # In-memory session buffer
+        self.short_term_memory = deque(maxlen=SHORT_TERM_MEM['short_term_mem_context_size'])  # In-memory session buffer
     
     def add_to_short_term(self, user_query, assistant_response, embedding=None):
         """Add to current session memory"""

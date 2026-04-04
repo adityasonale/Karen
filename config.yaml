@@ -28,7 +28,7 @@ document_paths:
   vdb_dir: "./data/vdbs/me/"
 
 deepseek_r1:
-  model_path: ./llm/models/DeepSeek-R1-Distilled-Qwen-7B
+  model_path: D:\vs code\python\LLMs\DeepSeek-R1-Distilled-Qwen-7B
   max_new_tokens: 12288
   top_p: 0.5
   top_k: 50
@@ -37,7 +37,7 @@ deepseek_r1:
   temperature: 0.7
 
 minilm:
-  model_path: ./llm/models/all-MiniLM-L6-v2
+  model_path: D:\vs code\python\LLMs\all-MiniLM-L6-v2
   embedding_dim: 384
 
 similarity_threshold: -0.4
