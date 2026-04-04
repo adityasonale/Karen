@@ -46,3 +46,7 @@ debug: true
 # Available llm services: "local", "groq"
 llm_service: "groq"
 local_model: "distill-qwen"
+
+short_term_memory:
+  short_term_mem_context_size : 3
+  use_embedding: false

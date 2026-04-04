@@ -14,7 +14,7 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 
 import yaml
 import json
-from settings import MINILM_CONFIG, LLM_SERVICE
+from settings import MINILM_CONFIG, LLM_SERVICE, SHORT_TERM_MEM
 
 from datetime import datetime
 
@@ -78,21 +78,16 @@ def llm_chain_node(state: GraphState) -> GraphState:
 
     memory_content = ""
     if memory_engine.retrieval.short_term_memory:
-        # Get embedding for the user input with HuggingFace embeddings)
-        query_embedding = embedding_model.embed_query(state["query"])
-        if LLM_SERVICE == 'local':
-            # messages = retrieve_msg_short_term(short_term_memory, query_embedding, 1)
-            messages = memory_engine.retrieve_short_term_memory(query_embedding, 1)
-            memory_content = "\n".join([
-                f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
-                for msg in messages
-            ])
-        else:
-            all_text = []
-            for memory in memory_engine.retrieval.short_term_memory:
-                all_text.append(memory["user_query"])
-                all_text.append(memory["assistant_response"])  # was duplicating user_query
-            memory_content = "\n".join(all_text)
+        query_embedding = embedding_model.embed_query(state["query"]) if SHORT_TERM_MEM['use_embedding'] else None
+        messages = memory_engine.retrieve_short_term_memory(
+            k=SHORT_TERM_MEM['context_size'],
+            use_similarity=SHORT_TERM_MEM['use_embedding'],
+            query_embedding=query_embedding
+        )
+        memory_content = "\n".join([
+            f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
+            for msg in messages
+        ])
 
     if max_score >= similarity_threshold:
         print("Using content chain...")
@@ -121,8 +116,12 @@ def llm_chain_node(state: GraphState) -> GraphState:
         
     state["response"] = preprocess_response(response)
 
-    formatted_response = format_conversation_memory(state['query'], state['response'])
-    formatted_response_embedding = embedding_model.embed_query(formatted_response)
+    if SHORT_TERM_MEM['use_embedding']:
+        formatted_response = format_conversation_memory(state['query'], state['response'])
+        formatted_response_embedding = embedding_model.embed_query(formatted_response)
+    else:
+        formatted_response_embedding = None
+
     memory_engine.add_to_short_term_memory(state['query'], state['response'], formatted_response_embedding)
 
     return state

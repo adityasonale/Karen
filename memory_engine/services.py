@@ -17,5 +17,5 @@ class MemoryEngine:
     def add_to_short_term_memory(self, user_query, assistant_response, embedding):
         self.retrieval.add_to_short_term(user_query=user_query, assistant_response=assistant_response, embedding=embedding)
 
-    def retrieve_short_term_memory(self, query_embedding, k):
-        return self.retrieval.query_short_term(query_embedding=query_embedding, k=k)
+    def retrieve_short_term_memory(self, k=3, use_similarity=False, query_embedding=None):
+        return self.retrieval.query_short_term(query_embedding=query_embedding, k=k, use_similarity=use_similarity)
