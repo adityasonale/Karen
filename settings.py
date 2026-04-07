@@ -41,3 +41,10 @@ LOCAL_MODEL = cfg["local_model"]
 ##################################
 
 SHORT_TERM_MEM = cfg['short_term_memory']
+
+###################
+# Celery SETTINGS #
+###################
+
+CELERY_BROKER_URL = cfg["celery"]["broker_url"]
+CELERY_BACKEND_URL = cfg["celery"]["backend"]

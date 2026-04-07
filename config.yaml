@@ -50,3 +50,8 @@ local_model: "distill-qwen"
 short_term_memory:
   short_term_mem_context_size : 3
   use_embedding: false
+
+celery:
+  broker: "redis://localhost:6379/0"
+  backend: "redis://localhost:6379/1"
+  timezone: "Asia/Kolkata"
