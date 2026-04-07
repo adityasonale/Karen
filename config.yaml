@@ -51,7 +51,10 @@ short_term_memory:
   short_term_mem_context_size : 3
   use_embedding: false
 
+long_term_memory:
+  database: "chromadb"
+
 celery:
-  broker: "redis://localhost:6379/0"
+  broker_url: "redis://localhost:6379/0"
   backend: "redis://localhost:6379/1"
   timezone: "Asia/Kolkata"
