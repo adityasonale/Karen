@@ -1,6 +1,6 @@
 from core.assistant import VirtualAssistant
 from langgraph_module.builders import build_graph
-from modules.response_module import Speak
+from modules.response_module import Speaker
 from modules.speech_recognition_module import Listen
 
 class CLIInterface:
@@ -8,6 +8,7 @@ class CLIInterface:
         self.config = config
         self.assistant = VirtualAssistant(config)
         self.is_awake = True
+        self.speaker = Speaker()
         
         # CLI builds its own graph (no mode parameter needed)
         self.graph = build_graph(prod=False)
@@ -26,12 +27,12 @@ class CLIInterface:
 
                 elif query.lower() in self.config['wakeup_commands']:
                     self.is_awake = True
-                    Speak("Now awake!")
+                    self.speaker.speak("Now awake!")
                     continue
 
                 elif query.lower() in self.config['sleep_commands']:
                     self.is_awake = False
-                    Speak("Going to sleep")
+                    self.speaker.speak("Going to sleep")
 
                 # Exit condition
                 elif self.is_awake and query.lower() in ['exit', 'quit']:

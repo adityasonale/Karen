@@ -2,12 +2,13 @@ from typing import Dict, Callable, Any
 from .state import GraphState
 from utils import preprocess_response, format_conversation_memory, get_reminder_json
 
-from modules.response_module import Speak
+from modules.response_module import Speaker
 from modules.function_module import create_reminder
 from memory_engine.services import MemoryEngine
 
 # from llm.local.llm_request_handler import handle_llm_request
 from llm.llm_service import LLMServices
+from embedding_engine.services import EmbeddingServices
 
 from langchain.globals import set_debug
 from langchain_community.embeddings import HuggingFaceEmbeddings
@@ -31,6 +32,8 @@ embedding_model = None
 memory_engine = MemoryEngine(embedding_dim=MINILM_CONFIG['embedding_dim'], data_dir='data')
 similarity_threshold: float = 0.75  # default, can override
 llm_service = LLMServices()
+embedding_service = EmbeddingServices(embedding_service="huggingface")
+speaker = Speaker()
 
 # Optional: provide initialization method for injecting dependencies
 def initialize_nodes(vstore: Any, threshold: float, embed_model=None):
@@ -38,13 +41,6 @@ def initialize_nodes(vstore: Any, threshold: float, embed_model=None):
     vector_store = vstore
     # intent_model = intent_fn
     similarity_threshold = threshold
-
-    if embedding_model:
-        embedding_model = embed_model
-    else:
-        embedding_model = HuggingFaceEmbeddings(
-            model_name=MINILM_CONFIG["model_path"]
-        )
 
 # Node 1: Similarity Search
 def similarity_search_node(state: GraphState) -> GraphState:
@@ -78,11 +74,10 @@ def llm_chain_node(state: GraphState) -> GraphState:
 
     memory_content = ""
     if memory_engine.retrieval.short_term_memory:
-        query_embedding = embedding_model.embed_query(state["query"]) if SHORT_TERM_MEM['use_embedding'] else None
+        # query_embedding = embedding_model.embed_query(state["query"]) if SHORT_TERM_MEM['use_embedding'] else None
         messages = memory_engine.retrieve_short_term_memory(
             k=SHORT_TERM_MEM['short_term_mem_context_size'],
-            use_similarity=SHORT_TERM_MEM['use_embedding'],
-            query_embedding=query_embedding
+            use_similarity=SHORT_TERM_MEM['use_embedding']
         )
         memory_content = "\n".join([
             f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
@@ -116,19 +111,19 @@ def llm_chain_node(state: GraphState) -> GraphState:
         
     state["response"] = preprocess_response(response)
 
-    if SHORT_TERM_MEM['use_embedding']:
-        formatted_response = format_conversation_memory(state['query'], state['response'])
-        formatted_response_embedding = embedding_model.embed_query(formatted_response)
-    else:
-        formatted_response_embedding = None
+    # if SHORT_TERM_MEM['use_embedding']:
+    #     formatted_response = format_conversation_memory(state['query'], state['response'])
+    #     formatted_response_embedding = embedding_service.get_embeddings(formatted_response)
+    # else:
+    #     formatted_response_embedding = None
 
-    memory_engine.add_to_short_term_memory(state['query'], state['response'], formatted_response_embedding)
+    memory_engine.add_to_short_term_memory(state['query'], state['response'])
 
     return state
 
 # Node 3: Speak Node
 def speak_node(state: GraphState) -> GraphState:
-    Speak(state['response'])
+    speaker.speak(state['response'])
     return state
 
 def return_response_node(state: GraphState) -> GraphState:
