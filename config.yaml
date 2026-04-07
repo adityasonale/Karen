@@ -58,3 +58,14 @@ celery:
   broker_url: "redis://localhost:6379/0"
   backend: "redis://localhost:6379/1"
   timezone: "Asia/Kolkata"
+
+voice:
+  engine: pyttsx3   # pyttsx3 | edge | gtts
+
+  pyttsx3:
+    voice_index: 1
+    rate: 180
+
+  edge:
+    voice: en-IN-NeerjaNeural
+    output_file: voice.mp3

@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from modules.response_module import Speak
+from modules.response_module import Speaker
 from database.database import SessionLocal
 from database.models import Reminder
 
@@ -7,15 +7,17 @@ import webbrowser
 import time
 import psutil
 
+speaker = Speaker()
+
 def Time():
     strTime = datetime.datetime.now().strftime("%H:%M:%S")
-    Speak(f"Sir, the time is {strTime}")
+    speaker.speak(f"Sir, the time is {strTime}")
     return f"Sir, the time is {strTime}"
 
 def Date():
     date = datetime.date.today()
     # Speak(f"Its {date}")
-    Speak(f"{date}")
+    speaker.speak(f"{date}")
     return f"{date}"
 
 def Google():
@@ -40,17 +42,17 @@ def BatteryLevel():
     time_obj = str(time_left)
     time_obj = time_obj[8:]
 
-    Speak(f"current Battery percentage is {battery.percent}")
+    speaker.speak(f"current Battery percentage is {battery.percent}")
 
     # print("Battery left : ", convertTime(battery.secsleft))
 
-    Speak(f"Battery left for {time_obj[:2]} hours and {time_obj[3:5]} minutes")
+    speaker.speak(f"Battery left for {time_obj[:2]} hours and {time_obj[3:5]} minutes")
 
     if battery.percent <= 33 and battery.power_plugged == False:
-        Speak("Requesting you to please plug in")
+        speaker.speak("Requesting you to please plug in")
         return f"current Battery percentage is {battery.percent} \n Battery left for {time_obj[:2]} hours and {time_obj[3:5]} minutes \n Requesting you to please plug in"
     else:
-        Speak("Power is Plugged In")
+        speaker.speak("Power is Plugged In")
         return f"current Battery percentage is {battery.percent} \n Battery left for {time_obj[:2]} hours and {time_obj[3:5]} minutes \n Power is Plugged In"
 
 
@@ -67,8 +69,8 @@ def Battery_status():
     while True:
         battery = psutil.sensors_battery()
         if battery.percent <=33 and battery.power_plugged == False:
-            Speak("Sir your battery is below 33 percent")
-            Speak("Requesting you to please plug in")
+            speaker.speak("Sir your battery is below 33 percent")
+            speaker.speak("Requesting you to please plug in")
         time.sleep(900)
 
 def activate_bot():

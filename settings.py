@@ -48,3 +48,9 @@ SHORT_TERM_MEM = cfg['short_term_memory']
 
 CELERY_BROKER_URL = cfg["celery"]["broker_url"]
 CELERY_BACKEND_URL = cfg["celery"]["backend"]
+
+##################
+# Voice Settings #
+##################
+
+VOICE = cfg['voice']

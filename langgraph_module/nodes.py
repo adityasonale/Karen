@@ -2,7 +2,7 @@ from typing import Dict, Callable, Any
 from .state import GraphState
 from utils import preprocess_response, format_conversation_memory, get_reminder_json
 
-from modules.response_module import Speak
+from modules.response_module import Speaker
 from modules.function_module import create_reminder
 from memory_engine.services import MemoryEngine
 
@@ -33,6 +33,7 @@ memory_engine = MemoryEngine(embedding_dim=MINILM_CONFIG['embedding_dim'], data_
 similarity_threshold: float = 0.75  # default, can override
 llm_service = LLMServices()
 embedding_service = EmbeddingServices(embedding_service="huggingface")
+speaker = Speaker()
 
 # Optional: provide initialization method for injecting dependencies
 def initialize_nodes(vstore: Any, threshold: float, embed_model=None):
@@ -122,7 +123,7 @@ def llm_chain_node(state: GraphState) -> GraphState:
 
 # Node 3: Speak Node
 def speak_node(state: GraphState) -> GraphState:
-    Speak(state['response'])
+    speaker.speak(state['response'])
     return state
 
 def return_response_node(state: GraphState) -> GraphState:
