@@ -1,1 +1,1 @@
-from .builders import build_graph
+from .builders import GraphBuilder

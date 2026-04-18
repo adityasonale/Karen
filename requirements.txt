@@ -21,3 +21,5 @@ uvicorn==0.37.0
 bitsandbytes==0.47.0
 accelerate==1.10.1
 sqlalchemy==2.0.44
+chromadb==1.5.6
+simpleaudio==1.0.4

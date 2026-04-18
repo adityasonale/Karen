@@ -1,5 +1,6 @@
 import argparse
 import yaml
+from core.container import AppContainer
 
 def main(mode):
     # print("Starting Karen... (type 'exit' to quit)")
@@ -7,9 +8,11 @@ def main(mode):
     with open("config.yaml", "r") as file:
         config = yaml.safe_load(file)
 
+    container = AppContainer(config, mode=mode).build()
+
     if mode == 'online':
         from interface.cli.cli_controller import CLIInterface
-        cli_interface = CLIInterface(config)
+        cli_interface = CLIInterface(container)
         cli_interface.run()
 
     elif mode == 'chat':

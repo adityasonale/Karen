@@ -43,6 +43,9 @@ class Speaker:
     def speak(self, text):
         print("Karen:", text)
         
+        if VOICE['speak'] == False:
+            return
+        
         if self.engine_name == "pyttsx3":
             self._speak_pyttsx3(text)
 

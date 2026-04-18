@@ -1,17 +1,12 @@
-from core.assistant import VirtualAssistant
-from langgraph_module.builders import build_graph
-from modules.response_module import Speaker
-from modules.speech_recognition_module import Listen
 
 class CLIInterface:
-    def __init__(self, config: dict):
-        self.config = config
-        self.assistant = VirtualAssistant(config)
+    def __init__(self, container):
+        self.config = container.config
+        self.speaker = container.speaker
         self.is_awake = True
-        self.speaker = Speaker()
         
         # CLI builds its own graph (no mode parameter needed)
-        self.graph = build_graph(prod=False)
+        self.graph = container.assistant.graph
 
     def run(self):
 
