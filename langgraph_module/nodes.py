@@ -1,20 +1,11 @@
-from typing import Dict, Callable, Any
 from .state import GraphState
 from utils import preprocess_response, format_conversation_memory, get_reminder_json
 
-from modules.response_module import Speaker
 from modules.function_module import create_reminder
-from memory_engine.services import MemoryEngine
-
-# from llm.local.llm_request_handler import handle_llm_request
-from llm.llm_service import LLMServices
-from embedding_engine.services import EmbeddingServices
 
 from langchain.globals import set_debug
-from langchain_community.embeddings import HuggingFaceEmbeddings
 
 import yaml
-import json
 from settings import MINILM_CONFIG, LLM_SERVICE, SHORT_TERM_MEM
 
 from datetime import datetime
@@ -26,161 +17,154 @@ with open("config.yaml", "r") as file:
 document_me = data['document_paths']['me']
 vdb_me = data["document_paths"]["vdb_dir"]
 
+class Nodes:
+    def __init__(self, vstore, llm, embed_model, memory_engine, speaker, threshold):
+        self.vector_store = vstore
+        self.llm_service = llm
+        self.embed_model = embed_model
+        self.memory_engine = memory_engine
+        self.speaker = speaker
+        self.similarity_threshold = threshold
 
-vector_store: Any = None
-embedding_model = None
-memory_engine = MemoryEngine(embedding_dim=MINILM_CONFIG['embedding_dim'], data_dir='data')
-similarity_threshold: float = 0.75  # default, can override
-llm_service = LLMServices()
-embedding_service = EmbeddingServices(embedding_service="huggingface")
-speaker = Speaker()
+    # Node 1: Similarity Search
+    def similarity_search_node(self, state: GraphState) -> GraphState:
 
-# Optional: provide initialization method for injecting dependencies
-def initialize_nodes(vstore: Any, threshold: float, embed_model=None):
-    global vector_store, similarity_threshold, embedding_model, mem_vdb
-    vector_store = vstore
-    # intent_model = intent_fn
-    similarity_threshold = threshold
+        docs = self.vector_store.similarity_search_with_score(state['query'], k=3)
+        context = "\n\n".join([doc.page_content for doc, _ in docs])
 
-# Node 1: Similarity Search
-def similarity_search_node(state: GraphState) -> GraphState:
+        score_info = [(float(1 - cosine_distance), doc.page_content) for doc, cosine_distance in docs]
+        content = ""
 
-    docs = vector_store.similarity_search_with_score(state['query'], k=3)
-    context = "\n\n".join([doc.page_content for doc, _ in docs])
+        for cosine_similarity, text in score_info:
+            # print(f"Cosine Similarity: {sim:.2f}")
+            # print(text)
+            if cosine_similarity > data['similarity_threshold']:
+                content += f"\n\n{text}"
 
-    score_info = [(float(1 - cosine_distance), doc.page_content) for doc, cosine_distance in docs]
-    content = ""
+        state["context"] = context
+        state["content"] = content
+        state["score_info"] = score_info
+        return state
 
-    for cosine_similarity, text in score_info:
-        # print(f"Cosine Similarity: {sim:.2f}")
-        # print(text)
-        if cosine_similarity > data['similarity_threshold']:
-            content += f"\n\n{text}"
+    # Node 2: Run LLM Chain
+    def llm_chain_node(self, state: GraphState) -> GraphState:
 
-    state["context"] = context
-    state["content"] = content
-    state["score_info"] = score_info
-    return state
+        if not state["score_info"]:
+            max_score = 0
+        else:
+            max_score = max(score for score, _ in state["score_info"])
 
-# Node 2: Run LLM Chain
-def llm_chain_node(state: GraphState) -> GraphState:
+        print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
 
-    if not state["score_info"]:
-        max_score = 0
-    else:
-        max_score = max(score for score, _ in state["score_info"])
+        memory_content = ""
+        if self.memory_engine.retrieval.short_term_memory:
+            # query_embedding = embedding_model.embed_query(state["query"]) if SHORT_TERM_MEM['use_embedding'] else None
+            messages = self.memory_engine.retrieve_short_term_memory(
+                k=SHORT_TERM_MEM['short_term_mem_context_size'],
+                use_similarity=SHORT_TERM_MEM['use_embedding']
+            )
+            memory_content = "\n".join([
+                f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
+                for msg in messages
+            ])
 
-    print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
+        if max_score >= self.similarity_threshold:
+            print("Using content chain...")
 
-    memory_content = ""
-    if memory_engine.retrieval.short_term_memory:
-        # query_embedding = embedding_model.embed_query(state["query"]) if SHORT_TERM_MEM['use_embedding'] else None
-        messages = memory_engine.retrieve_short_term_memory(
-            k=SHORT_TERM_MEM['short_term_mem_context_size'],
-            use_similarity=SHORT_TERM_MEM['use_embedding']
-        )
-        memory_content = "\n".join([
-            f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
-            for msg in messages
-        ])
+            llm_request = {
+                "request_type": "query-content",
+                "request_name": "conversation",
+                "query" : state["query"],
+                "content" : state["content"],
+                "memory" : memory_content
+            }
 
-    if max_score >= similarity_threshold:
-        print("Using content chain...")
+            response = self.llm_service.get_llm_response(llm_request)
 
+        else:
+            print("Using coversation chain...")
+
+            llm_request = {
+                "request_type": "query",
+                "request_name": "conversation",
+                "query" : state["query"],
+                "memory" : memory_content
+            }
+
+            response = self.llm_service.get_llm_response(llm_request)
+            
+        state["response"] = preprocess_response(response)
+
+        # if SHORT_TERM_MEM['use_embedding']:
+        #     formatted_response = format_conversation_memory(state['query'], state['response'])
+        #     formatted_response_embedding = embedding_service.get_embeddings(formatted_response)
+        # else:
+        #     formatted_response_embedding = None
+
+        self.memory_engine.add_to_short_term_memory(state['query'], state['response'])
+
+        return state
+
+    # Node 3: Speak Node
+    def speak_node(self, state: GraphState) -> GraphState:
+        self.speaker.speak(state['response'])
+        return state
+
+    def return_response_node(self, state: GraphState) -> GraphState:
+        return state
+
+    def intent_classifier_node(self, state: GraphState) -> GraphState:
+        query = state["query"].lower()  # make it case-insensitive
+
+        reminder_keywords = ["remind", "reminder"]
+
+        if any(word in query for word in reminder_keywords):
+            state["intent"] = "reminder"
+        else:
+            state["intent"] = "general"  # optional fallback
+
+        return state
+
+    def intent_gate_node(self, state: GraphState) -> GraphState:
+        query = state["query"].lower()
+        memory_formatted = ""
+        if self.memory_engine.retrieval.short_term_memory:
+            # get last message from short term memory
+            memory = self.memory_engine.retrieval.short_term_memory[-1]
+            memory_formatted = format_conversation_memory(memory['user_query'], memory['assistant_response']).lower()
+
+        # Intent classification request
         llm_request = {
-            "request_type": "query-content",
-            "request_name": "conversation",
-            "query" : state["query"],
-            "content" : state["content"],
-            "memory" : memory_content
+            "request_type": "intent",
+            "request_name": "gate-intent",
+            "query": query,
+            "memory": memory_formatted
         }
 
-        response = llm_service.get_llm_response(llm_request)
+        response = self.llm_service.get_llm_response(llm_request)
+        if response.lower().strip() == "action":
+            print("No action available.")
+        state["gate_intent"] = response.strip().lower()
+        return state
+        
+    def reminder_extraction_node(self, state):
+        query = state["query"]
 
-    else:
-        print("Using coversation chain...")
+        query_input = f"{query}\nDate today: {datetime.now().strftime('%b %d, %Y')}"
 
         llm_request = {
             "request_type": "query",
-            "request_name": "conversation",
-            "query" : state["query"],
-            "memory" : memory_content
+            "request_name": "reminder-extraction",
+            "query": query_input
         }
 
-        response = llm_service.get_llm_response(llm_request)
+        response = self.llm_service.get_llm_response(llm_request)
+        reminder = get_reminder_json(response)
+        state['content'] = reminder
+
+        return state
         
-    state["response"] = preprocess_response(response)
-
-    # if SHORT_TERM_MEM['use_embedding']:
-    #     formatted_response = format_conversation_memory(state['query'], state['response'])
-    #     formatted_response_embedding = embedding_service.get_embeddings(formatted_response)
-    # else:
-    #     formatted_response_embedding = None
-
-    memory_engine.add_to_short_term_memory(state['query'], state['response'])
-
-    return state
-
-# Node 3: Speak Node
-def speak_node(state: GraphState) -> GraphState:
-    speaker.speak(state['response'])
-    return state
-
-def return_response_node(state: GraphState) -> GraphState:
-    return state
-
-def intent_classifier_node(state: GraphState) -> GraphState:
-    query = state["query"].lower()  # make it case-insensitive
-
-    reminder_keywords = ["remind", "reminder"]
-
-    if any(word in query for word in reminder_keywords):
-        state["intent"] = "reminder"
-    else:
-        state["intent"] = "general"  # optional fallback
-
-    return state
-
-def intent_gate_node(state: GraphState) -> GraphState:
-    query = state["query"].lower()
-    memory_formatted = ""
-    if memory_engine.retrieval.short_term_memory:
-        # get last message from short term memory
-        memory = memory_engine.retrieval.short_term_memory[-1]
-        memory_formatted = format_conversation_memory(memory['user_query'], memory['assistant_response']).lower()
-
-    # Intent classification request
-    llm_request = {
-        "request_type": "intent",
-        "request_name": "gate-intent",
-        "query": query,
-        "memory": memory_formatted
-    }
-
-    response = llm_service.get_llm_response(llm_request)
-    if response.lower().strip() == "action":
-        print("No action available.")
-    state["gate_intent"] = response.strip().lower()
-    return state
-    
-def reminder_extraction_node(state):
-    query = state["query"]
-
-    query_input = f"{query}\nDate today: {datetime.now().strftime('%b %d, %Y')}"
-
-    llm_request = {
-        "request_type": "query",
-        "request_name": "reminder-extraction",
-        "query": query_input
-    }
-
-    response = llm_service.get_llm_response(llm_request)
-    reminder = get_reminder_json(response)
-    state['content'] = reminder
-
-    return state
-    
-def save_reminder_node(state):
-    reminder_data = state.get("content", {})
-    
-    return state
+    def save_reminder_node(self, state):
+        reminder_data = state.get("content", {})
+        
+        return state

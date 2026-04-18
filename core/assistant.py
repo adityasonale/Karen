@@ -1,29 +1,26 @@
-from document_services.document_loader import DocumentLoader
-from langgraph_module.nodes import initialize_nodes
+from langgraph_module.nodes import Nodes
+from langgraph_module.builders import GraphBuilder
 
 class VirtualAssistant:
     """core assistant engine"""
 
-    def __init__(self, config:dict):
-        self.config = config
-        self.vector_store = None
-        self.embeddings = None
-        self._initialize()
+    def __init__(self, container):
+        self.container = container
+        self.graph = self._build_graph()
 
-    def _initialize(self):
-        """Setup shared resources"""
-        # Load documents and create vector store
-        loader = DocumentLoader(
-            directory_path=self.config['document_paths']['me'],
-            index_path=self.config['document_paths']['vdb_dir']
+    def _build_graph(self):
+        nodes = Nodes(
+            vstore=self.container.vector_store,
+            llm=self.container.llm,
+            embed_model=self.container.embeddings,
+            memory_engine=self.container.memory_engine,
+            speaker=self.container.speaker,
+            threshold=self.container.config['similarity_threshold']
         )
-        self.vector_store = loader.create_or_load_vector_store()
-        self.embeddings = loader.embeddings
-
-        # Initialize nodes with shared resources
-        # Nodes can now access vector store and embeddings
-        initialize_nodes(
-            vstore=self.vector_store,
-            threshold=self.config['similarity_threshold'],
-            embed_model=self.embeddings
+        return GraphBuilder(nodes).build_graph()
+    
+    def run(self, query: str, thread_id: str = "session-001"):
+        return self.graph.invoke(
+            {"query": query},
+            config={"configurable": {"thread_id": thread_id}}
         )

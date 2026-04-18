@@ -5,16 +5,15 @@ from langgraph_module.builders import build_graph
 from core.assistant import VirtualAssistant
 
 class DiscordBot:
-    def __init__(self, config):
+    def __init__(self, container):
         self.graph = build_graph(prod=False, mode='chat')
+        self.assistant = container.assistant
         self.client = discord.Client(intents=discord.Intents.default())
-        self.assistant = VirtualAssistant(config)
+        self.allowed_users = set(map(int, json.loads(ALLOWED_USERS)))
 
         # Register event handlers
         self.client.event(self.on_ready)
         self.client.event(self.on_message)
-
-        self.allowed_users = set(map(int, json.loads(ALLOWED_USERS)))
 
     async def on_ready(self):
         print(f'Logged in as {self.client.user}!')
