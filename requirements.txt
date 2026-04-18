@@ -10,12 +10,13 @@ psutil==5.9.8
 pydantic==2.11.9
 python-dotenv==1.1.1
 pyttsx3==2.98
-# PyYAML==6.0.1
 PyYAML==6.0.3
 sentence_transformers==5.1.0
 SpeechRecognition==3.10.4
---extra-index-url https://download.pytorch.org/whl/cu118
-torch==2.3.1+cu118
+--extra-index-url https://download.pytorch.org/whl/cu121
+torch==2.5.0+cu121
+torchvision
+torchaudio
 transformers==4.56.1
 uvicorn==0.37.0
 bitsandbytes==0.47.0
@@ -23,3 +24,4 @@ accelerate==1.10.1
 sqlalchemy==2.0.44
 chromadb==1.5.6
 simpleaudio==1.0.4
+pocket-tts==2.0.0

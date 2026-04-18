@@ -60,7 +60,7 @@ celery:
   timezone: "Asia/Kolkata"
 
 voice:
-  engine: pyttsx3   # pyttsx3 | edge | gtts
+  engine: pocket   # pyttsx3 | edge | gtts | pocket
   speak: true
 
   pyttsx3:
@@ -70,3 +70,6 @@ voice:
   edge:
     voice: en-IN-NeerjaNeural
     output_file: voice.mp3
+
+  pocket:
+    wav_file_path: voices\karen.wav
