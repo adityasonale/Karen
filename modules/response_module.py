@@ -3,12 +3,18 @@ import pyttsx3
 import asyncio
 # from gtts import gTTS
 import simpleaudio as sa
+from pocket_tts import TTSModel
+import scipy.io.wavfile as scf
+import winsound
+import re
 
 from settings import VOICE
 
 class Speaker:
     def __init__(self):
         self.engine_name = VOICE['engine']
+
+        self._load_tts_model()
 
         if self.engine_name == "pyttsx3":
             self.engine = pyttsx3.init('sapi5')
@@ -19,6 +25,28 @@ class Speaker:
 
             self.engine.setProperty('voice', voices[voice_index].id)
             self.engine.setProperty('rate', rate)
+
+    def _load_tts_model(self):
+        self.tts_model = TTSModel.load_model("english")
+        self.voice_state = self.tts_model.get_state_for_audio_prompt(VOICE["pocket"]["wav_file_path"])
+
+    def _speak_pocket(self, text):
+        if self.tts_model is None:
+            raise ValueError("TTS model not loaded")
+        
+        # Only chunk if text is long enough (adjust threshold as needed)
+        if len(text) > 150:
+            chunks = re.split(r'(?<=[.!?,;])\s+', text)
+        else:
+            chunks = [text]
+        
+        for chunk in chunks:
+            if not chunk.strip():
+                continue
+
+            audio = self.tts_model.generate_audio(self.voice_state, text)
+            scf.write("session_store/output.wav", self.tts_model.sample_rate, audio.numpy())
+            winsound.PlaySound("session_store/output.wav", winsound.SND_FILENAME)
 
     # -------- PYTTSX3 --------
     def _speak_pyttsx3(self, text):
@@ -54,6 +82,9 @@ class Speaker:
 
         elif self.engine_name == "gtts":
             self._speak_gtts(text)
+
+        elif self.engine_name == "pocket":
+            self._speak_pocket(text)
 
         else:
             raise ValueError("Unsupported TTS engine")
