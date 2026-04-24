@@ -74,6 +74,9 @@ def handle_intent_request(request: Dict[str, Any], model) -> Dict[str, Any]:
 
     return response
 
+def handle_memory_request(request, model):
+    pass
+
 
 def handle_llm_request(request: Dict[str, Any], model) -> Dict[str, Any]:
     request_type = request.get("request_type")
@@ -84,6 +87,8 @@ def handle_llm_request(request: Dict[str, Any], model) -> Dict[str, Any]:
         return handle_query_content_requests(request, model)
     elif request_type == 'intent':
         return handle_intent_request(request, model)
+    elif request_type == 'memory-extraction':
+        return handle_memory_request(request, model)
     else:
         return {
             "status": "error",
