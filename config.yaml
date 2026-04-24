@@ -59,17 +59,21 @@ celery:
   backend: "redis://localhost:6379/1"
   timezone: "Asia/Kolkata"
 
-voice:
-  engine: pocket   # pyttsx3 | edge | gtts | pocket
-  speak: true
+personality: "karen" # Available personalities: "friday", "karen", "default"
 
-  pyttsx3:
-    voice_index: 1
-    rate: 180
+personas:
+  friday:
+    engine: pocket
+    pocket:
+      wav_file_path: voices/friday.wav
 
-  edge:
-    voice: en-IN-NeerjaNeural
-    output_file: voice.mp3
+  karen:
+    engine: pocket
+    pocket:
+      wav_file_path: voices/karen.wav
 
-  pocket:
-    wav_file_path: voices\karen.wav
+  default:
+    engine: pyttsx3
+    pyttsx3:
+      voice_index: 1
+      rate: 180

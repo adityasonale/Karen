@@ -27,8 +27,15 @@ class Speaker:
             self.engine.setProperty('rate', rate)
 
     def _load_tts_model(self):
+
+        if self.engine_name != "pocket":
+            self.tts_model = None
+            self.voice_state = None
+            return
+        
         self.tts_model = TTSModel.load_model("english")
-        self.voice_state = self.tts_model.get_state_for_audio_prompt(VOICE["pocket"]["wav_file_path"])
+        wav_path = VOICE['pocket']['wav_file_path']
+        self.voice_state = self.tts_model.get_state_for_audio_prompt(wav_path)
 
     def _speak_pocket(self, text):
         if self.tts_model is None:
@@ -44,7 +51,7 @@ class Speaker:
             if not chunk.strip():
                 continue
 
-            audio = self.tts_model.generate_audio(self.voice_state, text)
+            audio = self.tts_model.generate_audio(self.voice_state, chunk)
             scf.write("session_store/output.wav", self.tts_model.sample_rate, audio.numpy())
             winsound.PlaySound("session_store/output.wav", winsound.SND_FILENAME)
 

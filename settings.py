@@ -53,4 +53,15 @@ CELERY_BACKEND_URL = cfg["celery"]["backend"]
 # Voice Settings #
 ##################
 
-VOICE = cfg['voice']
+active_persona = cfg['personality']
+persona_config = cfg['personas'][active_persona]
+
+engine = persona_config['engine']
+engine_config = persona_config.get(engine, {})
+
+# Flat, engine-agnostic VOICE dict that speaker.py already expects
+VOICE = {
+    "engine": engine,
+    "speak": cfg.get("speak", True),
+    engine: engine_config,   # e.g. VOICE["pocket"]["wav_file_path"]
+}
