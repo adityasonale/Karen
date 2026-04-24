@@ -1,12 +1,14 @@
+import uuid
+
 import faiss
 import numpy as np
 import pickle
 from pathlib import Path
 from datetime import datetime
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Tuple
-# from qdrant_client import QdrantClient
-# from qdrant_client.models import Distance, VectorParams, PointStruct, Filter, FieldCondition, Range
+from typing import List, Dict, Any
+from qdrant_client.models import Distance, VectorParams, PointStruct, Filter, FieldCondition, Range
+import chromadb
 
 class VectorStore(ABC):
     """Abstract base class for vector storage backends"""
@@ -50,7 +52,7 @@ class VectorStore(ABC):
 class QdrantVectorStore(VectorStore):
     """Qdrant implementation of VectorStore"""
     
-    def __init__(self, embedding_dim: int, collection_name: str = "conversations", data_dir: str = "data"):
+    def __init__(self, client, embedding_dim: int, collection_name: str = "conversations", data_dir: str = "data"):
         self.embedding_dim = embedding_dim
         self.collection_name = collection_name
         
@@ -58,7 +60,7 @@ class QdrantVectorStore(VectorStore):
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(exist_ok=True)
         
-        self.client = QdrantClient(path=str(self.data_dir / "qdrant_db"))
+        self.client = client
         self._initialize_collection()
     
     def _initialize_collection(self):
@@ -75,9 +77,10 @@ class QdrantVectorStore(VectorStore):
                 )
             )
     
-    def add(self, id: str, vector: np.ndarray, metadata: Dict[str, Any]) -> bool:
+    def add(self, vector: np.ndarray, metadata: Dict[str, Any]) -> bool:
         """Add vector with metadata to Qdrant"""
         try:
+            id = str(uuid.uuid4())
             point = PointStruct(
                 id=id,
                 vector=vector.tolist() if isinstance(vector, np.ndarray) else vector,
@@ -413,3 +416,185 @@ class FaissVectorStore(VectorStore):
             {"id": id, "metadata": metadata}
             for id, metadata in list(self.metadata_store.items())[:limit]
         ]
+    
+class ChromaDBVectorStore(VectorStore):
+    """ChromaDB implementation of VectorStore"""
+
+    def __init__(self, embedding_dim: int, collection_name:str, data_dir:str = "data"):
+        self.embedding_dim = embedding_dim
+        self.collection_name = collection_name
+        self.data_dir = Path(data_dir)
+        self.data_dir.mkdir(exist_ok=True)
+
+        # initialise persistent ChromaDB Client
+        self.client = chromadb.PersistentClient(
+            path=str(self.data_dir/"chroma_db")
+        )
+        self.collection = self._initialize_collection()
+
+    def _initialize_collection(self):
+        """Get or create collection"""
+
+        return self.client.get_or_create_collection(
+            name=self.collection_name,
+            metadata={"hnsw:space": "cosine"} # Use cosine similarity
+        )
+    
+    def add(self, id: str, vector: np.ndarray, metadata: Dict[str, Any]) -> bool:
+        """Add vector with metadata to ChromaDB"""
+        try:
+            sanitized_metadata = self._sanatize_metadata(metadata)
+
+            self.collection.upsert(
+                ids=[id],
+                embeddings=[vector.tolist() if isinstance(vector, np.ndarray) else vector],
+                metadatas=[sanitized_metadata]
+            )
+            return True
+        except Exception as e:
+            print(f"Error adding to ChromaDB: {e}")
+            return False
+        
+    def search(self, query_vector: np.ndarray, k: int = 5, filters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+        """Search for similar vectors with optional metadata filters"""
+        if self.collection.count() == 0:
+            return []
+        
+        where_clause = self._build_where_clause(filters) if filters else None
+        
+        query_kwargs = {
+            "query_embeddings": [query_vector.tolist() if isinstance(query_vector, np.ndarray) else query_vector],
+            "n_results": min(k, self.collection.count()),
+            "include": ["metadatas", "distances"]
+        }
+        if where_clause:
+            query_kwargs["where"] = where_clause
+        
+        results = self.collection.query(**query_kwargs)
+        
+        output = []
+        for id_, distance, metadata in zip(
+            results["ids"][0],
+            results["distances"][0],
+            results["metadatas"][0]
+        ):
+            # ChromaDB cosine distance is 1 - similarity, so convert back
+            similarity = 1 - distance
+            output.append({
+                "id": id_,
+                "score": float(similarity),
+                "metadata": metadata
+            })
+        
+        return output
+    
+    def _build_where_clause(self, filters: Dict[str, Any]) -> Dict[str, Any]:
+        """Convert filters dict to ChromaDB where clause format"""
+        conditions = []
+        
+        for key, value in filters.items():
+            if isinstance(value, dict):
+                if "gte" in value:
+                    conditions.append({key: {"$gte": value["gte"]}})
+                if "lte" in value:
+                    conditions.append({key: {"$lte": value["lte"]}})
+            else:
+                conditions.append({key: {"$eq": value}})
+        
+        if len(conditions) == 1:
+            return conditions[0]
+        return {"$and": conditions}
+    
+    def delete(self, ids: List[str]) -> int:
+        """Delete vectors by IDs"""
+        try:
+            # Only delete IDs that actually exist
+            existing = self.collection.get(ids=ids)
+            existing_ids = existing["ids"]
+            
+            if not existing_ids:
+                return 0
+            
+            self.collection.delete(ids=existing_ids)
+            return len(existing_ids)
+        except Exception as e:
+            print(f"Error deleting from ChromaDB: {e}")
+            return 0
+    
+    def count(self) -> int:
+        """Get total number of vectors"""
+        return self.collection.count()
+    
+    def get_by_id(self, id: str) -> Dict[str, Any]:
+        """Retrieve vector and metadata by ID"""
+        try:
+            result = self.collection.get(
+                ids=[id],
+                include=["embeddings", "metadatas"]
+            )
+            
+            if not result["ids"]:
+                return None
+            
+            return {
+                "id": result["ids"][0],
+                "vector": result["embeddings"][0],
+                "metadata": result["metadatas"][0]
+            }
+        except Exception as e:
+            print(f"Error retrieving from ChromaDB: {e}")
+            return None
+    
+    def update_metadata(self, id: str, metadata: Dict[str, Any]) -> bool:
+        """Update metadata for a vector"""
+        try:
+            existing = self.collection.get(ids=[id], include=["metadatas"])
+            if not existing["ids"]:
+                return False
+            
+            merged_metadata = {**existing["metadatas"][0], **self._sanitize_metadata(metadata)}
+            self.collection.update(ids=[id], metadatas=[merged_metadata])
+            return True
+        except Exception as e:
+            print(f"Error updating metadata in ChromaDB: {e}")
+            return False
+    
+    def clear(self) -> bool:
+        """Clear all vectors by recreating the collection"""
+        try:
+            self.client.delete_collection(name=self.collection_name)
+            self.collection = self._initialize_collection()
+            return True
+        except Exception as e:
+            print(f"Error clearing ChromaDB collection: {e}")
+            return False
+    
+    def get_all(self, limit: int = 1000) -> List[Dict[str, Any]]:
+        """Get all vectors and metadata"""
+        try:
+            results = self.collection.get(
+                limit=limit,
+                include=["metadatas"]
+            )
+            return [
+                {"id": id_, "metadata": metadata}
+                for id_, metadata in zip(results["ids"], results["metadatas"])
+            ]
+        except Exception as e:
+            print(f"Error fetching all from ChromaDB: {e}")
+            return []
+    
+    def _sanitize_metadata(self, metadata: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        ChromaDB only supports str, int, float, bool metadata values.
+        Converts unsupported types to strings.
+        """
+        sanitized = {}
+        for key, value in metadata.items():
+            if isinstance(value, (str, int, float, bool)):
+                sanitized[key] = value
+            elif isinstance(value, datetime):
+                sanitized[key] = value.isoformat()
+            else:
+                sanitized[key] = str(value)
+        return sanitized

@@ -6,7 +6,7 @@ from modules.function_module import create_reminder
 from langchain.globals import set_debug
 
 import yaml
-from settings import MINILM_CONFIG, LLM_SERVICE, SHORT_TERM_MEM
+from settings import SHORT_TERM_MEM
 
 from datetime import datetime
 
@@ -57,11 +57,9 @@ class Nodes:
         print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
 
         memory_content = ""
-        if self.memory_engine.retrieval.short_term_memory:
-            # query_embedding = embedding_model.embed_query(state["query"]) if SHORT_TERM_MEM['use_embedding'] else None
+        if self.memory_engine.short_term_memory:
             messages = self.memory_engine.retrieve_short_term_memory(
                 k=SHORT_TERM_MEM['short_term_mem_context_size'],
-                use_similarity=SHORT_TERM_MEM['use_embedding']
             )
             memory_content = "\n".join([
                 f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
@@ -95,12 +93,6 @@ class Nodes:
             
         state["response"] = preprocess_response(response)
 
-        # if SHORT_TERM_MEM['use_embedding']:
-        #     formatted_response = format_conversation_memory(state['query'], state['response'])
-        #     formatted_response_embedding = embedding_service.get_embeddings(formatted_response)
-        # else:
-        #     formatted_response_embedding = None
-
         self.memory_engine.add_to_short_term_memory(state['query'], state['response'])
 
         return state
@@ -128,9 +120,9 @@ class Nodes:
     def intent_gate_node(self, state: GraphState) -> GraphState:
         query = state["query"].lower()
         memory_formatted = ""
-        if self.memory_engine.retrieval.short_term_memory:
+        if self.memory_engine.short_term_memory:
             # get last message from short term memory
-            memory = self.memory_engine.retrieval.short_term_memory[-1]
+            memory = self.memory_engine.short_term_memory[-1]
             memory_formatted = format_conversation_memory(memory['user_query'], memory['assistant_response']).lower()
 
         # Intent classification request
