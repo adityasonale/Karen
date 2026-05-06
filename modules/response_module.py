@@ -5,7 +5,7 @@ import asyncio
 import simpleaudio as sa
 from pocket_tts import TTSModel
 import scipy.io.wavfile as scf
-import winsound
+# import winsound
 import re
 
 from settings import VOICE
@@ -13,8 +13,9 @@ from settings import VOICE
 class Speaker:
     def __init__(self):
         self.engine_name = VOICE['engine']
-
-        self._load_tts_model()
+        
+        if self.engine_name == "pocket" and VOICE['speak'] == True:
+            self._load_tts_model()
 
         if self.engine_name == "pyttsx3":
             self.engine = pyttsx3.init('sapi5')
