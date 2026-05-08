@@ -17,6 +17,7 @@ MINILM_CONFIG = cfg["minilm"]
 # Other global settings (e.g., logging level, API keys)
 DEBUG = cfg["debug"]
 SIMILARITY_THRESHOLD = cfg["similarity_threshold"]
+LLM_SERVER_URL = "http://localhost:8100"
 
 
 ####################

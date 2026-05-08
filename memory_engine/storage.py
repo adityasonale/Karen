@@ -8,7 +8,7 @@ from datetime import datetime
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any
 from qdrant_client.models import Distance, VectorParams, PointStruct, Filter, FieldCondition, Range
-import chromadb
+# import chromadb
 
 class VectorStore(ABC):
     """Abstract base class for vector storage backends"""

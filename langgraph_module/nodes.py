@@ -2,6 +2,7 @@ from .state import GraphState
 from utils import preprocess_response, format_conversation_memory, get_reminder_json
 
 from modules.function_module import create_reminder
+from llm.llm_client import get_llm_response
 
 from langchain.globals import set_debug
 
@@ -18,9 +19,8 @@ document_me = data['document_paths']['me']
 vdb_me = data["document_paths"]["vdb_dir"]
 
 class Nodes:
-    def __init__(self, vstore, llm, embed_model, memory_engine, speaker, threshold):
+    def __init__(self, vstore, embed_model, memory_engine, speaker, threshold):
         self.vector_store = vstore
-        self.llm_service = llm
         self.embed_model = embed_model
         self.memory_engine = memory_engine
         self.speaker = speaker
@@ -58,7 +58,7 @@ class Nodes:
 
         memory_content = ""
         if self.memory_engine.short_term_memory:
-            messages = self.memory_engine.retrieve_short_term_memory(
+            messages = self.memory_engine.query_short_term_memory(
                 k=SHORT_TERM_MEM['short_term_mem_context_size'],
             )
             memory_content = "\n".join([
@@ -69,27 +69,23 @@ class Nodes:
         if max_score >= self.similarity_threshold:
             print("Using content chain...")
 
-            llm_request = {
-                "request_type": "query-content",
-                "request_name": "conversation",
-                "query" : state["query"],
-                "content" : state["content"],
-                "memory" : memory_content
-            }
-
-            response = self.llm_service.get_llm_response(llm_request)
+            response = get_llm_response(
+                "query-content",
+                "conversation",
+                state["query"],
+                state["content"],
+                memory_content
+            )
 
         else:
             print("Using coversation chain...")
 
-            llm_request = {
-                "request_type": "query",
-                "request_name": "conversation",
-                "query" : state["query"],
-                "memory" : memory_content
-            }
-
-            response = self.llm_service.get_llm_response(llm_request)
+            response = get_llm_response(
+                "query",
+                "conversation",
+                state["query"],
+                memory_content,
+            )
             
         state["response"] = preprocess_response(response)
 
@@ -126,14 +122,13 @@ class Nodes:
             memory_formatted = format_conversation_memory(memory['user_query'], memory['assistant_response']).lower()
 
         # Intent classification request
-        llm_request = {
-            "request_type": "intent",
-            "request_name": "gate-intent",
-            "query": query,
-            "memory": memory_formatted
-        }
+        response = get_llm_response(
+            "intent",
+            "gate-intent",
+            query,
+            memory_formatted
+        )
 
-        response = self.llm_service.get_llm_response(llm_request)
         if response.lower().strip() == "action":
             print("No action available.")
         state["gate_intent"] = response.strip().lower()
@@ -144,13 +139,12 @@ class Nodes:
 
         query_input = f"{query}\nDate today: {datetime.now().strftime('%b %d, %Y')}"
 
-        llm_request = {
-            "request_type": "query",
-            "request_name": "reminder-extraction",
-            "query": query_input
-        }
+        response = (
+            "query",
+            "reminder-extraction",
+            query_input
+        )
 
-        response = self.llm_service.get_llm_response(llm_request)
         reminder = get_reminder_json(response)
         state['content'] = reminder
 
