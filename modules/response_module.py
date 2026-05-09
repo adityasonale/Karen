@@ -5,7 +5,7 @@ import asyncio
 import simpleaudio as sa
 from pocket_tts import TTSModel
 import scipy.io.wavfile as scf
-# import winsound
+import winsound
 import re
 
 from settings import VOICE
@@ -20,11 +20,17 @@ class Speaker:
         if self.engine_name == "pyttsx3":
             self.engine = pyttsx3.init('sapi5')
             voices = self.engine.getProperty('voices')
-
-            voice_index = VOICE['pyttsx3']['voice_index']
             rate = VOICE['pyttsx3']['rate']
 
-            self.engine.setProperty('voice', voices[voice_index].id)
+            voice_name = VOICE['pyttsx3'].get('voice_name')
+            if voice_name:
+                matched = next((v for v in voices if voice_name.lower() in v.name.lower()), None)
+                selected_voice = matched.id if matched else voices[0].id
+            else:
+                voice_index = VOICE['pyttsx3'].get('voice_index', 0)
+                selected_voice = voices[voice_index].id
+
+            self.engine.setProperty('voice', selected_voice)
             self.engine.setProperty('rate', rate)
 
     def _load_tts_model(self):

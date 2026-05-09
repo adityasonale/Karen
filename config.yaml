@@ -59,9 +59,15 @@ celery:
   backend: "redis://localhost:6379/1"
   timezone: "Asia/Kolkata"
 
-personality: "karen" # Available personalities: "friday", "karen", "default"
+personality: "eve" # Available personalities: "karen", "friday", "eve"
 
 personas:
+  eve:
+    engine: pyttsx3
+    pyttsx3:
+      voice_index: 1
+      rate: 170
+
   friday:
     engine: pocket
     pocket:
@@ -78,4 +84,4 @@ personas:
       voice_index: 1
       rate: 180
 
-speak: false
+speak: true

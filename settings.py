@@ -55,6 +55,7 @@ CELERY_BACKEND_URL = cfg["celery"]["backend"]
 ##################
 
 active_persona = cfg['personality']
+ACTIVE_PERSONALITY = cfg['personality']
 persona_config = cfg['personas'][active_persona]
 
 engine = persona_config['engine']
