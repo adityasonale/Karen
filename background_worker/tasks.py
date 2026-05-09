@@ -1,27 +1,17 @@
-from .worker import celery
+import json
+from llm.llm_client import get_llm_response
 
-@celery.task(
-    bind=True,
-    max_retries=3,
-    default_retry_delay=5
-)
-def summarize_and_store(self, turns, session_id, source):
+def extract_and_save_semantic_memory(memory_engine, query, response):
     try:
-        # Step 1: Summarize turns via LLM
-        # Step 2: Embed summary
-        # Step 3: Store in ChromaDB
-        pass
-    except Exception as exc:
-        raise self.retry(exc=exc)
+        raw = get_llm_response(
+            request_type="memory-extraction",
+            request_name="semantic-memory-extraction",
+            query=query,
+            content=response
+        )
 
-@celery.task(
-    bind=True,
-    max_retries=3,
-    default_retry_delay=5
-)
-def store_to_long_term(self, summary, session_id, source):
-    try:
-        # Store in ChromaDB
-        pass
-    except Exception as exc:
-        raise self.retry(exc=exc)
+        facts = json.loads(raw)
+        if facts:
+            memory_engine.add_to_semantic_memory(facts)
+    except Exception as e:
+        print(f"[SemanticMemory] Extraction failed: {e}")

@@ -47,13 +47,25 @@ class MemoryEngine:
 
     # ── Long-term ───────────────────────────────────────────────────────────
 
+    def query_long_term(self, query_text, k=5, memory_type="all"):
+        try:
+            embedding = self.embedding_service.get_embeddings(query_text)
+            results = []
+            if memory_type in ("episodic", "all"):
+                results.extend(self.episodic_store.search(embedding, k=k))
+            if memory_type in ("semantic", "all"):
+                results.extend(self.semantic_store.search(embedding, k=k))
+            results.sort(key=lambda x: x['score'], reverse=True)
+            return results[:k]
+        except Exception as e:
+            print(f"[MemoryEngine] Error querying long-term memory: {e}")
+            return []
+
     def add_to_semantic_memory(self, facts):
         for fact in facts:
             facts_embedding = self.embedding_service.get_embeddings(fact)
             self.semantic_store.add(
-                text=fact,
-                embedding=facts_embedding,
-                memory_type="semantic",
+                vector=facts_embedding,
                 metadata={
                     "fact": fact,
                     "timestamp": datetime.now().isoformat(),
@@ -65,10 +77,9 @@ class MemoryEngine:
             conversation_text = f"User: {user_query}\nAssistant: {assistant_response}"
             conversation_embedding = self.embedding_service.get_embeddings(conversation_text)
             self.episodic_store.add(
-                text=conversation_text,
-                embedding=conversation_embedding,
-                memory_type="episodic",
+                vector=conversation_embedding,
                 metadata={
+                    "text": conversation_text,
                     "timestamp": datetime.now().isoformat(),
                     "source_query": user_query,
                 }

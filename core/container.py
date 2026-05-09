@@ -4,6 +4,7 @@ from llm.llm_service import LLMServices
 from memory_engine.services import MemoryEngine
 from modules.response_module import Speaker
 from settings import MINILM_CONFIG
+from background_worker.thread_worker import ThreadWorker
 
 
 class AppContainer:
@@ -16,6 +17,8 @@ class AppContainer:
         self.config = config
 
         # --- Always needed ---
+
+        self.thread_worker = ThreadWorker(max_workers=4)
 
         self.memory_engine = MemoryEngine(
             embedding_dim=MINILM_CONFIG['embedding_dim'],

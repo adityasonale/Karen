@@ -121,12 +121,12 @@ class QdrantVectorStore(VectorStore):
             if conditions:
                 search_filter = Filter(must=conditions)
         
-        results = self.client.search(
+        results = self.client.query_points(
             collection_name=self.collection_name,
-            query_vector=query_vector.tolist() if isinstance(query_vector, np.ndarray) else query_vector,
+            query=query_vector.tolist() if isinstance(query_vector, np.ndarray) else query_vector,
             limit=k,
             query_filter=search_filter
-        )
+        ).points
         
         return [
             {

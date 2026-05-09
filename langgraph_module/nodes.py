@@ -3,6 +3,7 @@ from utils import preprocess_response, format_conversation_memory, get_reminder_
 
 from modules.function_module import create_reminder
 from llm.llm_client import get_llm_response
+from background_worker.tasks import extract_and_save_semantic_memory
 
 from langchain.globals import set_debug
 
@@ -19,11 +20,12 @@ document_me = data['document_paths']['me']
 vdb_me = data["document_paths"]["vdb_dir"]
 
 class Nodes:
-    def __init__(self, vstore, memory_engine, speaker, threshold):
+    def __init__(self, vstore, memory_engine, speaker, threshold, thread_worker):
         self.vector_store = vstore
         self.memory_engine = memory_engine
         self.speaker = speaker
         self.similarity_threshold = threshold
+        self.thread_worker = thread_worker
 
     # Node 1: Similarity Search
     def similarity_search_node(self, state: GraphState) -> GraphState:
@@ -55,19 +57,35 @@ class Nodes:
 
         print(f"[LLM Chain Node] Max Cosine Similarity: {max_score:.2f}")
 
-        memory_content = ""
+        memory_parts = []
+
+        # Short-term: recent exchanges
         if self.memory_engine.short_term_memory:
             messages = self.memory_engine.query_short_term_memory(
                 k=SHORT_TERM_MEM['short_term_mem_context_size'],
             )
-            memory_content = "\n".join([
+            short_term = "\n".join([
                 f"User: {msg['user_query']}\nAssistant: {msg['assistant_response']}"
                 for msg in messages
             ])
+            if short_term:
+                memory_parts.append(f"Recent conversation:\n{short_term}")
+
+        # Long-term: semantically relevant past context
+        long_term_results = self.memory_engine.query_long_term(state['query'], k=3)
+        if long_term_results:
+            long_term_texts = [
+                r['metadata'].get('text', '')
+                for r in long_term_results
+                if r['metadata'].get('text')
+            ]
+            if long_term_texts:
+                memory_parts.append("Relevant past context:\n" + "\n".join(long_term_texts))
+
+        memory_content = "\n\n".join(memory_parts)
 
         if max_score >= self.similarity_threshold:
             print("Using content chain...")
-
             response = get_llm_response(
                 "query-content",
                 "conversation",
@@ -75,20 +93,30 @@ class Nodes:
                 state["content"],
                 memory_content
             )
-
         else:
-            print("Using coversation chain...")
-
+            print("Using conversation chain...")
             response = get_llm_response(
                 "query",
                 "conversation",
                 state["query"],
                 memory_content,
             )
-            
+
         state["response"] = preprocess_response(response)
 
+        # Update short-term memory
         self.memory_engine.add_to_short_term_memory(state['query'], state['response'])
+
+        # Persist to episodic long-term memory (foreground — fast)
+        self.memory_engine.add_to_episodic_memory(state['query'], state['response'])
+
+        # Extract and save semantic facts (background — non-blocking)
+        self.thread_worker.dispatch(
+            extract_and_save_semantic_memory,
+            self.memory_engine,
+            state['query'],
+            state['response']
+        )
 
         return state
 

@@ -75,7 +75,19 @@ def handle_intent_request(request: Dict[str, Any], model) -> Dict[str, Any]:
     return response
 
 def handle_memory_request(request, model):
-    pass
+    request_name = request.get('request_name')
+
+    if request_name == 'semantic-memory-extraction':
+        query = request.get('query', '')
+        response = request.get('content', '')
+
+        if LLM_SERVICE == 'groq':
+            karen_prompt = KarenProviderPrompts(service_name=LLM_SERVICE)
+            system, user = karen_prompt.get_memory_extraction_prompt(query, response)
+            data = model.fetch_response(system, user)
+            return data['choices'][0]['message']['content'] or '[]'
+
+    return '[]'
 
 
 def handle_llm_request(request: Dict[str, Any], model) -> Dict[str, Any]:

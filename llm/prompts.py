@@ -205,6 +205,24 @@ action
 non-action
 """
 
+karenMemoryExtractionSystem = """
+You extract memorable facts from a conversation exchange.
+Return a JSON array of short fact strings worth storing long-term.
+Return an empty array [] if there is nothing worth remembering.
+Only extract objective facts, user preferences, or important context — not pleasantries.
+Examples of good facts:
+- "User prefers Python over JavaScript"
+- "User is working on a project called Karen"
+- "User's preferred editor is VS Code"
+""".strip()
+
+karenMemoryExtractionUser = """
+Extract memorable facts from this exchange. Return only a JSON array.
+
+User: {query}
+Assistant: {response}
+""".strip()
+
 class KarenPrompts:
     def __init__(self):
         # Define response schema
@@ -264,6 +282,14 @@ class KarenProviderPrompts:
                 query=query,
                 memory=memory,
             )
+            return system, user
+
+        raise ValueError(f"Unsupported service: {self.service_name}")
+
+    def get_memory_extraction_prompt(self, query, response):
+        if self.service_name == "groq":
+            system = karenMemoryExtractionSystem
+            user = karenMemoryExtractionUser.format(query=query, response=response)
             return system, user
 
         raise ValueError(f"Unsupported service: {self.service_name}")

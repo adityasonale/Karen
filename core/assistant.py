@@ -13,7 +13,8 @@ class VirtualAssistant:
             vstore=self.container.vector_store,
             memory_engine=self.container.memory_engine,
             speaker=self.container.speaker,
-            threshold=self.container.config['similarity_threshold']
+            threshold=self.container.config['similarity_threshold'],
+            thread_worker=self.container.thread_worker,
         )
         return GraphBuilder(nodes).build_graph()
     
