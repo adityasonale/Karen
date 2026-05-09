@@ -16,7 +16,6 @@ class AppContainer:
         self.config = config
 
         # --- Always needed ---
-        self.llm = LLMServices()
 
         self.memory_engine = MemoryEngine(
             embedding_dim=MINILM_CONFIG['embedding_dim'],
@@ -29,7 +28,6 @@ class AppContainer:
         )
         print("📄 Loading vector store...")
         self.vector_store = loader.create_or_load_vector_store()
-        self.embeddings = loader.embeddings
 
         # --- Mode-dependent ---
         self.speaker = Speaker() if mode in ('online', 'voice') else None

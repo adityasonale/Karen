@@ -50,7 +50,7 @@ class MemoryEngine:
     def add_to_semantic_memory(self, facts):
         for fact in facts:
             facts_embedding = self.embedding_service.get_embeddings(fact)
-            self.retrieval.add_to_long_term(
+            self.semantic_store.add(
                 text=fact,
                 embedding=facts_embedding,
                 memory_type="semantic",
@@ -64,7 +64,7 @@ class MemoryEngine:
         try:
             conversation_text = f"User: {user_query}\nAssistant: {assistant_response}"
             conversation_embedding = self.embedding_service.get_embeddings(conversation_text)
-            self.retrieval.add_to_long_term(
+            self.episodic_store.add(
                 text=conversation_text,
                 embedding=conversation_embedding,
                 memory_type="episodic",
