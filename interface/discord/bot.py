@@ -1,13 +1,10 @@
 import discord
 import json
 from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN
-from langgraph_module.builders import build_graph
-from core.assistant import VirtualAssistant
 
 class DiscordBot:
     def __init__(self, container):
-        self.graph = build_graph(prod=False, mode='chat')
-        self.assistant = container.assistant
+        self.graph = container.assistant.graph
         self.client = discord.Client(intents=discord.Intents.default())
         self.allowed_users = set(map(int, json.loads(ALLOWED_USERS)))
 
@@ -22,11 +19,10 @@ class DiscordBot:
     async def on_message(self, message):
         if message.author == self.client.user:
             return
-        
+
         if message.author.id not in self.allowed_users:
             print(f"Unauthorized access attempt by {message.author} ({message.author.id})")
             return
-
 
         query = message.content.strip()
 
@@ -36,7 +32,6 @@ class DiscordBot:
             return
 
         try:
-            # response = self.llm_chain.invoke({"query": query})
             response = self.graph.invoke(
                 config={"thread_id": "session-002"},
                 input={"query": query}
