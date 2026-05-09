@@ -19,9 +19,8 @@ document_me = data['document_paths']['me']
 vdb_me = data["document_paths"]["vdb_dir"]
 
 class Nodes:
-    def __init__(self, vstore, embed_model, memory_engine, speaker, threshold):
+    def __init__(self, vstore, memory_engine, speaker, threshold):
         self.vector_store = vstore
-        self.embed_model = embed_model
         self.memory_engine = memory_engine
         self.speaker = speaker
         self.similarity_threshold = threshold

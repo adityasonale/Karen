@@ -11,7 +11,6 @@ class VirtualAssistant:
     def _build_graph(self):
         nodes = Nodes(
             vstore=self.container.vector_store,
-            embed_model=self.container.embeddings,
             memory_engine=self.container.memory_engine,
             speaker=self.container.speaker,
             threshold=self.container.config['similarity_threshold']
