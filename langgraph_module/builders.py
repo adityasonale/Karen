@@ -65,7 +65,7 @@ class GraphBuilder:
 
     def build_api_graph(self, checkpointer):
         builder = self.build_base_graph()
-        builder.add_node("return_response", self.return_response_node)
+        builder.add_node("return_response", self.nodes.return_response_node)
         builder.add_edge("generate_response", "return_response")
         builder.set_finish_point("return_response")
 

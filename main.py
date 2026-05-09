@@ -17,12 +17,12 @@ def main(mode):
 
     elif mode == 'chat':
         from interface.discord.bot import DiscordBot
-        discord_bot = DiscordBot(config)
+        discord_bot = DiscordBot(container)
         discord_bot.run()
 
     elif mode == 'api':
         from interface.api.server import APIInterface
-        server = APIInterface(config)
+        server = APIInterface(container)
         server.run()
 
 

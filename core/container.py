@@ -15,6 +15,7 @@ class AppContainer:
 
     def __init__(self, config: dict, mode: str = 'online'):
         self.config = config
+        self.mode = mode
 
         # --- Always needed ---
 

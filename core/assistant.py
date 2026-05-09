@@ -16,7 +16,7 @@ class VirtualAssistant:
             threshold=self.container.config['similarity_threshold'],
             thread_worker=self.container.thread_worker,
         )
-        return GraphBuilder(nodes).build_graph()
+        return GraphBuilder(nodes).build_graph(mode=self.container.mode)
     
     def run(self, query: str, thread_id: str = "session-001"):
         return self.graph.invoke(
