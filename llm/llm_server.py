@@ -1,9 +1,10 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-from .llm_service import LLMServices
+from llm.llm_service import create_llm_service
 
 app = FastAPI()
-llm = LLMServices()
+llm = create_llm_service()
+
 
 class LLMRequest(BaseModel):
     request_type: str
@@ -12,7 +13,8 @@ class LLMRequest(BaseModel):
     memory: str = ""
     content: str = ""
 
+
 @app.post("/llm")
 def run_llm(request: LLMRequest):
-    response = llm.get_llm_response(request.model_dump())
+    response = llm.handle_request(request.model_dump())
     return {"response": response}

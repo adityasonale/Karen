@@ -13,11 +13,12 @@ with open("config.yaml", "r") as f:
 
 DEEPSEEK_R1_CONFIG = cfg["deepseek_r1"]
 MINILM_CONFIG = cfg["minilm"]
+MINILM_CONFIG["model_path"] = os.getenv("MINILM_MODEL_PATH", MINILM_CONFIG["model_path"])
 
 # Other global settings (e.g., logging level, API keys)
 DEBUG = cfg["debug"]
 SIMILARITY_THRESHOLD = cfg["similarity_threshold"]
-LLM_SERVER_URL = "http://localhost:8100"
+LLM_SERVER_URL = os.getenv("LLM_SERVER_URL", "http://localhost:8100")
 
 
 ####################

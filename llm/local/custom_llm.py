@@ -1,6 +1,4 @@
 import os
-import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig, StoppingCriteria, StoppingCriteriaList
 from typing import Any, List, Optional, Dict, Mapping
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -70,6 +68,8 @@ class CustomLLM(LLM):
     
     def _load_model(self):
         """Load the model and tokenizer with appropriate configurations."""
+        import torch
+        from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
         if self.verbose:
             print(f"\nLOADING LLM MODEL FROM: {self.model_path}\n")
         
@@ -153,6 +153,7 @@ class CustomLLM(LLM):
         repetition_penalty = kwargs.get("repetition_penalty", self.repetition_penalty)
         
         # Set random seed for reproducibility
+        import torch
         if self.seed is not None:
             torch.manual_seed(self.seed)
         
@@ -215,6 +216,7 @@ class CustomLLM(LLM):
     
     def _get_stopping_criteria(self, stop_sequences):
         """Create stopping criteria for the model if stop sequences are provided."""
+        from transformers import StoppingCriteria, StoppingCriteriaList
         class StopSequenceCriteria(StoppingCriteria):
             def __init__(self, stop_sequences, tokenizer):
                 self.stop_sequences = stop_sequences
@@ -253,6 +255,7 @@ class CustomLLM(LLM):
             gc.collect()
 
             # Clear CUDA cache
+            import torch
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
                 torch.cuda.synchronize()  # Ensure operations are complete

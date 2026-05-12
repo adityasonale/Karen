@@ -1,4 +1,14 @@
 services:
+  llm-server:
+    build: .
+    container_name: llm-server
+    command: uvicorn llm.llm_server:app --host 0.0.0.0 --port 8100
+    ports:
+      - "8100:8100"
+    env_file:
+      - .env
+    restart: unless-stopped
+
   karen:
     build: .
     container_name: karen
@@ -8,6 +18,9 @@ services:
       - .env
     environment:
       - MINILM_MODEL_PATH=all-MiniLM-L6-v2
+      - LLM_SERVER_URL=http://llm-server:8100
     volumes:
       - ./data:/karen/data
+    depends_on:
+      - llm-server
     restart: unless-stopped

@@ -7,16 +7,15 @@ import webbrowser
 import time
 import psutil
 
-speaker = Speaker()
-
 def Time():
+    speaker = Speaker()
     strTime = datetime.datetime.now().strftime("%H:%M:%S")
     speaker.speak(f"Sir, the time is {strTime}")
     return f"Sir, the time is {strTime}"
 
 def Date():
+    speaker = Speaker()
     date = datetime.date.today()
-    # Speak(f"Its {date}")
     speaker.speak(f"{date}")
     return f"{date}"
 
@@ -36,6 +35,7 @@ def Bye():
     exit()
 
 def BatteryLevel():
+    speaker = Speaker()
     battery = psutil.sensors_battery()
     sec_left = battery.secsleft
     time_left = datetime.timedelta(seconds=sec_left)
@@ -66,6 +66,7 @@ def deactivate_gesture_recognition():
     print(f"gesture recognition deactivated")
 
 def Battery_status():
+    speaker = Speaker()
     while True:
         battery = psutil.sensors_battery()
         if battery.percent <=33 and battery.power_plugged == False:

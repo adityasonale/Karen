@@ -1,6 +1,5 @@
 # container.py
 from document_services.document_loader import DocumentLoader
-from llm.llm_service import LLMServices
 from memory_engine.services import MemoryEngine
 from modules.response_module import Speaker
 from settings import MINILM_CONFIG
