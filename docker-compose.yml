@@ -1,0 +1,13 @@
+services:
+  karen:
+    build: .
+    container_name: karen
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - MINILM_MODEL_PATH=all-MiniLM-L6-v2
+    volumes:
+      - ./data:/karen/data
+    restart: unless-stopped

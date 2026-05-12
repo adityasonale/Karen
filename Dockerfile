@@ -1,13 +1,12 @@
 # Use official python image
 FROM python:3.10
 
-# Upgrade pip and Python packages
-# RUN pip install --upgrade pip setuptools
+WORKDIR /karen
 
-WORKDIR /karen-v3
+RUN pip install --upgrade pip setuptools
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.docker.txt .
+RUN pip install --no-cache-dir --trusted-host pypi.org --trusted-host files.pythonhosted.org --trusted-host download.pytorch.org -r requirements.docker.txt
 
 # Copy project files
 COPY . .
