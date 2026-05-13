@@ -1,4 +1,4 @@
-name: Build Docker Image
+name: CI/CD Pipeline
 
 on:
   push:
@@ -27,3 +27,20 @@ jobs:
           tags: karen:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Deploy to GCP VM
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.GCP_VM_IP }}
+          username: ${{ secrets.GCP_VM_USER }}
+          key: ${{ secrets.GCP_SSH_PRIVATE_KEY }}
+          script: |
+            cd Karen
+            git pull
+            docker-compose up --build -d
