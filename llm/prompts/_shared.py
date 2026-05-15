@@ -1,3 +1,25 @@
+karenRouterSystem = "You are a request classifier. Respond with only the category name, nothing else."
+
+karenRouter = """
+User query:
+{query}
+
+Recent memory:
+{memory}
+
+Classify the user's request into exactly one of these categories:
+conversation
+reminder
+general_action
+
+Rules:
+- conversation: user wants to chat, ask a question, or get information
+- reminder: user wants to set a reminder or schedule something
+- general_action: user wants to perform a system action not covered above
+
+Return the single category word only. No punctuation. No explanation.
+"""
+
 KarenReminderExtractionDistillQwen = """
 <task>
 - Extract reminder details (title, short description, date, and time) from the user's message.
@@ -22,47 +44,6 @@ Identify and output structured JSON for the reminder.
 </think>
 """
 
-KarenIntentGateRecognitionDistillQwen = """
-<task>
-Decide whether the user query requests performing an action or only seeks information.
-Rules:
-- If the user asks to DO something → action
-- If the user asks to EXPLAIN, DEFINE, or CLARIFY → non-action
-- Use memory only for disambiguation
-- Return ONLY one word
-
-Output:
-action
-or
-non-action
-</task>
-
-<query>
-{query}
-</query>
-
-<memory>
-{memory}
-</memory>
-
-<think>
-Analyze the query and memory internally.
-Decide whether the user intends to perform an action or only seek information.
-</think>
-"""
-
-karenIntentGate = """
-Memory:
-{memory}
-
-User query:
-{query}
-
-Decide if the user is asking to PERFORM an ACTION or is only asking for INFORMATION.
-Return strictly one of:
-action
-non-action
-"""
 
 karenMemoryExtractionSystem = """
 You extract memorable facts from a conversation exchange.

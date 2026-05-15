@@ -5,7 +5,6 @@ from llm.local.chains import (
     conversation_chain,
     conversation_with_content_chain,
     reminder_content_chain,
-    intent_gate_chain,
 )
 
 
@@ -48,11 +47,13 @@ class LocalService(BaseLLMService):
         request_name = request.get("request_name")
         response = ""
 
-        if request_name == "gate-intent":
-            query = request.get("query", "")
-            memory = request.get("memory", "")
-            chain = intent_gate_chain(self.model)
-            response = chain.invoke({"query": query, "memory": memory})
+        if request_name == "router":
+            query = request.get("query", "").lower()
+            reminder_keywords = ("remind", "reminder", "schedule", "don't forget", "alert me")
+            if any(w in query for w in reminder_keywords):
+                response = "reminder"
+            else:
+                response = "conversation"
 
         return response
 

@@ -5,10 +5,10 @@ from settings import ACTIVE_PERSONALITY
 from . import _karen, _friday, _eve
 from ._shared import (
     KarenReminderExtractionDistillQwen,
-    KarenIntentGateRecognitionDistillQwen,
-    karenIntentGate,
     karenMemoryExtractionSystem,
     karenMemoryExtractionUser,
+    karenRouterSystem,
+    karenRouter,
 )
 
 # (system_prompt, user_conversation_template, user_context_template)
@@ -40,9 +40,6 @@ class KarenPrompts:
     def get_prompt_v2(self):
         return PromptTemplate(template=self._base_template, input_variables=["query", "memory"])
 
-    def get_intent_gate_prompt(self):
-        return PromptTemplate(template=KarenIntentGateRecognitionDistillQwen, input_variables=["query", "memory"])
-
     def get_content_prompt_v2(self):
         return PromptTemplate(template=self._content_template, input_variables=["query", "content", "memory"])
 
@@ -70,10 +67,10 @@ class KarenProviderPrompts:
 
         raise ValueError(f"Unsupported service: {self.service_name}")
 
-    def get_karen_intent_gate_prompt(self, query, memory):
+    def get_router_prompt(self, query, memory):
         if self.service_name == "groq":
-            user = karenIntentGate.format(query=query, memory=memory)
-            return self._system, user
+            user = karenRouter.format(query=query, memory=memory)
+            return karenRouterSystem, user
 
         raise ValueError(f"Unsupported service: {self.service_name}")
 

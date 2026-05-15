@@ -42,10 +42,10 @@ class GroqService(BaseLLMService):
         request_name = request.get("request_name")
         response = ""
 
-        if request_name == "gate-intent":
+        if request_name == "router":
             query = request.get("query", "")
             memory = request.get("memory", "")
-            system, user = self.prompts.get_karen_intent_gate_prompt(query=query, memory=memory)
+            system, user = self.prompts.get_router_prompt(query=query, memory=memory)
             data = self.model.fetch_response(system, user)
             response = data["choices"][0]["message"]["content"] or ""
 
