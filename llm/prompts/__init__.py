@@ -9,6 +9,8 @@ from ._shared import (
     karenMemoryExtractionUser,
     karenRouterSystem,
     karenRouter,
+    karenSupervisorSystem,
+    karenSupervisor,
 )
 
 # (system_prompt, user_conversation_template, user_context_template)
@@ -71,6 +73,13 @@ class KarenProviderPrompts:
         if self.service_name == "groq":
             user = karenRouter.format(query=query, memory=memory)
             return karenRouterSystem, user
+
+        raise ValueError(f"Unsupported service: {self.service_name}")
+
+    def get_supervisor_prompt(self, query, agents_formatted: str):
+        if self.service_name == "groq":
+            user = karenSupervisor.format(query=query, agents=agents_formatted)
+            return karenSupervisorSystem, user
 
         raise ValueError(f"Unsupported service: {self.service_name}")
 

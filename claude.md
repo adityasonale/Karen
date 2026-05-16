@@ -73,11 +73,11 @@ Karen/
 ```
 User Query
     ↓
-[RouterAgent]      — single LLM call → sets state["route"]
+[RouterAgent]      — binary LLM call → "conversation" or "action" (never changes)
     ↓
-[SupervisorAgent]  — delegates based on state["route"] (skeleton for future orchestration)
-    ↓               ↓                   ↓
-[conversation_graph] [action_handler]  [action_handler]
+[SupervisorAgent]  — if "action": classifies which agent handles it (reads from config.yaml)
+    ↓                    ↓                    ↓
+[conversation_graph] [action_handler]     [action_handler]
     ↓                       ↓
    END               [reminder_graph]
                            ↓

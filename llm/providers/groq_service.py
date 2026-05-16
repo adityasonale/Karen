@@ -49,6 +49,13 @@ class GroqService(BaseLLMService):
             data = self.model.fetch_response(system, user)
             response = data["choices"][0]["message"]["content"] or ""
 
+        elif request_name == "supervisor":
+            query = request.get("query", "")
+            agents_formatted = request.get("memory", "")  # agents list passed via memory field
+            system, user = self.prompts.get_supervisor_prompt(query=query, agents_formatted=agents_formatted)
+            data = self.model.fetch_response(system, user)
+            response = data["choices"][0]["message"]["content"] or ""
+
         return response
 
     def _handle_memory_extraction(self, request: Dict[str, Any]) -> str:

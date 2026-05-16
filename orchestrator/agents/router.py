@@ -25,7 +25,7 @@ class RouterAgent:
         )
 
         route = response.strip().lower()
-        if route not in ("conversation", "reminder", "general_action"):
+        if route not in ("conversation", "action"):
             route = "conversation"
 
         print(f"[Router] → {route}")

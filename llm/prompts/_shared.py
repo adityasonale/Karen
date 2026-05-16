@@ -7,17 +7,28 @@ User query:
 Recent memory:
 {memory}
 
-Classify the user's request into exactly one of these categories:
+Classify the user's request. Return ONLY one of:
 conversation
-reminder
-general_action
+action
 
 Rules:
 - conversation: user wants to chat, ask a question, or get information
-- reminder: user wants to set a reminder or schedule something
-- general_action: user wants to perform a system action not covered above
+- action: user wants to perform any kind of action or task
 
-Return the single category word only. No punctuation. No explanation.
+Return the single word only. No punctuation. No explanation.
+"""
+
+karenSupervisorSystem = "You are an action classifier. Return only the agent name, nothing else."
+
+karenSupervisor = """
+User query:
+{query}
+
+The user wants to perform an action. Classify which agent should handle it.
+Available agents:
+{agents}
+
+Return ONLY the agent name. No punctuation. No explanation.
 """
 
 KarenReminderExtractionDistillQwen = """

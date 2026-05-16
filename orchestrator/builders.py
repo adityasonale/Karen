@@ -37,6 +37,7 @@ class GraphBuilder:
             lambda state: state.get("route", "conversation"),
             {
                 "conversation":   "conversation_graph",
+                "action":         "action_handler",
                 "reminder":       "action_handler",
                 "general_action": "action_handler",
             }

@@ -42,6 +42,12 @@ minilm:
 
 similarity_threshold: 0.3
 
+agents:
+  - name: reminder
+    description: user wants to set a reminder or schedule something
+  - name: general_action
+    description: user wants to perform a system action not covered by other agents
+
 debug: true
 # Available llm services: "local", "groq"
 llm_service: "groq"
