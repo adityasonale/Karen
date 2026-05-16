@@ -2,7 +2,7 @@ from datetime import datetime
 
 from ..state import GraphState
 from llm.llm_client import get_llm_response
-from modules.function_module import create_reminder
+from tools.reminder_tools import create_reminder
 from utils import get_reminder_json
 
 
@@ -24,12 +24,13 @@ class ReminderAgent:
         reminder_data = state.get("reminder", {})
 
         if reminder_data and reminder_data.get("title"):
-            create_reminder(
+            result = create_reminder(
                 title=reminder_data.get("title", ""),
                 description=reminder_data.get("description", ""),
                 due_date=reminder_data.get("date", ""),
+                due_time=reminder_data.get("time", ""),
             )
-            state["response"] = f"Reminder set: {reminder_data.get('title')}"
+            state["response"] = result
         else:
             state["response"] = "I couldn't extract the reminder details. Could you be more specific?"
 

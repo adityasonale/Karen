@@ -57,7 +57,11 @@ Karen/
 ├── background_worker/              # ThreadWorker for non-blocking background tasks
 ├── modules/
 │   ├── response_module.py          # Speaker (TTS)
-│   └── function_module.py          # create_reminder and other action functions
+│   └── speech_recognition_module.py
+├── tools/                          # Agent-callable tools
+│   ├── reminder_tools.py           # create_reminder
+│   ├── system_tools.py             # Time, Date, BatteryLevel
+│   └── browser_tools.py            # Google, Youtube, StackOverflow
 ├── embedding_engine/               # Embedding utilities
 ├── database/                       # DB layer
 ├── session_store/                  # Session persistence
