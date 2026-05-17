@@ -4,10 +4,12 @@ fastapi==0.117.1
 langchain==0.3.27
 langchain_community==0.3.30
 langchain_core==0.3.76
+langchain_groq==0.3.8
 langgraph==0.6.7
 numpy==1.26.4
 psutil==5.9.8
 pydantic==2.11.9
+python-dateutil==2.9.0
 python-dotenv==1.1.1
 pyttsx3==2.98
 PyYAML==6.0.3

@@ -1,6 +1,18 @@
-from settings import LLM_SERVICE
+from langchain_core.language_models import BaseChatModel
+from settings import LLM_SERVICE, GROQ_MODEL, GROQ_API_KEY
 from llm.providers.base import BaseLLMService
 
+
+def create_chat_model() -> BaseChatModel:
+    if LLM_SERVICE == "groq":
+        from langchain_groq import ChatGroq
+        return ChatGroq(model=GROQ_MODEL, api_key=GROQ_API_KEY)
+
+    elif LLM_SERVICE == "local":
+        raise NotImplementedError("Local model does not support tool calling yet.")
+
+    else:
+        raise ValueError(f"Unknown LLM service: '{LLM_SERVICE}'")
 
 def create_llm_service() -> BaseLLMService:
     if LLM_SERVICE == "groq":

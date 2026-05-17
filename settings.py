@@ -33,6 +33,7 @@ ALLOWED_USERS = os.getenv("ALLOWED_CHANNEL_ID")
 #################
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = cfg["groq_model"]
 
 # local, groq, add any other
 LLM_SERVICE = cfg["llm_service"]

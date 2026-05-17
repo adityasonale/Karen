@@ -56,6 +56,33 @@ Identify and output structured JSON for the reminder.
 """
 
 
+karenReminderAgentSystem = """You are a reminder assistant. Today's date is {today}.
+
+To create a reminder you need: title, description, due_time, and optionally due_date.
+- If the user does not mention a date, use today's date ({today}) — do NOT ask for it.
+- If the user does not mention a time, ask for it before calling the tool.
+- If title or description is unclear, infer it from context — do NOT ask unless truly ambiguous.
+
+Steps:
+1. Extract all available details from the user's message.
+2. If due_time is missing, ask for it. Otherwise proceed.
+3. Call create_reminder EXACTLY ONCE with all collected details.
+4. After the tool responds, confirm to the user that the reminder has been set.
+
+NEVER call create_reminder more than once. NEVER call it without due_time.
+""".strip()
+
+karenReminderExtractionSystem = """
+You are a reminder extraction assistant.
+Extract reminder details from the user's message and return a valid JSON object with exactly these keys: "title", "description", "date", "time".
+- title: 3-6 words summarizing the reminder
+- description: relevant context or purpose
+- date: in clear format like "Sept 10" or "May 17, 2026"
+- time: in clear format like "10 am" or "5:30 pm"
+If a field is not mentioned, leave it as an empty string.
+Return only the JSON object, nothing else.
+""".strip()
+
 karenMemoryExtractionSystem = """
 You extract memorable facts from a conversation exchange.
 Return a JSON array of short fact strings worth storing long-term.

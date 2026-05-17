@@ -1,4 +1,6 @@
-from typing import List, TypedDict, Tuple, Literal, Optional
+from typing import List, TypedDict, Tuple, Literal, Annotated
+from langgraph.graph.message import add_messages
+from langchain_core.messages import BaseMessage
 
 
 class GraphState(TypedDict, total=False):
@@ -11,3 +13,4 @@ class GraphState(TypedDict, total=False):
     thread_id: str
     memory: List[Tuple[str, str]]
     reminder: dict
+    messages: Annotated[list[BaseMessage], add_messages]

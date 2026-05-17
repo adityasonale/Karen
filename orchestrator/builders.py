@@ -91,9 +91,19 @@ class GraphBuilder:
 
     def build_reminder_graph(self, checkpointer):
         builder = StateGraph(GraphState)
-        builder.add_node("extract_reminder", self.reminder.reminder_extraction_node)
-        builder.add_node("save_reminder", self.reminder.save_reminder_node)
-        builder.set_entry_point("extract_reminder")
-        builder.add_edge("extract_reminder", "save_reminder")
-        builder.set_finish_point("save_reminder")
+        builder.add_node("agent", self.reminder.agent_node)
+        builder.add_node("tools", self.reminder.tool_node)
+        builder.add_node("finalize", self.reminder.finalize_node)
+        builder.set_entry_point("agent")
+        builder.add_conditional_edges(
+            "agent",
+            self.reminder.should_continue,
+            {
+                "tools": "tools",
+                "end":   END,
+            }
+        )
+        # After tool executes, finalize reads the result and ends — no LLM loop back
+        builder.add_edge("tools", "finalize")
+        builder.add_edge("finalize", END)
         return builder.compile(checkpointer=checkpointer)

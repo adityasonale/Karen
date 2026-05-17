@@ -54,10 +54,17 @@ class CLIInterface:
                     break
 
                 if self.is_awake:
-                    self.graph.invoke(
-                        config={"thread_id": "session-001"},
-                        input={"query": query}
+                    result = self.graph.invoke(
+                        input={"query": query},
+                        config={"configurable": {"thread_id": "session-001"}},
                     )
+                    response = result.get("response")
+                    route = result.get("route", "conversation")
+                    # Conversation responses are printed by Speaker.speak().
+                    # Action responses (reminders etc.) never go through speak_node,
+                    # so the CLI must print them directly.
+                    if response and (not self.speaker or route in ("reminder", "action", "general_action")):
+                        print(f"Karen: {response}")
 
         except KeyboardInterrupt:
             print("\n⚠️ Interrupted by user.")

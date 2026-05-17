@@ -1,4 +1,5 @@
 # container.py
+from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from memory_engine.services import MemoryEngine
 from modules.response_module import Speaker
@@ -17,6 +18,7 @@ class AppContainer:
         self.mode = mode
 
         # --- Always needed ---
+        init_db()  # ensure all tables exist before anything else runs
 
         self.thread_worker = ThreadWorker(max_workers=4)
 

@@ -60,3 +60,14 @@ class LocalService(BaseLLMService):
     def _handle_memory_extraction(self, request: Dict[str, Any]) -> str:
         # Not implemented for local model
         return "[]"
+
+    def _handle_tool(self, request: Dict[str, Any]) -> str:
+        request_name = request.get("request_name")
+        response = ""
+
+        if request_name == "reminder-extract":
+            query = request.get("query", "")
+            chain = reminder_content_chain(self.model)
+            response = chain.invoke({"query": query})
+
+        return response

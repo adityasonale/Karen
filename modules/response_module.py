@@ -83,7 +83,7 @@ class Speaker:
     # -------- MAIN SWITCH --------
     def speak(self, text):
         print("Karen:", text)
-        
+
         if VOICE['speak'] == False:
             return
         

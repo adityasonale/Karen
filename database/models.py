@@ -9,7 +9,6 @@ class Reminder(Base):
     # user_id = Column(String, index=True)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)
-    due_time = Column(String, nullable=False)
-    due_date = Column(String, nullable=False)
+    due_at = Column(DateTime, nullable=False)
     is_done = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)

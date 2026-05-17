@@ -1,5 +1,6 @@
 from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent
 from orchestrator.builders import GraphBuilder
+from llm.llm_service import create_chat_model
 
 
 class VirtualAssistant:
@@ -21,7 +22,7 @@ class VirtualAssistant:
             similarity_threshold=self.container.config['similarity_threshold'],
             thread_worker=self.container.thread_worker,
         )
-        reminder = ReminderAgent()
+        reminder = ReminderAgent(llm=create_chat_model())
 
         return GraphBuilder(router, supervisor, conversation, reminder).build_graph(mode=self.container.mode)
 

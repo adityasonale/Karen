@@ -1,37 +1,75 @@
 from datetime import datetime
 
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
+from langgraph.prebuilt import ToolNode
+
 from ..state import GraphState
-from llm.llm_client import get_llm_response
 from tools.reminder_tools import create_reminder
-from utils import get_reminder_json
+from llm.prompts._shared import karenReminderAgentSystem
 
 
 class ReminderAgent:
 
-    def reminder_extraction_node(self, state: GraphState) -> GraphState:
-        query_input = f"{state['query']}\nDate today: {datetime.now().strftime('%b %d, %Y')}"
+    def __init__(self, llm: BaseChatModel):
+        self.tools = [create_reminder]
+        self.llm = llm.bind_tools(self.tools)
+        self.tool_node = ToolNode(self.tools)
 
-        response = get_llm_response(
-            "query",
-            "reminder-extraction",
-            query_input,
+    def agent_node(self, state: GraphState) -> dict:
+        messages = state.get("messages", [])
+
+        if not messages:
+            # First entry: seed the system prompt + the initial query.
+            today = datetime.now().strftime("%B %d, %Y")
+            seeded = [
+                SystemMessage(content=karenReminderAgentSystem.format(today=today)),
+                HumanMessage(content=state["query"]),
+            ]
+            response = self.llm.invoke(seeded)
+            # Persist seed + response into state via add_messages.
+            result = {"messages": seeded + [response]}
+        else:
+            # Follow-up turn: the user's new answer arrives in state["query"].
+            # It is NOT yet in `messages`, so append it before invoking,
+            # otherwise the LLM never sees the answer to its own question.
+            new_human = HumanMessage(content=state["query"])
+            response = self.llm.invoke(messages + [new_human])
+            result = {"messages": [new_human, response]}
+
+        # No tool call => the LLM produced a direct answer
+        # (e.g. it asked for missing info, or it's done).
+        if not (isinstance(response, AIMessage) and response.tool_calls):
+            result["response"] = response.content
+
+        return result
+
+    def should_continue(self, state: GraphState) -> str:
+        last_message = state["messages"][-1]
+        if isinstance(last_message, AIMessage) and last_message.tool_calls:
+            return "tools"
+        return "end"
+
+    def finalize_node(self, state: GraphState) -> dict:
+        """
+        Called after tool_node completes. Reads the ToolMessage result and sets
+        the final response without looping back through the LLM.
+        """
+        tool_message = next(
+            (m for m in reversed(state["messages"]) if isinstance(m, ToolMessage)),
+            None,
         )
 
-        state["reminder"] = get_reminder_json(response)
-        return state
+        if tool_message is None:
+            return {"response": "Your reminder has been saved."}
 
-    def save_reminder_node(self, state: GraphState) -> GraphState:
-        reminder_data = state.get("reminder", {})
+        content = tool_message.content
+        # create_reminder returns "Failed to save reminder: ..." on error.
+        if isinstance(content, str) and content.startswith("Failed to save reminder"):
+            print(f"[ReminderAgent] Tool error: {content}")  # log real error
+            return {
+                "response": "Sorry, I couldn't save that reminder. "
+                            "Please try again in a moment."
+            }
 
-        if reminder_data and reminder_data.get("title"):
-            result = create_reminder(
-                title=reminder_data.get("title", ""),
-                description=reminder_data.get("description", ""),
-                due_date=reminder_data.get("date", ""),
-                due_time=reminder_data.get("time", ""),
-            )
-            state["response"] = result
-        else:
-            state["response"] = "I couldn't extract the reminder details. Could you be more specific?"
-
-        return state
+        return {"response": content}

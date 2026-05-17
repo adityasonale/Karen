@@ -51,6 +51,7 @@ agents:
 debug: true
 # Available llm services: "local", "groq"
 llm_service: "groq"
+groq_model: "llama-3.3-70b-versatile"
 local_model: "distill-qwen"
 
 short_term_memory:
@@ -65,7 +66,7 @@ celery:
   backend: "redis://localhost:6379/1"
   timezone: "Asia/Kolkata"
 
-personality: "eve" # Available personalities: "karen", "friday", "eve"
+personality: "friday" # Available personalities: "karen", "friday", "eve"
 
 personas:
   eve:

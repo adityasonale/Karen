@@ -5,6 +5,7 @@ from settings import ACTIVE_PERSONALITY
 from . import _karen, _friday, _eve
 from ._shared import (
     KarenReminderExtractionDistillQwen,
+    karenReminderExtractionSystem,
     karenMemoryExtractionSystem,
     karenMemoryExtractionUser,
     karenRouterSystem,
@@ -80,6 +81,12 @@ class KarenProviderPrompts:
         if self.service_name == "groq":
             user = karenSupervisor.format(query=query, agents=agents_formatted)
             return karenSupervisorSystem, user
+
+        raise ValueError(f"Unsupported service: {self.service_name}")
+
+    def get_reminder_extraction_prompt(self, query):
+        if self.service_name == "groq":
+            return karenReminderExtractionSystem, query
 
         raise ValueError(f"Unsupported service: {self.service_name}")
 
