@@ -1,3 +1,9 @@
+# CPU-only torch — must come before sentence_transformers so pip resolves this
+# version first instead of pulling the full CUDA build (~2 GB)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.3.1+cpu
+torchvision==0.18.1+cpu
+
 discord.py==2.4.0
 faiss_cpu==1.8.0.post1
 fastapi==0.117.1
