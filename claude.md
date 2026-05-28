@@ -155,9 +155,12 @@ reads ToolMessage result directly and sets `state["response"]`.
 
 ### Reminder Tool (`tools/reminder_tools.py`)
 - `@tool` decorated, works with LangChain `ToolNode`
-- Params: `title`, `description`, `due_time`, `due_date` (optional, defaults to today)
-- Parses `due_date + due_time` → UTC-aware datetime via `dateutil.parser.parse` + `tzlocal()`
+- Params: `title`, `description`, `due_time`, `due_date` (optional)
+- `due_time` accepts both absolute (`"10:00 PM"`) and relative (`"in 2 hours"`, `"in 30 minutes"`) expressions
+- Parsed via `dateparser` — handles natural language, absolute, and relative times
+- Converted to UTC-aware datetime via `tzlocal()` + `astimezone(utc)`
 - Stores `due_at` as UTC DateTime in DB
+- **Guardrail**: rejects reminders set in the past with a clear message
 - After saving, schedules `fire_reminder.apply_async(args=[reminder.id], eta=due_at)`
 - Displays time back to user in local timezone
 

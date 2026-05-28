@@ -18,6 +18,7 @@ numpy==1.26.4
 psutil==5.9.8
 pydantic==2.11.9
 python-dateutil==2.9.0
+dateparser==1.2.0
 python-dotenv==1.1.1
 PyYAML==6.0.3
 sentence_transformers==5.1.0
