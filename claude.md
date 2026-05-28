@@ -10,16 +10,16 @@ It supports multiple LLM backends (Groq API or local HuggingFace models) and mul
 
 ```
 Karen/
-├── main.py                         # Entry point
-├── settings.py                     # Global config constants (GROQ_MODEL added)
-├── config.yaml                     # Runtime config (paths, thresholds, agents list)
+├── main.py                         # Entry point (--mode online/chat/api)
+├── settings.py                     # Global config constants (KAREN_MODE set at runtime)
+├── config.yaml                     # Runtime config (paths, thresholds, agents list, celery)
 ├── utils.py                        # Shared utilities
 │
 ├── core/
 │   ├── assistant.py                # VirtualAssistant: builds and runs the LangGraph
-│   └── container.py                # AppContainer: DI container, calls init_db() on startup
+│   └── container.py                # AppContainer: DI container, init_db(), sets KAREN_MODE in Redis
 │
-├── orchestrator/               # *** PRIMARY FOCUS FOR MULTI-AGENT WORK ***
+├── orchestrator/
 │   ├── __init__.py
 │   ├── state.py                    # GraphState TypedDict (shared graph state)
 │   ├── nodes.py                    # Retired — replaced by agents/
@@ -54,26 +54,30 @@ Karen/
 │
 ├── memory_engine/                  # Dual-layer memory (short-term + long-term semantic)
 ├── document_services/              # DocumentLoader + vector store creation/loading
-├── background_worker/              # ThreadWorker for non-blocking background tasks
+├── background_worker/
+│   ├── thread_worker.py            # ThreadWorker for non-blocking in-process tasks
+│   ├── worker.py                   # Celery app instance + config
+│   └── tasks.py                    # Celery tasks: extract_and_save_semantic_memory, fire_reminder
 ├── modules/
-│   ├── response_module.py          # Speaker (TTS)
+│   ├── response_module.py          # Speaker (TTS) — prints + speaks
 │   └── speech_recognition_module.py
-├── tools/                          # Agent-callable tools
-│   ├── reminder_tools.py           # create_reminder (@tool, stores due_at as DateTime)
+├── tools/
+│   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
 │   ├── system_tools.py             # Time, Date, BatteryLevel
 │   └── browser_tools.py            # Google, Youtube, StackOverflow
 ├── embedding_engine/               # Embedding utilities
 ├── database/
 │   ├── database.py                 # SQLAlchemy engine, SessionLocal, init_db()
-│   ├── models.py                   # Reminder model (due_at DateTime)
+│   ├── models.py                   # Reminder model (due_at DateTime UTC, is_done Boolean)
 │   └── create_db.py                # Manual one-time script (superseded by init_db())
 ├── session_store/                  # Session persistence
 ├── interface/
 │   ├── cli/
 │   │   └── cli_controller.py       # CLIInterface: runs graph, prints state["response"]
 │   ├── discord/
+│   │   └── bot.py                  # DiscordBot: stores channel_id in Redis on each message
 │   └── api/
-└── docs/                           # Documentation
+└── docs/
 ```
 
 ---
@@ -111,8 +115,8 @@ reminder_graph  ← only action type wired in; extend with conditional routing f
 agent_node (LLM + tools) → should_continue → tools (ToolNode) → finalize_node → END
                                            → END (direct, if LLM asks for missing info)
 ```
-**Note:** After tools run, we go to `finalize_node` (NOT back to agent). This prevents the LLM
-from looping — it reads the ToolMessage result directly and sets `state["response"]`.
+**Note:** After tools run, go to `finalize_node` (NOT back to agent). Prevents infinite loop —
+reads ToolMessage result directly and sets `state["response"]`.
 
 ---
 
@@ -139,7 +143,7 @@ from looping — it reads the ToolMessage result directly and sets `state["respo
 | `query-content` | `conversation` | Chat with RAG content injected |
 | `intent` | `router` | Binary classification → conversation/action |
 | `intent` | `supervisor` | Action classification → specific agent name |
-| `tool` | `reminder-extract` | Extract reminder JSON from query (legacy, not used in ReAct flow) |
+| `tool` | `reminder-extract` | Extract reminder JSON (legacy, not used in ReAct flow) |
 | `memory-extraction` | `semantic-memory-extraction` | Extract memorable facts from exchange |
 
 ### create_chat_model() — provider-independent LLM factory
@@ -152,13 +156,32 @@ from looping — it reads the ToolMessage result directly and sets `state["respo
 ### Reminder Tool (`tools/reminder_tools.py`)
 - `@tool` decorated, works with LangChain `ToolNode`
 - Params: `title`, `description`, `due_time`, `due_date` (optional, defaults to today)
-- Internally parses `due_date + due_time` → single `datetime` via `dateutil.parser.parse`
-- Stores as `due_at: DateTime` in DB — proper datetime, not freeform strings
+- Parses `due_date + due_time` → UTC-aware datetime via `dateutil.parser.parse` + `tzlocal()`
+- Stores `due_at` as UTC DateTime in DB
+- After saving, schedules `fire_reminder.apply_async(args=[reminder.id], eta=due_at)`
+- Displays time back to user in local timezone
+
+### Background Reminder Checker (`background_worker/`)
+- **Celery** (`worker.py`) — separate process, connects to Redis on port 6380
+- **`fire_reminder` task** (`tasks.py`) — fires at `due_at`, reads mode from Redis, notifies
+- **Mode-aware notifications:** ✅
+  - `online` → instantiates `Speaker` in Celery process → speaks + prints
+  - `chat` → reads `discord_channel_id` from Redis → POSTs to Discord REST API (v10)
+  - `api` → webhook (TODO)
+- **On startup** (`container.py`) — `_reschedule_pending_reminders()` reschedules all pending reminders from DB
+- **Timezone** — all datetimes stored as UTC, displayed in local time
+- **Known issue** — duplicate tasks if Karen restarts before reminder fires (no-op due to `is_done` check). Fix: store `celery_task_id` in DB (requires Alembic)
+
+### Mode & Redis
+- On startup: `settings.KAREN_MODE = mode` (in-process) + `redis.set("karen_mode", mode)` (cross-process)
+- Discord bot stores `discord_channel_id` in Redis on every message received
+- Celery worker reads both from Redis at task fire time
+- Redis for Karen runs on port `6380` (separate from work Redis on `6379`)
 
 ### Database (`database/`)
-- `init_db()` called on startup from `container.py` — tables auto-created, no manual script needed
-- `Reminder` model fields: `id`, `title`, `description`, `due_at` (DateTime), `is_done`, `created_at`
-- **No migrations tool yet** — schema changes still require deleting `karen.db` (Alembic is the fix, deferred)
+- `init_db()` called on startup — tables auto-created
+- `Reminder` model: `id`, `title`, `description`, `due_at` (DateTime UTC), `is_done`, `created_at`
+- **No migrations** — schema changes require deleting `karen.db`. Fix: Alembic (deferred)
 
 ### Memory Architecture
 - **Short-term**: `memory_engine.short_term_memory` — recent exchanges, sliding window
@@ -167,7 +190,8 @@ from looping — it reads the ToolMessage result directly and sets `state["respo
 
 ### CLI (`interface/cli/cli_controller.py`)
 - Captures graph result: `result = self.graph.invoke(...)`
-- Prints `result.get("response")` if present
+- Conversation responses printed by `Speaker.speak()` — CLI stays silent
+- Action responses (reminders etc.) always printed by CLI
 - Graph config: `{"configurable": {"thread_id": "session-001"}}`
 
 ---
@@ -175,40 +199,26 @@ from looping — it reads the ToolMessage result directly and sets `state["respo
 ## Multi-Agent Refactor Plan
 
 ### Step 1 — Stable Graph Structure ✅ DONE
-- Replaced two-step `gate_intent` + `intent_classifier` with single `router_node` (one LLM call)
-- `route` field in state: `"conversation" | "reminder" | "general_action"`
-- Wired `build_reminder_graph()` into `build_action_handler_graph()`
-- Removed invalid `configurable=["thread_id"]` from `StateGraph` constructors
-- Added `reminder` field to state
-
 ### Step 2 — Split Nodes into Agent Classes ✅ DONE
-- `nodes.py` retired, replaced by `orchestrator/agents/`
-- `RouterAgent`, `ConversationAgent`, `ReminderAgent`, `SupervisorAgent`
-- `GraphBuilder` takes all four agents
-
 ### Step 3 — Supervisor Node ✅ DONE
-- `SupervisorAgent` reads agents list from `config.yaml` (single source of truth)
-- Routes to specific agent name after router classifies as "action"
-- Agents defined in `config.yaml` under `agents:` key with `name` + `description`
-
 ### Step 4 — Tool Use + ReAct Loop ✅ DONE
-- `create_reminder` as `@tool`, integrated with LangChain `ToolNode`
-- `ReminderAgent` uses `BaseChatModel.bind_tools()` — provider independent
-- `create_chat_model()` factory in `llm_service.py`
-- ReAct graph: `agent → tools → finalize → END` (no loop-back to avoid infinite recursion)
-- `finalize_node` reads `ToolMessage` result directly, sets `response`
+### Step 5 — Background Reminder Checker ✅ DONE
+- Celery + Redis for persistent, reliable scheduling
+- Mode-aware notifications: online (TTS) ✅, chat (Discord) ✅, api (webhook) TODO
+- Reschedules pending reminders on startup from DB
 
-### Step 5 — Production Checkpointer (TODO)
+### Step 6 — Production Checkpointer (TODO)
 - Replace `InMemorySaver` with PostgreSQL or Redis-backed saver
 
 ---
 
 ## Known Issues / Pending Work
-- **DB migrations**: No Alembic setup — schema changes require deleting `karen.db`. Fix: set up Alembic.
-- **Background reminder checker**: `due_at` is stored correctly but nothing polls DB and fires notifications yet.
-- **Multi-turn reminder routing**: If Karen asks "what time?" and user replies, the short reply (e.g. "10 pm") may not route correctly through router → supervisor back to reminder agent.
-- **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models — tool use is Groq-only for now.
-- **`langgraph_service.py`**: empty placeholder.
-- **`checkpoint.py`**: production path raises `NotImplementedError`.
-- **`action_handler`**: only routes to `reminder_graph`; `general_action` hits same path — needs conditional routing when more action types are added.
-- **`state["reminder"]`**: legacy field kept in state but not used by ReAct flow — can be removed later.
+- **DB migrations**: No Alembic — schema changes require deleting `karen.db`
+- **Duplicate Celery tasks**: On restart before reminder fires — harmless (is_done check). Fix: store `celery_task_id` column in DB (needs Alembic first)
+- **API mode notification**: Webhook not yet implemented
+- **Multi-turn reminder routing**: Short replies (e.g. "10 pm") may not route back to reminder agent correctly
+- **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models
+- **`langgraph_service.py`**: empty placeholder
+- **`checkpoint.py`**: production path raises `NotImplementedError`
+- **`action_handler`**: only routes to `reminder_graph` — needs conditional routing for more action types
+- **`state["reminder"]`**: legacy field, unused — can be removed

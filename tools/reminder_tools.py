@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from dateutil import parser as dateutil_parser
+from dateutil.tz import tzlocal
 from langchain_core.tools import tool
 
 from database.database import SessionLocal
@@ -8,14 +9,16 @@ from database.models import Reminder
 
 def _parse_due_at(due_date: str, due_time: str) -> datetime:
     """
-    Combine the LLM-supplied date and time strings into a single datetime.
+    Combine the LLM-supplied date and time strings into a UTC-aware datetime.
     Falls back to today's date if due_date is empty.
     Raises ValueError if the combined string cannot be parsed.
     """
     if not due_date:
         due_date = datetime.now().strftime("%B %d, %Y")
     combined = f"{due_date} {due_time}".strip()
-    return dateutil_parser.parse(combined)
+    # Parse as local time, convert to UTC — stored and scheduled in UTC
+    local_dt = dateutil_parser.parse(combined).replace(tzinfo=tzlocal())
+    return local_dt.astimezone(timezone.utc)
 
 
 @tool
@@ -44,7 +47,14 @@ def create_reminder(title: str, description: str, due_time: str, due_date: str =
         )
         db.add(reminder)
         db.commit()
-        return f"Reminder '{title}' set for {due_at.strftime('%B %d, %Y at %I:%M %p')}."
+        db.refresh(reminder)
+
+        # Schedule Celery task to fire exactly at due_at
+        from background_worker.tasks import fire_reminder
+        fire_reminder.apply_async(args=[reminder.id], eta=due_at)
+
+        local_due = due_at.astimezone(tzlocal())
+        return f"Reminder '{title}' set for {local_due.strftime('%B %d, %Y at %I:%M %p')}."
     except Exception as e:
         db.rollback()
         return f"Failed to save reminder: {str(e)}"

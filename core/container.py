@@ -1,9 +1,10 @@
 # container.py
+import redis
 from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from memory_engine.services import MemoryEngine
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG
+from settings import MINILM_CONFIG, CELERY_BROKER_URL
 from background_worker.thread_worker import ThreadWorker
 
 
@@ -19,6 +20,16 @@ class AppContainer:
 
         # --- Always needed ---
         init_db()  # ensure all tables exist before anything else runs
+
+        # Update global mode in settings
+        import settings
+        settings.KAREN_MODE = mode
+
+        # Store current mode in Redis so Celery worker can read it at fire time
+        r = redis.from_url(CELERY_BROKER_URL)
+        r.set("karen_mode", mode)
+
+        self._reschedule_pending_reminders()
 
         self.thread_worker = ThreadWorker(max_workers=4)
 
@@ -39,6 +50,38 @@ class AppContainer:
 
         # --- Built last (depends on everything above) ---
         self.assistant = None  # call build() after init
+
+    def _reschedule_pending_reminders(self):
+        """
+        On startup, reload any pending reminders from DB and reschedule
+        their Celery tasks. Handles the case where Karen was shut down
+        before a reminder fired.
+        """
+        from datetime import datetime, timezone
+        from dateutil.tz import tzutc
+        from database.database import SessionLocal
+        from database.models import Reminder
+        from background_worker.tasks import fire_reminder
+
+        db = SessionLocal()
+        try:
+            now = datetime.now(timezone.utc).replace(tzinfo=tzutc())
+            pending = db.query(Reminder).filter(
+                Reminder.is_done == False,
+                Reminder.due_at > now,
+            ).all()
+
+            for reminder in pending:
+                fire_reminder.apply_async(args=[reminder.id], eta=reminder.due_at)
+                print(f"[Startup] Rescheduled reminder '{reminder.title}' for {reminder.due_at}")
+
+            if pending:
+                print(f"[Startup] {len(pending)} reminder(s) rescheduled.")
+
+        except Exception as e:
+            print(f"[Startup] Failed to reschedule reminders: {e}")
+        finally:
+            db.close()
 
     def build(self):
         """Call after __init__ to wire up the assistant."""

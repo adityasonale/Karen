@@ -51,6 +51,13 @@ SHORT_TERM_MEM = cfg['short_term_memory']
 
 CELERY_BROKER_URL = cfg["celery"]["broker_url"]
 CELERY_BACKEND_URL = cfg["celery"]["backend"]
+CELERY_TIMEZONE = cfg["celery"]["timezone"]
+
+###################
+# Runtime Settings #
+###################
+
+KAREN_MODE = "online"  # overwritten by container on startup
 
 ##################
 # Voice Settings #
