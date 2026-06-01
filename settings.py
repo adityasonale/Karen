@@ -13,6 +13,7 @@ with open("config.yaml", "r") as f:
 
 USE_GCS = os.getenv("USE_GCS", "false").lower() == "true"
 GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
+
 ##############
 # LLM Config #
 ##############
@@ -55,8 +56,8 @@ SHORT_TERM_MEM = cfg['short_term_memory']
 # Celery SETTINGS #
 ###################
 
-CELERY_BROKER_URL = cfg["celery"]["broker_url"]
-CELERY_BACKEND_URL = cfg["celery"]["backend"]
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", cfg["celery"]["broker_url"])
+CELERY_BACKEND_URL = os.getenv("CELERY_BACKEND_URL", cfg["celery"]["backend"])
 CELERY_TIMEZONE = cfg["celery"]["timezone"]
 
 ###################

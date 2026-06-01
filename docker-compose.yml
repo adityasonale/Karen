@@ -9,6 +9,11 @@ services:
       - .env
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+
   karen:
     build: .
     container_name: karen
@@ -19,8 +24,11 @@ services:
     environment:
       - MINILM_MODEL_PATH=all-MiniLM-L6-v2
       - LLM_SERVER_URL=http://llm-server:8100
+      - CELERY_BROKER_URL=redis://redis:6379
+      - CELERY_BACKEND_URL=redis://redis:6379/1
     volumes:
       - ./data:/karen/data
     depends_on:
       - llm-server
+      - redis
     restart: unless-stopped
