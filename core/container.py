@@ -4,7 +4,7 @@ from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from memory_engine.services import MemoryEngine
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG, CELERY_BROKER_URL
+from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME
 from background_worker.thread_worker import ThreadWorker
 
 
@@ -42,6 +42,13 @@ class AppContainer:
             directory_path=config['document_paths']['me'],
             index_path=config['document_paths']['vdb_dir']
         )
+
+        if USE_GCS:
+            if GCS_BUCKET_NAME:
+                loader.sync_from_bucket(GCS_BUCKET_NAME)
+            else:
+                print("[!] USE_GCS is true but GCS_BUCKET_NAME is not set — skipping sync")
+
         print("📄 Loading vector store...")
         self.vector_store = loader.create_or_load_vector_store()
 

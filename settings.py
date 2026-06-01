@@ -7,6 +7,12 @@ load_dotenv()
 with open("config.yaml", "r") as f:
     cfg = yaml.safe_load(f)
 
+#######################
+# Deployment Settings #
+#######################
+
+USE_GCS = os.getenv("USE_GCS", "false").lower() == "true"
+GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 ##############
 # LLM Config #
 ##############

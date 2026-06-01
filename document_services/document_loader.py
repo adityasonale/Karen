@@ -113,3 +113,19 @@ class DocumentLoader:
             print(f"FAISS index saved to: {self.index_path}")
         
         return db
+    
+    def sync_from_bucket(self, bucket_name: str):
+        from google.cloud import storage
+        client = storage.Client()
+        bucket = client.bucket(bucket_name)
+        blobs = bucket.list_blobs()
+
+        os.mkdirs(self.directory_path, exist_ok=True)
+
+        for blob in blobs:
+            ext = os.path.splitext(blob.name)[1].lower()
+            if ext not in self.SUPPORTED_EXTENSIONS:
+                continue
+            destination = os.path.join(self.directory_path, os.path.basename(blob.name))
+            blob.download_to_filename(destination)
+            print(f"Downloaded from bucket: {blob.name}")
