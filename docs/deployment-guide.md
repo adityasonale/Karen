@@ -365,6 +365,56 @@ With CD set up, this happens automatically on every push to `main`.
 
 ---
 
+## gcloud CLI Setup
+
+Manage your GCP VM from the terminal without opening the browser.
+
+### Install
+
+Download from: **https://cloud.google.com/sdk/docs/install**
+
+Run the installer and follow the setup wizard.
+
+### Authenticate
+
+```powershell
+gcloud auth login
+```
+
+Opens a browser — log in with your GCP account.
+
+### Set your project
+
+```powershell
+gcloud projects list                        # find your project ID
+gcloud config set project YOUR_PROJECT_ID
+```
+
+### Common commands
+
+```powershell
+# List VMs
+gcloud compute instances list
+
+# Start / Stop VM
+gcloud compute instances start <vm-name> --zone <zone>
+gcloud compute instances stop <vm-name> --zone <zone>
+
+# SSH into VM as specific user
+gcloud compute ssh <username>@<vm-name> --zone <zone>
+
+# Copy a file from local to VM
+gcloud compute scp localfile.txt <username>@<vm-name>:~/<path>/ --zone <zone>
+
+# Check current config
+gcloud config list
+```
+
+> **Tip:** Always pass `--zone` explicitly instead of setting a default — it makes commands easier to understand and avoids targeting the wrong VM.
+
+---
+
 ## Next Steps
 - **LLMOps** — add observability with LangSmith or Langfuse
+- **GCP IAM** — service accounts and permissions
 - **Domain + HTTPS** — point a domain to your external IP, add SSL with nginx + certbot
