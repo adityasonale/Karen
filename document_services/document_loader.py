@@ -120,7 +120,7 @@ class DocumentLoader:
         bucket = client.bucket(bucket_name)
         blobs = bucket.list_blobs()
 
-        os.mkdirs(self.directory_path, exist_ok=True)
+        os.makedirs(self.directory_path, exist_ok=True)
 
         for blob in blobs:
             ext = os.path.splitext(blob.name)[1].lower()
