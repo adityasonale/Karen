@@ -215,6 +215,37 @@ reads ToolMessage result directly and sets `state["response"]`.
 
 ---
 
+## Infrastructure & DevOps
+
+### Docker
+- Multi-service stack: `llm-server`, `karen`, `redis`
+- `requirements.docker.txt` — lean deps, CPU-only torch pinned to avoid CUDA downloads
+- `MINILM_MODEL_PATH`, `LLM_SERVER_URL`, `CELERY_BROKER_URL`, `CELERY_BACKEND_URL` overridden via docker-compose environment
+
+### CI/CD (GitHub Actions)
+- CI: Docker build validation on every push/PR to `main`
+- CD: SSH into GCP VM → `git pull` → `docker-compose up --build -d` on push to `main`
+- Secrets: `GCP_SSH_PRIVATE_KEY`, `GCP_VM_IP`, `GCP_VM_USER`
+- `command_timeout: 30m` on deploy step
+
+### GCP
+- VM: `e2-medium`, `asia-south1-c`, Ubuntu 22.04
+- Static IP reserved in VPC Network
+- Service account: `karen-app` with `Storage Object Admin` role on the documents bucket
+- VM runs as `karen-app` service account (no credentials needed in code)
+
+### GCS Document Sync
+- `USE_GCS=true` + `GCS_BUCKET_NAME=<bucket>` in VM `.env` enables sync
+- On startup, `DocumentLoader.sync_from_bucket()` downloads all supported files from bucket to `data/documents/`
+- Locally: `USE_GCS` defaults to `false` — reads from local disk as before
+- Authentication handled automatically via the VM's attached service account
+
+### LLMOps
+- LangSmith tracing enabled via `LANGCHAIN_TRACING_V2=true`, `LANGCHAIN_API_KEY`, `LANGCHAIN_PROJECT=karen`
+- Traces every LangGraph call — inputs, outputs, latency, token usage visible at smith.langchain.com
+
+---
+
 ## Known Issues / Pending Work
 - **DB migrations**: No Alembic — schema changes require deleting `karen.db`
 - **Duplicate Celery tasks**: On restart before reminder fires — harmless (is_done check). Fix: store `celery_task_id` column in DB (needs Alembic first)

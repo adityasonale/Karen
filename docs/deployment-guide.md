@@ -414,7 +414,27 @@ gcloud config list
 
 ---
 
+## LLMOps — LangSmith Observability
+
+Add tracing to any LangChain/LangGraph app in 3 env vars — no code changes needed.
+
+### Setup
+
+1. Sign up at **https://smith.langchain.com**
+2. Go to **Settings → API Keys → Create API Key**
+3. Add to your `.env` (both locally and on the VM):
+
+```
+LANGCHAIN_TRACING_V2=true
+LANGCHAIN_API_KEY=your_api_key
+LANGCHAIN_PROJECT=your-project-name
+```
+
+Every LLM call is now automatically traced and visible at smith.langchain.com.
+
+---
+
 ## Next Steps
-- **LLMOps** — add observability with LangSmith or Langfuse
 - **GCP IAM** — service accounts and permissions
+- **Cloud Storage** — store files independently of the VM
 - **Domain + HTTPS** — point a domain to your external IP, add SSL with nginx + certbot
