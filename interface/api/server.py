@@ -1,4 +1,5 @@
 """FastAPI interface"""
+import asyncio
 from fastapi import FastAPI, HTTPException, Security
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
@@ -33,9 +34,13 @@ class APIInterface:
         async def chat(request: ChatRequest, api_key: str = Security(api_key_header)):
             self.verify_api_key(api_key)
             try:
-                result = self.graph.invoke(
-                    config={"thread_id": request.thread_id},
-                    input={"query": request.query}
+                loop = asyncio.get_event_loop()
+                result = await loop.run_in_executor(
+                    None,
+                    lambda: self.graph.invoke(
+                        config={"thread_id": request.thread_id},
+                        input={"query": request.query}
+                    )
                 )
                 return ChatResponse(
                     response=result.get("response", ""),
