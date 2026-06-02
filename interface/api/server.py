@@ -24,7 +24,9 @@ class APIInterface:
         self.app = self._create_app()
 
     def verify_api_key(self, api_key: str = Security(api_key_header)):
-        if KAREN_API_ACCESS_KEY and api_key != KAREN_API_ACCESS_KEY:
+        if not KAREN_API_ACCESS_KEY:
+            raise HTTPException(status_code=500, detail="Server misconfigured: API key not set.")
+        if api_key != KAREN_API_ACCESS_KEY:
             raise HTTPException(status_code=403, detail="Invalid Key for Server access.")
 
     def _create_app(self) -> FastAPI:
