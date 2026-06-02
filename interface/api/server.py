@@ -1,7 +1,12 @@
 """FastAPI interface"""
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Security
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 import uvicorn
+
+from settings import KAREN_API_ACCESS_KEY
+
+api_key_header = APIKeyHeader(name="X-API-Key")
 
 class ChatRequest(BaseModel):
     query: str
@@ -17,11 +22,17 @@ class APIInterface:
         self.graph = container.assistant.graph
         self.app = self._create_app()
 
+    def verify_api_key(self, api_key: str = Security(api_key_header)):
+        if KAREN_API_ACCESS_KEY and api_key != KAREN_API_ACCESS_KEY:
+            raise HTTPException(status_code=403, detail="Invalid Key for Server access.")
+        print("Server access key verified...")
+
     def _create_app(self) -> FastAPI:
         app = FastAPI(title="Karen API", version="1.0.0")
 
         @app.post("/chat", response_model=ChatResponse)
-        async def chat(request: ChatRequest):
+        async def chat(request: ChatRequest, api_key: str = Security(api_key_header)):
+            self.verify_api_key(api_key)
             try:
                 result = self.graph.invoke(
                     config={"thread_id": request.thread_id},
