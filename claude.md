@@ -244,6 +244,18 @@ reads ToolMessage result directly and sets `state["response"]`.
 - LangSmith tracing enabled via `LANGCHAIN_TRACING_V2=true`, `LANGCHAIN_API_KEY`, `LANGCHAIN_PROJECT=karen`
 - Traces every LangGraph call — inputs, outputs, latency, token usage visible at smith.langchain.com
 
+### Security
+- `/chat` endpoint protected by `X-API-Key` header — key stored in `KAREN_SERVER_ACCESS_KEY` env var
+- If key is not set → 500 (fail loud, not silently open)
+- If wrong key → 403
+- `/health` endpoint intentionally left open (no auth needed)
+- LLM server port 8100 not exposed to host — only accessible internally by karen container
+- API key generated with `secrets.token_urlsafe(32)` — cryptographically secure
+
+### Performance Fixes
+- Embedding model (`HuggingFaceEmbedder`) loaded once at startup in `EmbeddingServices.__init__()` — not on every query
+- `graph.invoke()` runs in thread pool via `loop.run_in_executor()` — does not block the FastAPI event loop
+
 ---
 
 ## Known Issues / Pending Work
