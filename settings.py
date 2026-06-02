@@ -7,7 +7,7 @@ load_dotenv()
 with open("config.yaml", "r") as f:
     cfg = yaml.safe_load(f)
 
-KAREN_API_ACCESS_KEY = os.getenv("KAREN_SERVER_ACCESS_KEY")
+KAREN_API_ACCESS_KEY = os.getenv("KAREN_API_ACCESS_KEY")
 
 #######################
 # Deployment Settings #
