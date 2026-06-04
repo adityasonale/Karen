@@ -45,6 +45,8 @@ similarity_threshold: 0.3
 agents:
   - name: reminder
     description: user wants to set a reminder or schedule something
+  - name: research
+    description: user wants to research a topic, look up information, or get facts from the web
   - name: general_action
     description: user wants to perform a system action not covered by other agents
 

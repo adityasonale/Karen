@@ -1,26 +1,35 @@
-from langgraph.graph import StateGraph, END
+from langgraph.graph import StateGraph, END, START
 
-from .state import GraphState
+from .state import GraphState, ResearchState
 from .agents.router import RouterAgent
 from .agents.supervisor import SupervisorAgent
 from .agents.conversation import ConversationAgent
 from .agents.reminder import ReminderAgent
+from .agents.research import ResearchAgent
 from .checkpoint import get_checkpointer
 
 
 class GraphBuilder:
-    def __init__(self, router: RouterAgent, supervisor: SupervisorAgent, conversation: ConversationAgent, reminder: ReminderAgent):
-        self.router = router
-        self.supervisor = supervisor
+    def __init__(
+        self,
+        router: RouterAgent,
+        supervisor: SupervisorAgent,
+        conversation: ConversationAgent,
+        reminder: ReminderAgent,
+        research: ResearchAgent,
+    ):
+        self.router       = router
+        self.supervisor   = supervisor
         self.conversation = conversation
-        self.reminder = reminder
+        self.reminder     = reminder
+        self.research     = research
 
     def build_graph(self, prod=False, mode='online'):
         checkpointer = get_checkpointer()
 
         builder = StateGraph(GraphState)
 
-        builder.add_node("router", self.router.router_node)
+        builder.add_node("router",     self.router.router_node)
         builder.add_node("supervisor", self.supervisor.supervisor_node)
         builder.add_node("action_handler", self.build_action_handler_graph(checkpointer))
 
@@ -39,11 +48,12 @@ class GraphBuilder:
                 "conversation":   "conversation_graph",
                 "action":         "action_handler",
                 "reminder":       "action_handler",
+                "research":       "action_handler",
                 "general_action": "action_handler",
             }
         )
 
-        builder.add_edge("action_handler", END)
+        builder.add_edge("action_handler",    END)
         builder.add_edge("conversation_graph", END)
 
         return builder.compile(checkpointer=checkpointer)
@@ -81,12 +91,22 @@ class GraphBuilder:
     def build_action_handler_graph(self, checkpointer):
         builder = StateGraph(GraphState)
         builder.add_node("reminder_graph", self.build_reminder_graph(checkpointer))
-        builder.set_entry_point("reminder_graph")
+        builder.add_node("research_node", self._build_research_wrapper(self.build_research_graph(checkpointer)))
 
-        # When more action types are added:
-        #   builder.add_conditional_edges("route_action", lambda s: s["route"], {...})
+        # Route at entry based on state["route"] set by the supervisor
+        builder.add_conditional_edges(
+            START,
+            lambda s: s.get("route", "reminder"),
+            {
+                "reminder": "reminder_graph",
+                "research": "research_node",
+                "general_action": "reminder_graph",
+            }
+        )
 
-        builder.set_finish_point("reminder_graph")
+        builder.add_edge("reminder_graph", END)
+        builder.add_edge("research_node",  END)
+
         return builder.compile(checkpointer=checkpointer)
 
     def build_reminder_graph(self, checkpointer):
@@ -107,3 +127,40 @@ class GraphBuilder:
         builder.add_edge("tools", "finalize")
         builder.add_edge("finalize", END)
         return builder.compile(checkpointer=checkpointer)
+
+    def build_research_graph(self, checkpointer):
+        builder = StateGraph(ResearchState)
+        builder.add_node("supervisor", self.research.supervisor_node)
+        builder.add_node("search",     self.research.search_node)
+        builder.add_node("synthesize", self.research.synthesize_node)
+
+        builder.set_entry_point("supervisor")
+        builder.add_conditional_edges(
+            "supervisor",
+            self.research.route,
+            {
+                "search": "search",
+                "synthesize": "synthesize",
+            }
+        )
+        builder.add_edge("search", "supervisor")  # loop back for next iteration
+        builder.add_edge("synthesize", END)
+
+        return builder.compile(checkpointer=checkpointer)
+
+    def _build_research_wrapper(self, research_graph):
+        """
+        Bridges GraphState → ResearchState → GraphState.
+        Invokes the compiled research subgraph and writes the answer
+        back into state["response"] for the CLI / API layer to consume.
+        """
+        def research_wrapper_node(state: GraphState) -> dict:
+            result = research_graph.invoke({
+                "query":          state["query"],
+                "iteration":      0,
+                "max_iterations": 3,
+                "answer":         "",
+            })
+            return {"response": result.get("answer", "I couldn't find an answer to that.")}
+
+        return research_wrapper_node
