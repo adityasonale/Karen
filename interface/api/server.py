@@ -6,6 +6,9 @@ from pydantic import BaseModel
 import uvicorn
 
 from settings import KAREN_API_ACCESS_KEY
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 api_key_header = APIKeyHeader(name="X-API-Key")
 
@@ -58,5 +61,5 @@ class APIInterface:
         return app
 
     def run(self, host: str = "0.0.0.0", port: int = 8000):
-        print(f"Starting Karen API on {host}:{port}")
+        logger.info("Starting Karen API on %s:%s", host, port)
         uvicorn.run(self.app, host=host, port=port)

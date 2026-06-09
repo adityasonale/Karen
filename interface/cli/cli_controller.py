@@ -1,5 +1,8 @@
 import os
 import shutil
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 class CLIInterface:
     def __init__(self, container):
@@ -25,13 +28,13 @@ class CLIInterface:
                 elif os.path.isdir(item_path):
                     shutil.rmtree(item_path)
 
-            print(f"Session store cleared: {session_store_dir}")
+            logger.debug("Session store cleared: %s", session_store_dir)
 
         except Exception as cleanup_err:
-            print(f"⚠️ Cleanup failed: {cleanup_err}")
+            logger.warning("Session store cleanup failed: %s", cleanup_err)
 
     def run(self):
-        print("💻 Karen CLI Online...")
+        logger.info("Karen CLI Online.")
 
         try:
             while True:
@@ -50,7 +53,7 @@ class CLIInterface:
                     self.speaker.speak("Going to sleep")
 
                 elif self.is_awake and query.lower() in ['exit', 'quit']:
-                    print("Exiting Karen...")
+                    logger.info("Exiting Karen.")
                     break
 
                 if self.is_awake:
@@ -67,10 +70,10 @@ class CLIInterface:
                         print(f"Karen: {response}")
 
         except KeyboardInterrupt:
-            print("\n⚠️ Interrupted by user.")
+            logger.info("Interrupted by user.")
 
         except Exception as e:
-            print(f"Error: {e}")
+            logger.error("Unhandled error in CLI loop: %s", e, exc_info=True)
 
         finally:
             self._cleanup_session()  # Runs once — on break, exception, or Ctrl+C

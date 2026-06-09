@@ -6,6 +6,9 @@ from memory_engine.services import MemoryEngine
 from modules.response_module import Speaker
 from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME
 from background_worker.thread_worker import ThreadWorker
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class AppContainer:
@@ -47,9 +50,9 @@ class AppContainer:
             if GCS_BUCKET_NAME:
                 loader.sync_from_bucket(GCS_BUCKET_NAME)
             else:
-                print("[!] USE_GCS is true but GCS_BUCKET_NAME is not set — skipping sync")
+                logger.warning("USE_GCS is true but GCS_BUCKET_NAME is not set — skipping sync")
 
-        print("📄 Loading vector store...")
+        logger.info("Loading vector store...")
         self.vector_store = loader.create_or_load_vector_store()
 
         # --- Mode-dependent ---
@@ -80,13 +83,13 @@ class AppContainer:
 
             for reminder in pending:
                 fire_reminder.apply_async(args=[reminder.id], eta=reminder.due_at)
-                print(f"[Startup] Rescheduled reminder '{reminder.title}' for {reminder.due_at}")
+                logger.info("Rescheduled reminder '%s' for %s", reminder.title, reminder.due_at)
 
             if pending:
-                print(f"[Startup] {len(pending)} reminder(s) rescheduled.")
+                logger.info("%d reminder(s) rescheduled on startup.", len(pending))
 
         except Exception as e:
-            print(f"[Startup] Failed to reschedule reminders: {e}")
+            logger.error("Failed to reschedule reminders on startup: %s", e)
         finally:
             db.close()
 
