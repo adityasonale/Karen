@@ -1,10 +1,12 @@
 import argparse
 import yaml
 from core.container import AppContainer
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 def main(mode):
-    # print("Starting Karen... (type 'exit' to quit)")
-    print("💻 Initializing system... Please hold on.")
+    logger.info("Initializing system... Please hold on.")
     with open("config.yaml", "r") as file:
         config = yaml.safe_load(file)
 

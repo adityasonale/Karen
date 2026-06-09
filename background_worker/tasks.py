@@ -3,6 +3,9 @@ import redis
 from llm.llm_client import get_llm_response
 from background_worker.worker import celery
 from settings import CELERY_BROKER_URL
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 def extract_and_save_semantic_memory(memory_engine, query, response):
@@ -18,7 +21,7 @@ def extract_and_save_semantic_memory(memory_engine, query, response):
         if facts:
             memory_engine.add_to_semantic_memory(facts)
     except Exception as e:
-        print(f"[SemanticMemory] Extraction failed: {e}")
+        logger.error("Semantic memory extraction failed: %s", e, exc_info=True)
 
 
 def _get_karen_mode() -> str:
@@ -47,14 +50,14 @@ def fire_reminder(self, reminder_id: int):
         reminder = db.query(Reminder).filter(Reminder.id == reminder_id).first()
 
         if not reminder:
-            print(f"[ReminderChecker] Reminder {reminder_id} not found.")
+            logger.warning("Reminder %d not found.", reminder_id)
             return
 
         if reminder.is_done:
-            print(f"[ReminderChecker] Reminder {reminder_id} already done, skipping.")
+            logger.debug("Reminder %d already done, skipping.", reminder_id)
             return
 
-        print(f"\n🔔 Reminder: {reminder.title} — {reminder.description}")
+        logger.info("Firing reminder: %s — %s", reminder.title, reminder.description)
 
         if mode == "online":
             try:
@@ -62,7 +65,7 @@ def fire_reminder(self, reminder_id: int):
                 speaker = Speaker()
                 speaker.speak(f"Reminder: {reminder.title}. {reminder.description}")
             except Exception as e:
-                print(f"[ReminderChecker] TTS failed: {e}")
+                logger.error("TTS failed for reminder %d: %s", reminder_id, e)
 
         elif mode == "chat":
             try:
@@ -78,7 +81,7 @@ def fire_reminder(self, reminder_id: int):
                         json={"content": f"🔔 **Reminder:** {reminder.title}\n{reminder.description}"}
                     )
             except Exception as e:
-                print(f"[ReminderChecker] Discord notification failed: {e}")
+                logger.error("Discord notification failed for reminder %d: %s", reminder_id, e)
 
         # Mark as done
         reminder.is_done = True
@@ -86,7 +89,7 @@ def fire_reminder(self, reminder_id: int):
 
     except Exception as e:
         db.rollback()
-        print(f"[ReminderChecker] Error firing reminder {reminder_id}: {e}")
+        logger.error("Error firing reminder %d: %s", reminder_id, e, exc_info=True)
         raise self.retry(exc=e, countdown=60)
     finally:
         db.close()

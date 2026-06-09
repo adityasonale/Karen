@@ -1,5 +1,8 @@
 import requests
 from settings import GROQ_API_KEY
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 GROQ_CHAT_API_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions'
 GROQ_STT_API_ENDPOINT = 'https://api.groq.com/openai/v1/audio/transcriptions'
@@ -114,5 +117,5 @@ class Groq:
             return response.json()
 
         except Exception as e:
-            print("[LLM] Error calling Groq API:", e)
+            logger.error("Groq API call failed: %s", e, exc_info=True)
             raise

@@ -1,6 +1,7 @@
 .env
 llm/models/
 data/
+logs/
 __pycache__/
 *.py[cod]
 karen_venv

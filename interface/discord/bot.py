@@ -2,6 +2,9 @@ import discord
 import json
 import redis
 from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN, CELERY_BROKER_URL
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 class DiscordBot:
     def __init__(self, container):
@@ -14,7 +17,7 @@ class DiscordBot:
         self.client.event(self.on_message)
 
     async def on_ready(self):
-        print(f'Logged in as {self.client.user}!')
+        logger.info("Discord bot logged in as %s", self.client.user)
         await self.client.change_presence(activity=discord.Game('_scan help'))
 
     async def on_message(self, message):
@@ -22,7 +25,7 @@ class DiscordBot:
             return
 
         if message.author.id not in self.allowed_users:
-            print(f"Unauthorized access attempt by {message.author} ({message.author.id})")
+            logger.warning("Unauthorized access attempt by %s (%s)", message.author, message.author.id)
             return
 
         # Track last active channel for reminder notifications
@@ -32,7 +35,7 @@ class DiscordBot:
         query = message.content.strip()
 
         if query.lower() in ['exit', 'quit']:
-            print("Exiting Chat Mode...")
+            logger.info("Exiting Discord chat mode.")
             await self.client.close()
             return
 
@@ -42,12 +45,12 @@ class DiscordBot:
                 input={"query": query}
             )
 
-            print(f"User: {query}")
-            print(f"Karen: {response['response']}")
+            logger.info("User: %s", query)
+            logger.info("Karen: %s", response['response'])
             await message.channel.send(response['response'])
 
         except Exception as e:
-            print(f"Error: {e}")
+            logger.error("Error handling Discord message: %s", e, exc_info=True)
             await message.channel.send("Oops! Something went wrong.")
 
     def run(self):

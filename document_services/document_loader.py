@@ -12,8 +12,11 @@ from typing import Optional
 import faiss
 
 from settings import MINILM_CONFIG
+from utils.logger import get_logger
 
 import os
+
+logger = get_logger(__name__)
 
 class DocumentLoader:
     SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md", ".markdown"}
@@ -70,7 +73,7 @@ class DocumentLoader:
             os.path.exists(faiss_index_file) and 
             os.path.exists(faiss_pkl_file)):
             try:
-                print(f"Loading existing FAISS index from: {self.index_path}")
+                logger.info("Loading existing FAISS index from: %s", self.index_path)
                 return FAISS.load_local(
                     self.index_path,
                     self.embeddings,
@@ -78,11 +81,10 @@ class DocumentLoader:
                     normalize_L2=True
                 )
             except Exception as e:
-                print(f"[!] Failed to load existing index: {e}")
-                print("Creating new index...")
+                logger.warning("Failed to load existing FAISS index: %s — rebuilding.", e)
 
         # Create new index
-        print("Creating new FAISS index...")
+        logger.info("Creating new FAISS index...")
         all_docs = []
         for file in os.listdir(self.directory_path):
             full_path = os.path.join(self.directory_path, file)
@@ -95,9 +97,9 @@ class DocumentLoader:
                 loader = self._get_loader(full_path)
                 docs = loader.load()
                 all_docs.extend(docs)
-                print(f"Loaded: {file}")
+                logger.debug("Loaded document: %s", file)
             except Exception as e:
-                print(f"[!] Skipping {file}: {e}")
+                logger.warning("Skipping %s: %s", file, e)
 
         if not all_docs:
             raise ValueError("No documents were successfully loaded!")
@@ -110,7 +112,7 @@ class DocumentLoader:
             # Create directory if it doesn't exist
             os.makedirs(self.index_path, exist_ok=True)
             db.save_local(self.index_path)
-            print(f"FAISS index saved to: {self.index_path}")
+            logger.info("FAISS index saved to: %s", self.index_path)
         
         return db
     
@@ -128,4 +130,4 @@ class DocumentLoader:
                 continue
             destination = os.path.join(self.directory_path, os.path.basename(blob.name))
             blob.download_to_filename(destination)
-            print(f"Downloaded from bucket: {blob.name}")
+            logger.debug("Downloaded from GCS bucket: %s", blob.name)

@@ -3,9 +3,12 @@ from typing import Any, List, Optional, Dict, Mapping
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models.llms import LLM
+from utils.logger import get_logger
 
 import os
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress INFO, WARNING, and ERROR logs
+
+logger = get_logger(__name__)
 
 
 class CustomLLM(LLM):
@@ -71,7 +74,7 @@ class CustomLLM(LLM):
         import torch
         from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
         if self.verbose:
-            print(f"\nLOADING LLM MODEL FROM: {self.model_path}\n")
+            logger.info("Loading LLM model from: %s", self.model_path)
         
         # Load tokenizer
         self._tokenizer = AutoTokenizer.from_pretrained(
@@ -89,7 +92,7 @@ class CustomLLM(LLM):
         
         if self.quantize == '4-bit':
             if self.verbose:
-                print("Quantizing model to 4-bit.")
+                logger.info("Quantizing model to 4-bit.")
             
             quantization_config = BitsAndBytesConfig(
                 load_in_4bit=True,                  
@@ -100,7 +103,7 @@ class CustomLLM(LLM):
         
         elif self.quantize == '8-bit':
             if self.verbose:
-                print("Quantizing model to 8-bit.")
+                logger.info("Quantizing model to 8-bit.")
             
             quantization_config = BitsAndBytesConfig(
                 load_in_8bit=True,
@@ -123,10 +126,10 @@ class CustomLLM(LLM):
                 self._model.config.pad_token_id = self._tokenizer.pad_token_id
             
             if self.verbose:
-                print("Model loaded successfully.")
-                
+                logger.info("Model loaded successfully.")
+
         except Exception as e:
-            print(f"Error loading model: {str(e)}")
+            logger.error("Error loading model: %s", e, exc_info=True)
             raise
     
     @property
@@ -143,7 +146,7 @@ class CustomLLM(LLM):
     ) -> str:
         """Generate text based on the input prompt."""
         if self.verbose:
-            print(f"Generating with prompt: {prompt[:50]}...")
+            logger.debug("Generating with prompt: %s...", prompt[:50])
         
         # Override default parameters with any provided in kwargs
         max_tokens = kwargs.get("max_new_tokens", self.max_new_tokens)
@@ -206,12 +209,12 @@ class CustomLLM(LLM):
                 generated_text = "I'm having trouble generating a response. Could you rephrase your question?"
             
             if self.verbose:
-                print(f"Generated: {generated_text[:50]}...")
-            
+                logger.debug("Generated: %s...", generated_text[:50])
+
             return generated_text
-            
+
         except Exception as e:
-            print(f"Error during generation: {str(e)}")
+            logger.error("Error during text generation: %s", e, exc_info=True)
             return "An error occurred during text generation."
     
     def _get_stopping_criteria(self, stop_sequences):
@@ -238,7 +241,7 @@ class CustomLLM(LLM):
         import gc
         
         if self.verbose:
-            print("Unloading LLM model...")
+            logger.info("Unloading LLM model...")
 
         try:
             # Remove model from GPU
@@ -261,7 +264,7 @@ class CustomLLM(LLM):
                 torch.cuda.synchronize()  # Ensure operations are complete
 
             if self.verbose:
-                print("Model unloaded successfully")
+                logger.info("Model unloaded successfully.")
 
         except Exception as e:
-            print(f"Error unloading model: {str(e)}")
+            logger.error("Error unloading model: %s", e, exc_info=True)

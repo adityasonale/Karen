@@ -1,6 +1,9 @@
 from langchain_core.language_models import BaseChatModel
 from settings import LLM_SERVICE, GROQ_MODEL, GROQ_API_KEY
 from llm.providers.base import BaseLLMService
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 def create_chat_model() -> BaseChatModel:
@@ -34,7 +37,7 @@ def _load_local_model():
     from settings import DEEPSEEK_R1_CONFIG, LOCAL_MODEL
     import torch
 
-    print("LOADING LOCAL MODEL...")
+    logger.info("Loading local LLM model...")
 
     quantization_config = BitsAndBytesConfig(
         load_in_4bit=True,
