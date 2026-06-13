@@ -3,6 +3,9 @@ from llm.llm_client import get_llm_response
 from background_worker.tasks import extract_and_save_semantic_memory
 from utils import preprocess_response
 from settings import SHORT_TERM_MEM
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class ConversationAgent:
@@ -30,7 +33,7 @@ class ConversationAgent:
 
     def llm_chain_node(self, state: GraphState) -> GraphState:
         max_score = max((s for s, _ in state["score_info"]), default=0)
-        print(f"[ConversationAgent] Max Cosine Similarity: {max_score:.2f}")
+        logger.debug("Max cosine similarity: %.2f (search_query='%s')", max_score, state.get("search_query", state["query"]))
 
         memory_parts = []
 
@@ -58,7 +61,7 @@ class ConversationAgent:
         memory_content = "\n\n".join(memory_parts)
 
         if max_score >= self.similarity_threshold:
-            print("Using content chain...")
+            logger.debug("Using content chain (score %.2f >= threshold %.2f)", max_score, self.similarity_threshold)
             response = get_llm_response(
                 "query-content",
                 "conversation",
@@ -67,7 +70,7 @@ class ConversationAgent:
                 memory_content,
             )
         else:
-            print("Using conversation chain...")
+            logger.debug("Using conversation chain (score %.2f < threshold %.2f)", max_score, self.similarity_threshold)
             response = get_llm_response(
                 "query",
                 "conversation",
