@@ -9,22 +9,19 @@ logger = get_logger(__name__)
 
 
 class ConversationAgent:
-    def __init__(self, vector_store, memory_engine, speaker, similarity_threshold, thread_worker):
-        self.vector_store = vector_store
+    def __init__(self, retriever, memory_engine, speaker, similarity_threshold, thread_worker):
+        self.retriever = retriever
         self.memory_engine = memory_engine
         self.speaker = speaker
         self.similarity_threshold = similarity_threshold
         self.thread_worker = thread_worker
 
     def similarity_search_node(self, state: GraphState) -> GraphState:
-        docs = self.vector_store.similarity_search_with_score(state['query'], k=3)
-        context = "\n\n".join([doc.page_content for doc, _ in docs])
-        score_info = [(float(1 - cosine_distance), doc.page_content) for doc, cosine_distance in docs]
+        hybrid_docs, score_info = self.retriever.search(state["query"])
 
-        content = ""
-        for cosine_similarity, text in score_info:
-            if cosine_similarity > self.similarity_threshold:
-                content += f"\n\n{text}"
+        max_score = max((s for s, _ in score_info), default=0)
+        context = "\n\n".join([doc.page_content for doc in hybrid_docs])
+        content = context if max_score >= self.similarity_threshold else ""
 
         state["context"] = context
         state["content"] = content
@@ -33,7 +30,7 @@ class ConversationAgent:
 
     def llm_chain_node(self, state: GraphState) -> GraphState:
         max_score = max((s for s, _ in state["score_info"]), default=0)
-        logger.debug("Max cosine similarity: %.2f (search_query='%s')", max_score, state.get("search_query", state["query"]))
+        logger.debug("Max cosine similarity: %.2f", max_score)
 
         memory_parts = []
 

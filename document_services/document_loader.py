@@ -3,32 +3,21 @@ from langchain_community.document_loaders import (
     TextLoader,
     UnstructuredMarkdownLoader,
 )
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import FAISS
-from langchain_community.vectorstores.utils import DistanceStrategy
 from langchain.text_splitter import RecursiveCharacterTextSplitter
-
-from typing import Optional
-import faiss
+from qdrant_client.models import Distance, VectorParams, PointStruct
 
 from settings import MINILM_CONFIG
 from utils.logger import get_logger
-
 import os
 
 logger = get_logger(__name__)
 
+
 class DocumentLoader:
     SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md", ".markdown"}
 
-    def __init__(self, directory_path: str, index_path: Optional[str] = None):
+    def __init__(self, directory_path: str):
         self.directory_path = directory_path
-        self.index_path = index_path
-        self.embeddings = HuggingFaceEmbeddings(
-            model_name=MINILM_CONFIG["model_path"],
-            encode_kwargs={"batch_size": 32}
-        )
-
         if not os.path.isdir(self.directory_path):
             raise ValueError(f"Invalid directory: {self.directory_path}")
 
@@ -56,35 +45,8 @@ class DocumentLoader:
         )
         return splitter.split_documents(docs)
 
-    def _build_db(self, docs):
-        return FAISS.from_documents(
-            docs,
-            self.embeddings,
-            distance_strategy=DistanceStrategy.COSINE,
-            normalize_L2=True,
-        )
-
-    def create_or_load_vector_store(self):
-        # Check if index exists and has the required files
-        faiss_index_file = os.path.join(self.index_path, "index.faiss") if self.index_path else None
-        faiss_pkl_file = os.path.join(self.index_path, "index.pkl") if self.index_path else None
-        
-        if (self.index_path and 
-            os.path.exists(faiss_index_file) and 
-            os.path.exists(faiss_pkl_file)):
-            try:
-                logger.info("Loading existing FAISS index from: %s", self.index_path)
-                return FAISS.load_local(
-                    self.index_path,
-                    self.embeddings,
-                    allow_dangerous_deserialization=True,
-                    normalize_L2=True
-                )
-            except Exception as e:
-                logger.warning("Failed to load existing FAISS index: %s — rebuilding.", e)
-
-        # Create new index
-        logger.info("Creating new FAISS index...")
+    def load_and_split_documents(self):
+        """Load, sanitize, and split all documents. Used by both Qdrant and BM25."""
         all_docs = []
         for file in os.listdir(self.directory_path):
             full_path = os.path.join(self.directory_path, file)
@@ -104,22 +66,46 @@ class DocumentLoader:
         if not all_docs:
             raise ValueError("No documents were successfully loaded!")
 
-        cleaned = self._sanitize(all_docs)
-        split_docs = self._split(cleaned)
-        db = self._build_db(split_docs)
+        return self._split(self._sanitize(all_docs))
 
-        if self.index_path:
-            # Create directory if it doesn't exist
-            os.makedirs(self.index_path, exist_ok=True)
-            db.save_local(self.index_path)
-            logger.info("FAISS index saved to: %s", self.index_path)
-        
-        return db
-    
+    def create_or_load_collection(self, client, embed_fn, docs, collection_name="documents"):
+        """
+        Populate the Qdrant collection with document chunks if not already indexed.
+        Skips upsert on restart when the collection is already populated.
+        """
+        embedding_dim = MINILM_CONFIG["embedding_dim"]
+        existing = [c.name for c in client.get_collections().collections]
+
+        if collection_name in existing:
+            count = client.count(collection_name).count
+            if count > 0:
+                logger.info(
+                    "Qdrant '%s' collection already has %d chunks — skipping indexing.",
+                    collection_name, count,
+                )
+                return
+        else:
+            client.create_collection(
+                collection_name=collection_name,
+                vectors_config=VectorParams(size=embedding_dim, distance=Distance.COSINE),
+            )
+
+        logger.info("Embedding %d chunks into Qdrant '%s'...", len(docs), collection_name)
+        points = [
+            PointStruct(
+                id=i,
+                vector=embed_fn(doc.page_content),
+                payload={"page_content": doc.page_content, "metadata": doc.metadata},
+            )
+            for i, doc in enumerate(docs)
+        ]
+        client.upsert(collection_name=collection_name, points=points)
+        logger.info("Indexed %d chunks into Qdrant '%s'.", len(docs), collection_name)
+
     def sync_from_bucket(self, bucket_name: str):
         from google.cloud import storage
-        client = storage.Client()
-        bucket = client.bucket(bucket_name)
+        gcs_client = storage.Client()
+        bucket = gcs_client.bucket(bucket_name)
         blobs = bucket.list_blobs()
 
         os.makedirs(self.directory_path, exist_ok=True)

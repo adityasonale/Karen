@@ -16,7 +16,7 @@ class VirtualAssistant:
         )
         supervisor = SupervisorAgent()
         conversation = ConversationAgent(
-            vector_store=self.container.vector_store,
+            retriever=self.container.retriever,
             memory_engine=self.container.memory_engine,
             speaker=self.container.speaker,
             similarity_threshold=self.container.config['similarity_threshold'],

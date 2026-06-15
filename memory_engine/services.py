@@ -12,15 +12,15 @@ class MemoryEngine:
     """Single unified interface"""
     valid_memory_types = ["episodic", "semantic", "all"]
 
-    def __init__(self, embedding_dim, data_dir="data"):
+    def __init__(self, embedding_dim, data_dir="data", qdrant_client=None, embedding_service=None):
 
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(exist_ok=True)
 
-        self.client = QdrantClient(path=str(self.data_dir / "qdrant_db"))
+        self.client = qdrant_client or QdrantClient(path=str(self.data_dir / "qdrant_db"))
         self.episodic_store = QdrantVectorStore(self.client, embedding_dim, "episodic", data_dir)
         self.semantic_store = QdrantVectorStore(self.client, embedding_dim, "semantic", data_dir)
-        self.embedding_service = EmbeddingServices()
+        self.embedding_service = embedding_service or EmbeddingServices()
 
         self.short_term_memory = deque(maxlen=SHORT_TERM_MEM['short_term_mem_context_size'])
     

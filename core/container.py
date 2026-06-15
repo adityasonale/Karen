@@ -1,8 +1,11 @@
 # container.py
 import redis
+from qdrant_client import QdrantClient
+
 from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from memory_engine.services import MemoryEngine
+from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
 from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME
 from background_worker.thread_worker import ThreadWorker
@@ -36,15 +39,21 @@ class AppContainer:
 
         self.thread_worker = ThreadWorker(max_workers=4)
 
+        # Single QdrantClient shared across memory engine and document store
+        qdrant_client = QdrantClient(path="data/qdrant_db")
+
+        # Single embedding model loaded once; shared across memory and document retrieval
+        embedding_service = EmbeddingServices()
+        embed_fn = embedding_service.get_embeddings
+
         self.memory_engine = MemoryEngine(
             embedding_dim=MINILM_CONFIG['embedding_dim'],
-            data_dir='data'
+            data_dir='data',
+            qdrant_client=qdrant_client,
+            embedding_service=embedding_service,
         )
 
-        loader = DocumentLoader(
-            directory_path=config['document_paths']['me'],
-            index_path=config['document_paths']['vdb_dir']
-        )
+        loader = DocumentLoader(directory_path=config['document_paths']['me'])
 
         if USE_GCS:
             if GCS_BUCKET_NAME:
@@ -52,8 +61,24 @@ class AppContainer:
             else:
                 logger.warning("USE_GCS is true but GCS_BUCKET_NAME is not set — skipping sync")
 
-        logger.info("Loading vector store...")
-        self.vector_store = loader.create_or_load_vector_store()
+        logger.info("Loading documents...")
+        docs = loader.load_and_split_documents()
+
+        logger.info("Indexing documents into Qdrant...")
+        loader.create_or_load_collection(qdrant_client, embed_fn, docs=docs)
+
+        logger.info("Building hybrid retriever...")
+        from document_services.hybrid_retriever import HybridRetriever
+        hs_cfg = config.get("hybrid_search", {})
+        self.retriever = HybridRetriever(
+            qdrant_client=qdrant_client,
+            embed_fn=embed_fn,
+            docs=docs,
+            collection_name="documents",
+            k=hs_cfg.get("k", 5),
+            bm25_weight=hs_cfg.get("bm25_weight", 0.4),
+            semantic_weight=hs_cfg.get("semantic_weight", 0.6),
+        )
 
         # --- Mode-dependent ---
         self.speaker = Speaker() if mode in ('online', 'voice') else None
