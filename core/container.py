@@ -1,4 +1,5 @@
 # container.py
+import os
 import redis
 from qdrant_client import QdrantClient
 
@@ -53,7 +54,8 @@ class AppContainer:
             embedding_service=embedding_service,
         )
 
-        loader = DocumentLoader(directory_path=config['document_paths']['me'])
+        base_dir = config['document_paths']['base']
+        loader = DocumentLoader(directory_path=base_dir)
 
         if USE_GCS:
             if GCS_BUCKET_NAME:
@@ -61,11 +63,14 @@ class AppContainer:
             else:
                 logger.warning("USE_GCS is true but GCS_BUCKET_NAME is not set — skipping sync")
 
-        logger.info("Loading documents...")
-        docs = loader.load_and_split_documents()
+        logger.info("Syncing document collections...")
+        docs = loader.sync_all_collections(qdrant_client, embed_fn)
 
-        logger.info("Indexing documents into Qdrant...")
-        loader.create_or_load_collection(qdrant_client, embed_fn, docs=docs)
+        collection_names = [
+            f for f in os.listdir(base_dir)
+            if os.path.isdir(os.path.join(base_dir, f))
+        ]
+        logger.info("Active collections: %s", collection_names)
 
         logger.info("Building hybrid retriever...")
         from document_services.hybrid_retriever import HybridRetriever
@@ -74,7 +79,7 @@ class AppContainer:
             qdrant_client=qdrant_client,
             embed_fn=embed_fn,
             docs=docs,
-            collection_name="documents",
+            collection_names=collection_names,
             k=hs_cfg.get("k", 5),
             bm25_weight=hs_cfg.get("bm25_weight", 0.4),
             semantic_weight=hs_cfg.get("semantic_weight", 0.6),

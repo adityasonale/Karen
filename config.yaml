@@ -24,8 +24,7 @@ special_intents:
       - "search engine"
 
 document_paths:
-  me: "./data/documents/"
-  vdb_dir: "./data/vdbs/me/"
+  base: "./data/documents/"
 
 deepseek_r1:
   model_path: D:\vs code\python\LLMs\DeepSeek-R1-Distilled-Qwen-7B
