@@ -7,7 +7,6 @@ torchvision==0.18.1+cpu
 celery==5.4.0
 redis==5.2.1
 discord.py==2.4.0
-faiss_cpu==1.8.0.post1
 fastapi==0.117.1
 langchain==0.3.27
 langchain_community==0.3.30
@@ -22,9 +21,9 @@ dateparser==1.2.0
 python-dotenv==1.1.1
 PyYAML==6.0.3
 sentence_transformers==5.1.0
+rank-bm25==0.2.2
 uvicorn==0.37.0
 sqlalchemy==2.0.44
-chromadb==1.5.6
 qdrant-client
 pyttsx3==2.98
 pypdf

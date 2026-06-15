@@ -1,35 +1,7 @@
 import re
-import faiss
 import json
 import numpy as np
-from settings import MINILM_CONFIG
 
-def create_vdb_empty():
-    """
-    Create an embedding vector to FAISS index.
-    """
-    index = faiss.IndexFlatL2(MINILM_CONFIG["embedding_dim"])
-    return index
-
-def add_to_vdb(index, embedding):
-    """
-    Add an embedding vector to the FAISS index.
-    """
-    vec = np.array([embedding]).astype("float32")
-    old_count = index.ntotal
-    index.add(vec)
-
-    return old_count
-
-def query_vdb(index, query_embedding, k=3):
-    """
-    Query the FAISS index with a given embedding.
-    Returns distances and indices of top-k nearest neighbors.
-    """
-
-    query_vec = np.array([query_embedding]).astype("float32")
-    distances, indices = index.search(query_vec, k)
-    return distances[0], indices[0]
 
 def format_conversation_memory(query, response):
     return f"User: {query}\nKaren: {response}"

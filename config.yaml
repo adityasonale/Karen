@@ -50,6 +50,11 @@ agents:
   - name: general_action
     description: user wants to perform a system action not covered by other agents
 
+hybrid_search:
+  k: 5                  # candidates fetched from each retriever before fusion
+  bm25_weight: 0.4      # weight for keyword (BM25) results in RRF
+  semantic_weight: 0.6  # weight for semantic (FAISS) results in RRF
+
 debug: true
 # Available llm services: "local", "groq"
 llm_service: "groq"
@@ -61,7 +66,7 @@ short_term_memory:
   use_embedding: false
 
 long_term_memory:
-  database: "chromadb"
+  database: "qdrant"
 
 celery:
   broker_url: "redis://localhost:6380/0"

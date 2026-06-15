@@ -13,7 +13,9 @@ Karen/
 ├── main.py                         # Entry point (--mode online/chat/api)
 ├── settings.py                     # Global config constants (KAREN_MODE set at runtime)
 ├── config.yaml                     # Runtime config (paths, thresholds, agents list, celery)
-├── utils.py                        # Shared utilities
+├── utils/
+│   ├── __init__.py                 # Shared utilities (cosine_similarity, preprocess_response, etc.)
+│   └── logger.py                   # Centralised logging — get_logger(__name__)
 │
 ├── core/
 │   ├── assistant.py                # VirtualAssistant: builds and runs the LangGraph
@@ -30,7 +32,7 @@ Karen/
 │       ├── __init__.py             # Exports all agents
 │       ├── router.py               # RouterAgent: binary LLM call → "conversation" or "action"
 │       ├── supervisor.py           # SupervisorAgent: reads agents from config.yaml, routes to correct agent
-│       ├── conversation.py         # ConversationAgent: RAG + memory + LLM + speak/return
+│       ├── conversation.py         # ConversationAgent: hybrid RAG + memory + LLM + speak/return
 │       └── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
 │
 ├── llm/
@@ -53,11 +55,14 @@ Karen/
 │       └── local_service.py        # BaseLLMService impl for local models
 │
 ├── memory_engine/                  # Dual-layer memory (short-term + long-term semantic)
-├── document_services/              # DocumentLoader + vector store creation/loading
+├── document_services/
+│   ├── document_loader.py          # DocumentLoader: load/split docs + Qdrant collection indexing
+│   └── hybrid_retriever.py         # HybridRetriever: BM25 + Qdrant fused via RRF
 ├── background_worker/
 │   ├── thread_worker.py            # ThreadWorker for non-blocking in-process tasks
 │   ├── worker.py                   # Celery app instance + config
-│   └── tasks.py                    # Celery tasks: extract_and_save_semantic_memory, fire_reminder
+│   ├── tasks.py                    # Celery tasks: extract_and_save_semantic_memory, fire_reminder
+│   └── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
 ├── modules/
 │   ├── response_module.py          # Speaker (TTS) — prints + speaks
 │   └── speech_recognition_module.py
@@ -104,6 +109,7 @@ User Query
 similarity_search → generate_response → speak_response (online mode)
                                       → return_response (api mode)
 ```
+`similarity_search` runs hybrid retrieval (BM25 + Qdrant via RRF) — see Hybrid RAG section.
 
 ### action_handler (subgraph)
 ```
@@ -126,11 +132,11 @@ reads ToolMessage result directly and sets `state["response"]`.
 | Field | Type | Purpose |
 |---|---|---|
 | `query` | str | User input |
-| `context` | str | Full vector search results |
-| `content` | str | Filtered RAG content above similarity threshold |
+| `context` | str | Full hybrid search results |
+| `content` | str | RAG content injected into LLM (empty if max score < threshold) |
 | `response` | str | Final LLM response (printed by CLI) |
 | `route` | Literal["conversation","action","reminder","general_action"] | Router/supervisor decision |
-| `score_info` | List[Tuple[float, str]] | (cosine_similarity, text) pairs |
+| `score_info` | List[Tuple[float, str]] | (cosine_similarity, text) pairs from semantic leg |
 | `thread_id` | str | Session ID for checkpointing |
 | `memory` | List[Tuple[str, str]] | Historical conversation |
 | `reminder` | dict | Legacy field — kept in state, not actively used by ReAct flow |
@@ -145,6 +151,34 @@ reads ToolMessage result directly and sets `state["response"]`.
 | `intent` | `supervisor` | Action classification → specific agent name |
 | `tool` | `reminder-extract` | Extract reminder JSON (legacy, not used in ReAct flow) |
 | `memory-extraction` | `semantic-memory-extraction` | Extract memorable facts from exchange |
+
+### Logging (`utils/logger.py`)
+- `get_logger(__name__)` — call at the top of every module
+- **Console**: coloured by level (DEBUG=cyan, INFO=green, WARNING=yellow, ERROR=red)
+- **File**: rotating, written to `logs/karen.log` (5 MB × 5 backups)
+- **Level**: controlled by `LOG_LEVEL` env var (default `INFO`; set `DEBUG` to see everything)
+- All `print()` calls replaced across the codebase — use the logger instead
+
+### Hybrid RAG (`document_services/hybrid_retriever.py`)
+- `HybridRetriever` wraps Qdrant (semantic) + BM25 (keyword) search
+- Both retrievers fetch `k` candidates (default 5), fused via **Reciprocal Rank Fusion (RRF)**
+- RRF formula: `score(d) = Σ weight / (60 + rank)` — smoothing constant 60 is standard
+- Semantic score from Qdrant leg used as quality gate (threshold check, default 0.3)
+- If max semantic score ≥ threshold → inject hybrid-ranked content into LLM
+- If below threshold → no RAG content, fall back to pure conversation
+- Tunable in `config.yaml`:
+  ```yaml
+  hybrid_search:
+    k: 5
+    bm25_weight: 0.4
+    semantic_weight: 0.6
+  ```
+- `DocumentLoader.load_and_split_documents()` loads raw split docs (used by both Qdrant and BM25)
+- `DocumentLoader.create_or_load_collection()` populates Qdrant `documents` collection; skips if already indexed
+- BM25 index is in-memory, rebuilt at every startup from raw documents
+- Single `QdrantClient(path="data/qdrant_db")` shared across `MemoryEngine` and document retrieval
+- Single `EmbeddingServices` (MiniLM) shared across both to avoid loading the model twice
+- Qdrant collections: `documents` (RAG), `episodic` (conversation history), `semantic` (extracted facts)
 
 ### create_chat_model() — provider-independent LLM factory
 - Lives in `llm/llm_service.py`
@@ -166,7 +200,8 @@ reads ToolMessage result directly and sets `state["response"]`.
 
 ### Background Reminder Checker (`background_worker/`)
 - **Celery** (`worker.py`) — separate process, connects to Redis on port 6380
-- **`fire_reminder` task** (`tasks.py`) — fires at `due_at`, reads mode from Redis, notifies
+- **`fire_reminder` task** (`tasks.py`) — fires at `due_at` via ETA scheduling (exact delivery, no polling)
+- **`ReminderScheduler`** (`reminder_scheduler.py`) — fallback polling thread (60s), catches anything missed
 - **Mode-aware notifications:** ✅
   - `online` → instantiates `Speaker` in Celery process → speaks + prints
   - `chat` → reads `discord_channel_id` from Redis → POSTs to Discord REST API (v10)
@@ -187,9 +222,11 @@ reads ToolMessage result directly and sets `state["response"]`.
 - **No migrations** — schema changes require deleting `karen.db`. Fix: Alembic (deferred)
 
 ### Memory Architecture
-- **Short-term**: `memory_engine.short_term_memory` — recent exchanges, sliding window
-- **Long-term episodic**: `memory_engine.add_to_episodic_memory()` — every exchange persisted
-- **Long-term semantic**: background task via `thread_worker` — extracts facts from exchanges
+- **Short-term**: `memory_engine.short_term_memory` — in-memory deque, sliding window of recent exchanges
+- **Long-term episodic**: `QdrantVectorStore("episodic")` — every conversation exchange embedded and persisted
+- **Long-term semantic**: `QdrantVectorStore("semantic")` — extracted facts from exchanges, written via background `thread_worker`
+- Both long-term stores backed by **Qdrant** (local file-based at `data/qdrant_db/`)
+- `FaissVectorStore` defined in `storage.py` but not active — kept for potential future use
 
 ### CLI (`interface/cli/cli_controller.py`)
 - Captures graph result: `result = self.graph.invoke(...)`
@@ -210,7 +247,13 @@ reads ToolMessage result directly and sets `state["response"]`.
 - Mode-aware notifications: online (TTS) ✅, chat (Discord) ✅, api (webhook) TODO
 - Reschedules pending reminders on startup from DB
 
-### Step 6 — Production Checkpointer (TODO)
+### Step 6 — Advanced RAG ✅ IN PROGRESS
+- Hybrid search (BM25 + Qdrant + RRF) ✅ DONE
+- Document RAG migrated from FAISS to Qdrant ✅ DONE (all three collections now in one QdrantClient)
+- Cross-encoder reranking — TODO
+- Query rewriting — deferred (adds latency, low benefit for direct personal assistant queries)
+
+### Step 7 — Production Checkpointer (TODO)
 - Replace `InMemorySaver` with PostgreSQL or Redis-backed saver
 
 ---
@@ -227,6 +270,7 @@ reads ToolMessage result directly and sets `state["response"]`.
 - CD: SSH into GCP VM → `git pull` → `docker-compose up --build -d` on push to `main`
 - Secrets: `GCP_SSH_PRIVATE_KEY`, `GCP_VM_IP`, `GCP_VM_USER`
 - `command_timeout: 30m` on deploy step
+- **Known bottleneck**: VM rebuilds Docker image from scratch on every deploy (~30 min). Fix: push image to GCR from CI, VM pulls pre-built image (deferred)
 
 ### GCP
 - VM: `e2-medium`, `asia-south1-c`, Ubuntu 22.04
@@ -268,3 +312,5 @@ reads ToolMessage result directly and sets `state["response"]`.
 - **`checkpoint.py`**: production path raises `NotImplementedError`
 - **`action_handler`**: only routes to `reminder_graph` — needs conditional routing for more action types
 - **`state["reminder"]`**: legacy field, unused — can be removed
+- **Deploy time**: ~30 min due to VM rebuilding Docker image — fix is GCR image registry (deferred)
+- **Celery for reminders**: currently using threading fallback scheduler; migrate to full Celery ETA scheduling with Redis when Redis is set up locally
