@@ -74,15 +74,24 @@ class AppContainer:
 
         logger.info("Building hybrid retriever...")
         from document_services.hybrid_retriever import HybridRetriever
-        hs_cfg = config.get("hybrid_search", {})
+        from document_services.reranker import LocalReranker
+        hs_cfg  = config.get("hybrid_search", {})
+        rr_cfg  = config.get("reranker", {})
+
+        reranker = None
+        if rr_cfg.get("enabled", False):
+            reranker = LocalReranker(model_name=rr_cfg.get("model", "cross-encoder/ms-marco-MiniLM-L-6-v2"))
+
         self.retriever = HybridRetriever(
             qdrant_client=qdrant_client,
             embed_fn=embed_fn,
             docs=docs,
             collection_names=collection_names,
             k=hs_cfg.get("k", 5),
+            retrieval_k=hs_cfg.get("retrieval_k", 20),
             bm25_weight=hs_cfg.get("bm25_weight", 0.4),
             semantic_weight=hs_cfg.get("semantic_weight", 0.6),
+            reranker=reranker,
         )
 
         # --- Mode-dependent ---
