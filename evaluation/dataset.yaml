@@ -1,0 +1,24 @@
+samples:
+  - question: "What is Aditya's current job title and company?"
+    ground_truth: "Aditya is a Software Engineer at Leap AI Technologies, working there since May 2024."
+
+  - question: "What databases does Aditya have experience with?"
+    ground_truth: "Aditya has experience with PostgreSQL, Qdrant, FAISS, and Redis."
+
+  - question: "What is Aditya's CGPA and where did he study?"
+    ground_truth: "Aditya completed a B.Tech in Computer Science and Engineering from Sage University, Bhopal from 2020 to 2024 with a CGPA of 8.97."
+
+  - question: "Where did Aditya complete his internship and what did he build?"
+    ground_truth: "Aditya interned as a Deep Learning Intern at Genosse Services Pvt Ltd from May 2023 to October 2023, where he built a computer vision pipeline that identifies vehicles by license plate, brand, and color to automate parking bay management."
+
+  - question: "How did Aditya reduce recruiter shortlisting effort at Leap AI?"
+    ground_truth: "Aditya designed a vector search and information retrieval system that embeds resumes and job descriptions and compares them across multiple similarity metrics to surface best-fit candidates automatically."
+
+  - question: "By how much did Aditya reduce support ticket volume and how?"
+    ground_truth: "Aditya reduced support ticket volume by 30% by building a knowledge assistant grounded in Meta, WhatsApp, and LinkedIn policy documents, enabling campaign managers to self-serve policy and compliance queries."
+
+  - question: "What AI and ML skills does Aditya have?"
+    ground_truth: "Aditya's AI/ML skills include LLM Integration, Prompt Engineering, RAG, NLP, Vector Search, Information Retrieval, Semantic Search, Embeddings, Model Quantization, Speech Recognition using Whisper, LangChain, LangGraph, PyTorch, and Transformers."
+
+  - question: "What did Aditya build for the AI Meeting Assistant?"
+    ground_truth: "Aditya built a real-time assistant that listens to live conversations on Zoom and Google Meet, surfaces prospect requirements as they speak, and delivers AI-generated responses grounded in uploaded product documents with 1 to 4 second latency. It uses RAG with strict context boundaries to eliminate hallucination."

@@ -44,3 +44,6 @@ transformers==4.57.6
 SpeechRecognition==3.10.4
 simpleaudio==1.0.4
 pocket-tts==2.0.0
+
+ragas==0.2.14
+datasets>=2.14.0
