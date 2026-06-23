@@ -1,5 +1,5 @@
-from langchain.prompts import PromptTemplate
-from langchain.output_parsers import StructuredOutputParser, ResponseSchema
+from langchain_core.prompts import PromptTemplate
+from langchain_classic.output_parsers import StructuredOutputParser, ResponseSchema
 
 from settings import ACTIVE_PERSONALITY
 from . import _karen, _friday, _eve

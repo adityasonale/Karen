@@ -1,5 +1,5 @@
-from langchain.schema.runnable import RunnableSequence, RunnablePassthrough
-from langchain.memory import ConversationBufferWindowMemory
+from langchain_core.runnables import RunnableSequence, RunnablePassthrough
+from langchain_classic.memory import ConversationBufferWindowMemory
 from langchain_core.chat_history import InMemoryChatMessageHistory
 
 from llm.prompts import KarenPrompts
