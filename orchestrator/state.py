@@ -22,6 +22,7 @@ class ResearchState(TypedDict):
     iteration:      int
     max_iterations: int
     answer: str
+    plan_index: int
 
     # ---- Populated during run ----
     research_plan:  NotRequired[Optional[list[str]]]

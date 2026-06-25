@@ -139,8 +139,7 @@ Decision rules:
 
 Output format:
 {
-  "decision": "search" or "synthesize",
-  "search_query": "only include if decision is search, otherwise omit"
+  "decision": "search" or "synthesize"
 }
 """
 

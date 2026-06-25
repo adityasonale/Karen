@@ -50,17 +50,19 @@ class ResearchAgent:
                 print("[ResearchAgent] Failed to parse plan — falling back to raw query")
                 plan = [query]
 
-            first_query = plan[0] if plan else query
             print(f"[ResearchAgent] Plan: {plan}")
             return {
                 "research_plan": plan,
-                "search_query":  first_query,
-                "decision":      "search",
+                "plan_index": 1,
+                "search_query": plan[0],
+                "decision": "search",
             }
 
         # -------- SUBSEQUENT ITERATIONS: evaluate progress --------
+        plan_index = state.get("plan_index", 1)
         notes_text = json.dumps(notes, indent=2)
         plan_text  = "\n".join(f"- {q}" for q in research_plan)
+
         user_content = (
             f"User question: {query}\n\n"
             f"Research plan:\n{plan_text}\n\n"
@@ -73,17 +75,27 @@ class ResearchAgent:
         try:
             parsed       = extract_json(response.content)
             decision     = parsed.get("decision", "synthesize")
-            search_query = parsed.get("search_query", "")
         except ValueError:
             print("[ResearchAgent] Failed to parse iteration decision — defaulting to synthesize")
             decision     = "synthesize"
-            search_query = ""
 
-        print(f"[ResearchAgent] Iteration {iteration} decision: {decision!r}")
-        return {
-            "decision":     decision,
-            "search_query": search_query,
-        }
+        # LLM wants to stop early
+        if decision == "synthesize":
+            print(f"[ResearchAgent] LLM satisfied with notes → synthesize early")
+            return {"decision": "synthesize"}
+        
+        if plan_index < len(research_plan):
+            next_query = research_plan[plan_index]
+            print(f"[ResearchAgent] Plan step {plan_index + 1}/{len(research_plan)}: {next_query!r}")
+            return {
+                "search_query": next_query,
+                "plan_index": plan_index + 1,
+                "decision": "search"
+            }
+        
+        # Plan exhausted
+        print(f"[ResearchAgent] Plan exhausted → synthesize")
+        return {"decision": "synthesize"}
 
     def search_node(self, state: ResearchState) -> dict:
         """Runs the search tool and appends results to notes."""
