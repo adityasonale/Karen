@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from dateutil.tz import tzlocal
 import dateparser
 from langchain_core.tools import tool
@@ -74,5 +74,152 @@ def create_reminder(title: str, description: str, due_time: str, due_date: str =
     except Exception as e:
         db.rollback()
         return f"Failed to save reminder: {str(e)}"
+    finally:
+        db.close()
+
+@tool
+def list_reminder(date_filter:str="") -> str:
+    """
+    List active reminders from the database.
+    Args:
+        date_filter: Optional date to filter reminders by. Can be:
+                     - Empty string for all active reminders
+                     - "today" for today's reminders
+                     - "this week" for reminders in the next 7 days
+                     - A specific date e.g. "May 17, 2026"
+    Returns a formatted list of reminders or a message if none found.
+    """
+
+    db = SessionLocal()
+    try:
+        query = db.query(Reminder).filter(
+            Reminder.is_deleted == False,
+            Reminder.is_done == False,
+        )
+
+        if date_filter:
+            now = datetime.now(timezone.utc)
+            if date_filter == "today":
+                start = now.replace(hours=0, minute=0, second=0, microsecond=0)
+                end = now.replace(hour=23, minute=59, seconds=59, microsecond=999999)
+                query = query.filter(Reminder.due_at.between(start, end))
+
+            elif date_filter == "this week":
+                start = now
+                end = now + timedelta(days=7)
+                query = query.filter(Reminder.due_at.between(start, end))
+            
+            else:
+                try:
+                    parsed = datetime.strptime(date_filter, "%B %d, %Y")
+                    start  = parsed.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=timezone.utc)
+                    end    = parsed.replace(hour=23, minute=59, second=59, microsecond=999999, tzinfo=timezone.utc)
+                    query  = query.filter(Reminder.due_at.between(start, end))
+                except ValueError:
+                    return f"Could not parse date filter: {date_filter!r}"
+                
+        reminders = query.order_by(Reminder.due_at.asc()).all()
+
+        if not reminders:
+            return "No active reminders found."
+        
+        lines = []
+        for r in reminders:
+            local_due = r.due_at.astimezone(tzlocal())
+            lines.append(
+                f"[{r.id}] {r.title} — {local_due.strftime('%B %d, %Y at %I:%M %p')}\n"
+                f"      {r.description}"
+            )
+        return "\n".join(lines)
+
+    except Exception as e:
+        return f"Failed to list reminders: {str(e)}"
+    finally:
+        db.close()
+
+@tool
+def delete_reminder(reminder_id: int) -> str:
+    """
+    Soft delete a reminder by marking it as deleted.
+    Args:
+        reminder_id: The id of the reminder to delete.
+    Only call this tool after calling list_reminders to confirm the reminder exists and get its id.
+    """
+    db = SessionLocal()
+    try:
+        reminder = db.query(Reminder).filter(
+            Reminder.id == reminder_id,
+            Reminder.is_deleted == False,
+        ).first()
+
+        if not reminder:
+            return f"Reminder with id {reminder_id} not found or already deleted."
+
+        reminder.is_deleted = True
+        db.commit()
+
+        return f"Reminder '{reminder.title}' has been cancelled."
+    except Exception as e:
+        db.rollback()
+        return f"Failed to delete reminder: {str(e)}"
+    finally:
+        db.close()
+
+@tool
+def update_reminder(
+    reminder_id: int,
+    title: str = "",
+    description: str = "",
+    due_time: str = "",
+    due_date: str = "",
+) -> str:
+    """
+    Partially update a reminder by id.
+    Args:
+        reminder_id: The id of the reminder to update.
+        title: New title for the reminder. Leave empty to keep existing.
+        description: New description. Leave empty to keep existing.
+        due_time: New time for the reminder. Can be absolute ("10:00 PM") or relative ("in 2 hours"). Leave empty to keep existing.
+        due_date: New date for the reminder e.g. "May 17, 2026". Leave empty to keep existing or for relative times.
+    Only call this tool after calling list_reminders to confirm the reminder exists and get its id.
+    At least one of title, description, or due_time must be provided.
+    """
+    db = SessionLocal()
+    try:
+        reminder = db.query(Reminder).filter(
+            Reminder.id == reminder_id,
+            Reminder.is_deleted == False,
+        ).first()
+
+        if not reminder:
+            return f"Reminder with id {reminder_id} not found or already deleted."
+
+        if not any([title, description, due_time]):
+            return "No fields to update — provide at least one of title, description, or due_time."
+
+        if title:
+            reminder.title = title
+        if description:
+            reminder.description = description
+        if due_time:
+            try:
+                due_at = _parse_due_at(due_date, due_time)
+                now    = datetime.now(timezone.utc)
+                if due_at <= now:
+                    local_due = due_at.astimezone(tzlocal())
+                    return f"Cannot update reminder to {local_due.strftime('%B %d, %Y at %I:%M %p')} — that time has already passed."
+                reminder.due_at = due_at
+            except (ValueError, OverflowError) as e:
+                return f"Failed to update reminder: could not parse date/time — {e}"
+
+        db.commit()
+        db.refresh(reminder)
+
+        local_due = reminder.due_at.astimezone(tzlocal())
+        return f"Reminder '{reminder.title}' updated — due {local_due.strftime('%B %d, %Y at %I:%M %p')}."
+
+    except Exception as e:
+        db.rollback()
+        return f"Failed to update reminder: {str(e)}"
     finally:
         db.close()
