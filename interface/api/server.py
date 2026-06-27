@@ -43,7 +43,7 @@ class APIInterface:
                 result = await loop.run_in_executor(
                     None,
                     lambda: self.graph.invoke(
-                        config={"thread_id": request.thread_id},
+                        config={"thread_id": request.thread_id, "recursion_limit": 10},
                         input={"query": request.query}
                     )
                 )

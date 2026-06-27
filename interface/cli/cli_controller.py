@@ -59,7 +59,7 @@ class CLIInterface:
                 if self.is_awake:
                     result = self.graph.invoke(
                         input={"query": query},
-                        config={"configurable": {"thread_id": "session-001"}},
+                        config={"configurable": {"thread_id": "session-001", "recursion_limit": 10}},
                     )
                     response = result.get("response")
                     route = result.get("route", "conversation")

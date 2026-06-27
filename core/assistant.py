@@ -30,5 +30,5 @@ class VirtualAssistant:
     def run(self, query: str, thread_id: str = "session-001"):
         return self.graph.invoke(
             {"query": query},
-            config={"configurable": {"thread_id": thread_id}}
+            config={"configurable": {"thread_id": thread_id, "recursion_limit": 10}}
         )

@@ -41,7 +41,7 @@ class DiscordBot:
 
         try:
             response = self.graph.invoke(
-                config={"thread_id": "session-002"},
+                config={"thread_id": "session-002", "recursion_limit": 10},
                 input={"query": query}
             )
 
