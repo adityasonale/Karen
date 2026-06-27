@@ -1,18 +1,18 @@
 from datetime import datetime
-
+import time
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
 from langgraph.prebuilt import ToolNode
 
 from ..state import GraphState
-from tools.reminder_tools import create_reminder
+from tools.reminder_tools import create_reminder, list_reminder, update_reminder, delete_reminder
 from llm.prompts._shared import karenReminderAgentSystem
 
 
 class ReminderAgent:
 
     def __init__(self, llm: BaseChatModel):
-        self.tools = [create_reminder]
+        self.tools = [create_reminder, list_reminder, update_reminder, delete_reminder]
         self.llm = llm.bind_tools(self.tools)
         self.tool_node = ToolNode(self.tools)
 
@@ -26,50 +26,48 @@ class ReminderAgent:
                 SystemMessage(content=karenReminderAgentSystem.format(today=today)),
                 HumanMessage(content=state["query"]),
             ]
-            response = self.llm.invoke(seeded)
+            response = self._invoke_with_retry(seeded)
             # Persist seed + response into state via add_messages.
-            result = {"messages": seeded + [response]}
+            # result = {"messages": seeded + [response]}
+            return {"messages": seeded + [response]}
         else:
-            # Follow-up turn: the user's new answer arrives in state["query"].
-            # It is NOT yet in `messages`, so append it before invoking,
-            # otherwise the LLM never sees the answer to its own question.
-            new_human = HumanMessage(content=state["query"])
-            response = self.llm.invoke(messages + [new_human])
-            result = {"messages": [new_human, response]}
-
-        # No tool call => the LLM produced a direct answer
-        # (e.g. it asked for missing info, or it's done).
-        if not (isinstance(response, AIMessage) and response.tool_calls):
-            result["response"] = response.content
-
-        return result
+            last = messages[-1]
+            if isinstance(last, AIMessage) and not last.tool_calls:
+                # Previous turn ended cleanly — new user query, append it
+                new_human = HumanMessage(content=state["query"])
+                response = self._invoke_with_retry(messages + [new_human])
+                return {"messages": [new_human, response]}
+            else:
+                # Mid ReAct loop — ToolMessage or AIMessage with tool_calls
+                # don't append query, just continue the loop
+                response = self._invoke_with_retry(messages)
+                return {"messages": [response]}
 
     def should_continue(self, state: GraphState) -> str:
         last_message = state["messages"][-1]
         if isinstance(last_message, AIMessage) and last_message.tool_calls:
             return "tools"
         return "end"
-
-    def finalize_node(self, state: GraphState) -> dict:
-        """
-        Called after tool_node completes. Reads the ToolMessage result and sets
-        the final response without looping back through the LLM.
-        """
-        tool_message = next(
-            (m for m in reversed(state["messages"]) if isinstance(m, ToolMessage)),
-            None,
-        )
-
-        if tool_message is None:
-            return {"response": "Your reminder has been saved."}
-
-        content = tool_message.content
-        # create_reminder returns "Failed to save reminder: ..." on error.
-        if isinstance(content, str) and content.startswith("Failed to save reminder"):
-            print(f"[ReminderAgent] Tool error: {content}")  # log real error
-            return {
-                "response": "Sorry, I couldn't save that reminder. "
-                            "Please try again in a moment."
-            }
-
-        return {"response": content}
+    
+    def extract_response(self, state: GraphState) -> dict:
+        last_message = state["messages"][-1]
+        return {"response": last_message.content}
+    
+    def _invoke_with_retry(self, messages, retries=3, delay=1):
+        for attempt in range(retries):
+            try:
+                return self.llm.invoke(messages)
+            except Exception as e:
+                print(f"[ReminderAgent] Exception caught: {str(e)[:100]}")  # ← add this
+                error_str = str(e)
+                is_retryable = (
+                    "tool_use_failed" in error_str or
+                    "503"             in error_str or
+                    "over capacity"   in error_str
+                )
+                if is_retryable and attempt < retries - 1:
+                    wait = delay * (2 ** attempt)
+                    print(f"[ReminderAgent] Retrying ({attempt + 1}/{retries}) in {wait}s")
+                    time.sleep(wait)
+                    continue
+                raise

@@ -58,18 +58,6 @@ class GroqService(BaseLLMService):
 
         return response
 
-    def _handle_tool(self, request: Dict[str, Any]) -> str:
-        request_name = request.get("request_name")
-        response = ""
-
-        if request_name == "reminder-extract":
-            query = request.get("query", "")
-            system, user = self.prompts.get_reminder_extraction_prompt(query)
-            data = self.model.fetch_response(system, user)
-            response = data["choices"][0]["message"]["content"] or ""
-
-        return response
-
     def _handle_memory_extraction(self, request: Dict[str, Any]) -> str:
         request_name = request.get("request_name")
 

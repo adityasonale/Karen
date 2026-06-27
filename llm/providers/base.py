@@ -16,8 +16,6 @@ class BaseLLMService(ABC):
             return self._handle_intent(request)
         elif request_type == "memory-extraction":
             return self._handle_memory_extraction(request)
-        elif request_type == "tool":
-            return self._handle_tool(request)
         else:
             raise ValueError(f"Unknown request type: '{request_type}'")
 
@@ -35,8 +33,4 @@ class BaseLLMService(ABC):
 
     @abstractmethod
     def _handle_memory_extraction(self, request: Dict[str, Any]) -> str:
-        pass
-
-    @abstractmethod
-    def _handle_tool(self, request: Dict[str, Any]) -> str:
         pass

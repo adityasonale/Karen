@@ -113,19 +113,19 @@ class GraphBuilder:
         builder = StateGraph(GraphState)
         builder.add_node("agent", self.reminder.agent_node)
         builder.add_node("tools", self.reminder.tool_node)
-        builder.add_node("finalize", self.reminder.finalize_node)
+        builder.add_node("extract", self.reminder.extract_response)
         builder.set_entry_point("agent")
         builder.add_conditional_edges(
             "agent",
             self.reminder.should_continue,
             {
                 "tools": "tools",
-                "end":   END,
+                "end":   "extract",
             }
         )
         # After tool executes, finalize reads the result and ends — no LLM loop back
-        builder.add_edge("tools", "finalize")
-        builder.add_edge("finalize", END)
+        builder.add_edge("tools", "agent")
+        builder.add_edge("extract", END)
         return builder.compile(checkpointer=checkpointer)
 
     def build_research_graph(self, checkpointer):
