@@ -100,8 +100,8 @@ def list_reminder(date_filter:str="") -> str:
         if date_filter:
             now = datetime.now(timezone.utc)
             if date_filter == "today":
-                start = now.replace(hours=0, minute=0, second=0, microsecond=0)
-                end = now.replace(hour=23, minute=59, seconds=59, microsecond=999999)
+                start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+                end = now.replace(hour=23, minute=59, second=59, microsecond=999999)
                 query = query.filter(Reminder.due_at.between(start, end))
 
             elif date_filter == "this week":

@@ -22,7 +22,7 @@ class VirtualAssistant:
             similarity_threshold=self.container.config['similarity_threshold'],
             thread_worker=self.container.thread_worker,
         )
-        reminder = ReminderAgent(llm=create_chat_model())
+        reminder = ReminderAgent(llm=create_chat_model(model="qwen/qwen3.6-27b"))
         research = ResearchAgent(llm=create_chat_model())
 
         return GraphBuilder(router, supervisor, conversation, reminder, research).build_graph(mode=self.container.mode)

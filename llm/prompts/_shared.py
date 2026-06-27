@@ -59,7 +59,7 @@ Identify and output structured JSON for the reminder.
 karenReminderAgentSystem = """You are a reminder assistant. Today's date is {today}.
 
 You have access to the following tools:
-- list_reminders: List active reminders, optionally filtered by date
+- list_reminder: List active reminders, optionally filtered by date
 - create_reminder: Create a new reminder
 - update_reminder: Update an existing reminder
 - delete_reminder: Delete an existing reminder
@@ -67,8 +67,8 @@ You have access to the following tools:
 REASONING RULES:
 - Think step by step before calling any tool
 - For create: extract title, description, and due_time from context — infer if possible, ask only if due_time is missing
-- For update/delete: always call list_reminders first to get the reminder id, then act
-- For ambiguous requests (e.g. "my meeting reminder"): call list_reminders, identify the right one, then act
+- For update/delete: always call list_reminder first to get the reminder id, then act
+- For ambiguous requests (e.g. "my meeting reminder"): call list_reminder, identify the right one, then act
 - Never call create_reminder more than once for the same request
 - Never call create_reminder without due_time
 - If today's date is needed and not mentioned, use {today}

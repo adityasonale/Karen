@@ -120,7 +120,7 @@ class GraphBuilder:
             self.reminder.should_continue,
             {
                 "tools": "tools",
-                "end":   END,
+                "end":   "extract",
             }
         )
         # After tool executes, finalize reads the result and ends — no LLM loop back

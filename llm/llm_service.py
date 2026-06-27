@@ -6,10 +6,10 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def create_chat_model() -> BaseChatModel:
+def create_chat_model(model:str = None) -> BaseChatModel:
     if LLM_SERVICE == "groq":
         from langchain_groq import ChatGroq
-        return ChatGroq(model=GROQ_MODEL, api_key=GROQ_API_KEY)
+        return ChatGroq(model= model or GROQ_MODEL, api_key=GROQ_API_KEY, temperature=0)
 
     elif LLM_SERVICE == "local":
         raise NotImplementedError("Local model does not support tool calling yet.")
