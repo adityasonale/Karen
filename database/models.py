@@ -12,5 +12,6 @@ class Reminder(Base):
     due_at = Column(DateTime(timezone=True), nullable=False)
     is_done = Column(Boolean, default=False)
     is_deleted = Column(Boolean, default=False)  # soft delete
+    celery_task_id = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)

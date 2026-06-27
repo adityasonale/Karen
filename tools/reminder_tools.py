@@ -62,12 +62,15 @@ def create_reminder(title: str, description: str, due_time: str, due_date: str =
             due_at=due_at,
         )
         db.add(reminder)
-        db.commit()
-        db.refresh(reminder)
+        db.flush() # Assign reminder id without committing.
 
         # Schedule Celery task to fire exactly at due_at
         from background_worker.tasks import fire_reminder
-        fire_reminder.apply_async(args=[reminder.id], eta=due_at)
+        result = fire_reminder.apply_async(args=[reminder.id], eta=due_at)
+        reminder.celery_task_id = result.id
+        
+        db.commit()
+        db.refresh(reminder)
 
         local_due = due_at.astimezone(tzlocal())
         return f"Reminder '{title}' set for {local_due.strftime('%B %d, %Y at %I:%M %p')}."
@@ -208,7 +211,17 @@ def update_reminder(
                 if due_at <= now:
                     local_due = due_at.astimezone(tzlocal())
                     return f"Cannot update reminder to {local_due.strftime('%B %d, %Y at %I:%M %p')} — that time has already passed."
+                
+                if reminder.celery_task_id:
+                    from background_worker.worker import celery
+                    celery.control.revoke(reminder.celery_task_id, terminate=True)
                 reminder.due_at = due_at
+
+                # Schedule new celery task
+                from background_worker.tasks import fire_reminder
+                result = fire_reminder.apply_async(args=[reminder.id], eta=due_at)
+                reminder.celery_task_id = result.id
+                
             except (ValueError, OverflowError) as e:
                 return f"Failed to update reminder: could not parse date/time — {e}"
 
