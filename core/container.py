@@ -100,6 +100,9 @@ class AppContainer:
         # --- Built last (depends on everything above) ---
         self.assistant = None  # call build() after init
 
+        self.mcp_client = None
+        self.mcp_tools: list = []
+
     def _reschedule_pending_reminders(self):
         """
         On startup, reload any pending reminders from DB and reschedule
@@ -137,3 +140,17 @@ class AppContainer:
         from core.assistant import VirtualAssistant
         self.assistant = VirtualAssistant(self)
         return self
+    
+    async def init_mcp(self) -> None:
+        from mcp_client import MCPClient, MCPServerConfig, build_langchain_tools
+
+        server_configs_raw = self.config.get("mcp_servers", [])
+        if not server_configs_raw:
+            logger.info("No MCP servers configured — skipping MCP init")
+            return
+
+        configs = [MCPServerConfig(**s) for s in server_configs_raw]
+        self.mcp_client = MCPClient(configs)
+        await self.mcp_client.connect_all()
+        self.mcp_tools = await build_langchain_tools(self.mcp_client)
+        logger.info(f"MCP: {len(self.mcp_tools)} tool(s) loaded")

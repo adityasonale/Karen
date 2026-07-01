@@ -70,6 +70,10 @@ Karen/
 │   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
 │   ├── system_tools.py             # Time, Date, BatteryLevel
 │   └── browser_tools.py            # Google, Youtube, StackOverflow
+├── mcp_client/
+│   ├── __init__.py                 # Exports MCPClient, MCPServerConfig, build_langchain_tools
+│   ├── mcp_client.py               # MCPClient: connects to MCP servers (stdio/SSE), calls tools
+│   └── mcp_tool_adapter.py         # Converts MCP Tool objects → LangChain StructuredTools
 ├── embedding_engine/               # Embedding utilities
 ├── database/
 │   ├── database.py                 # SQLAlchemy engine, SessionLocal, init_db()
@@ -256,6 +260,17 @@ reads ToolMessage result directly and sets `state["response"]`.
 ### Step 7 — Production Checkpointer (TODO)
 - Replace `InMemorySaver` with PostgreSQL or Redis-backed saver
 
+### Step 8 — MCP Client Integration ✅ DONE
+- Karen is now an MCP client — connects to external MCP servers at startup
+- `mcp_client/mcp_client.py` — `MCPClient` manages sessions (stdio + SSE transports) via `AsyncExitStack`
+- `mcp_client/mcp_tool_adapter.py` — converts MCP `Tool` objects into LangChain `StructuredTool` via dynamic Pydantic model generation
+- Tools namespaced as `{server_name}__{tool_name}` to prevent collisions across servers
+- `AppContainer.init_mcp()` — async method called from `main.py` via `asyncio.run()` after sync init
+- `config.yaml` `mcp_servers: []` — empty by default, zero-impact when no servers configured
+- External MCP server project named **Veronica** (separate repo, separate deployment)
+- Veronica exposes Gmail and future integrations as MCP tools; Karen connects via SSE
+- Any project (Karen, LeapCRM, etc.) can connect to Veronica — it is infrastructure, not project-specific
+
 ---
 
 ## Infrastructure & DevOps
@@ -302,6 +317,51 @@ reads ToolMessage result directly and sets `state["response"]`.
 
 ---
 
+## MCP Architecture
+
+### Karen ↔ Veronica
+```
+Karen (MCP Client)          Veronica (MCP Server — separate repo)
+  MCPClient ──── SSE ──────► Gmail tools
+  MCPToolAdapter            Spotify tools (future)
+  Agents                    Calendar tools (future)
+       ▲
+       └── any project connects to Veronica the same way
+```
+
+### MCPClient (`mcp_client/mcp_client.py`)
+| Method | Purpose |
+|---|---|
+| `connect_all()` | Connects to all servers in config sequentially, logs failures without crashing |
+| `_connect_server(config)` | Handles stdio (subprocess) or SSE (remote URL) transport |
+| `list_tools(server_name?)` | Returns `{server_name: [Tool, ...]}` from one or all servers |
+| `call_tool(server, tool, args)` | Calls a tool on a specific server, returns `result.content` |
+| `disconnect()` | Tears down all sessions via `AsyncExitStack.aclose()` (LIFO order) |
+
+### MCPServerConfig fields
+| Field | Type | Notes |
+|---|---|---|
+| `name` | str | Used as key in sessions dict and tool name prefix |
+| `transport` | str | `"stdio"` or `"sse"` |
+| `command` | list[str] | stdio only — `command[0]` is executable, `command[1:]` are args |
+| `url` | str | SSE only — remote endpoint |
+
+### Tool Adapter (`mcp_client/mcp_tool_adapter.py`)
+- `_build_args_schema(input_schema)` — builds Pydantic model dynamically from MCP JSON Schema
+- `_wrap_tool(server_name, tool, client)` — wraps into `StructuredTool` with `coroutine=_run`
+- `build_langchain_tools(client)` — entry point, returns flat `list[StructuredTool]` for all servers
+- Tool names: `{server_name}__{tool_name}` e.g. `veronica__search_threads`
+
+### config.yaml entry
+```yaml
+mcp_servers:
+  - name: veronica
+    transport: sse
+    url: "https://your-veronica-server.com/sse"
+```
+
+---
+
 ## Known Issues / Pending Work
 - **DB migrations**: No Alembic — schema changes require deleting `karen.db`
 - **Duplicate Celery tasks**: On restart before reminder fires — harmless (is_done check). Fix: store `celery_task_id` column in DB (needs Alembic first)
@@ -314,3 +374,6 @@ reads ToolMessage result directly and sets `state["response"]`.
 - **`state["reminder"]`**: legacy field, unused — can be removed
 - **Deploy time**: ~30 min due to VM rebuilding Docker image — fix is GCR image registry (deferred)
 - **Celery for reminders**: currently using threading fallback scheduler; migrate to full Celery ETA scheduling with Redis when Redis is set up locally
+- **MCP agent routing**: `SupervisorAgent` not yet wired to route `mcp_action` — needs new route + MCPAgent (ReAct)
+- **MCP tools not bound to LLM**: `container.mcp_tools` loaded but not yet passed to any agent's `llm.bind_tools()`
+- **Veronica**: external MCP server not yet built — `mcp_servers: []` in config until ready

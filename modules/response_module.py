@@ -46,7 +46,7 @@ class Speaker:
         
         # Only chunk if text is long enough (adjust threshold as needed)
         if len(text) > 150:
-            chunks = re.split(r'(?<=[.!?,;])\s+', text)
+            chunks = re.split(r'(?<=[.!?])\s+', text)
         else:
             chunks = [text]
         

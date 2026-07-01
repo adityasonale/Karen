@@ -103,3 +103,5 @@ personas:
       rate: 180
 
 speak: true
+
+mcp_servers: []

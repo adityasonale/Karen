@@ -1,3 +1,4 @@
+import asyncio
 import argparse
 import yaml
 from core.container import AppContainer
@@ -11,6 +12,7 @@ def main(mode):
         config = yaml.safe_load(file)
 
     container = AppContainer(config, mode=mode).build()
+    asyncio.run(container.init_mcp())
 
     if mode == 'online':
         from interface.cli.cli_controller import CLIInterface
