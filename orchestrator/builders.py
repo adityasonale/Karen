@@ -6,6 +6,7 @@ from .agents.supervisor import SupervisorAgent
 from .agents.conversation import ConversationAgent
 from .agents.reminder import ReminderAgent
 from .agents.research import ResearchAgent
+from .agents.mcp_status import MCPStatusAgent
 from .checkpoint import get_checkpointer
 
 
@@ -17,12 +18,14 @@ class GraphBuilder:
         conversation: ConversationAgent,
         reminder: ReminderAgent,
         research: ResearchAgent,
+        mcp_status: MCPStatusAgent,
     ):
         self.router       = router
         self.supervisor   = supervisor
         self.conversation = conversation
         self.reminder     = reminder
         self.research     = research
+        self.mcp_status   = mcp_status
 
     def build_graph(self, prod=False, mode='online'):
         checkpointer = get_checkpointer()
@@ -50,6 +53,7 @@ class GraphBuilder:
                 "reminder":       "action_handler",
                 "research":       "action_handler",
                 "general_action": "action_handler",
+                "mcp_status":     "action_handler",
             }
         )
 
@@ -92,6 +96,7 @@ class GraphBuilder:
         builder = StateGraph(GraphState)
         builder.add_node("reminder_graph", self.build_reminder_graph(checkpointer))
         builder.add_node("research_node", self._build_research_wrapper(self.build_research_graph(checkpointer)))
+        builder.add_node("mcp_status_node", self.mcp_status.check_node)
 
         # Route at entry based on state["route"] set by the supervisor
         builder.add_conditional_edges(
@@ -101,11 +106,13 @@ class GraphBuilder:
                 "reminder": "reminder_graph",
                 "research": "research_node",
                 "general_action": "reminder_graph",
+                "mcp_status": "mcp_status_node",
             }
         )
 
         builder.add_edge("reminder_graph", END)
         builder.add_edge("research_node",  END)
+        builder.add_edge("mcp_status_node", END)
 
         return builder.compile(checkpointer=checkpointer)
 

@@ -1,4 +1,6 @@
 from __future__ import annotations
+import asyncio
+import threading
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,10 +22,44 @@ class MCPServerConfig:
     url: str = ""
 
 class MCPClient:
+    """
+    MCP transports (SSE/stdio) use anyio task groups bound to the event
+    loop that opened them — a session can't be used from a different loop
+    (e.g. a fresh one from asyncio.run() per call), that throws
+    "generator didn't stop after athrow()" / cancel-scope errors on
+    teardown. So this client owns one persistent background event loop
+    for its whole lifetime; every operation (connect, call, disconnect)
+    is routed onto that same loop via run_coroutine_threadsafe, safe to
+    call from any thread including plain sync code.
+    """
+
     def __init__(self, server_configs: list[MCPServerConfig]):
         self._configs = server_configs
         self._sessions: dict[str, ClientSession] = {}
         self._exit_stack = AsyncExitStack()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._loop_thread: threading.Thread | None = None
+
+    def _ensure_loop(self) -> None:
+        if self._loop is not None:
+            return
+        ready = threading.Event()
+
+        def _run():
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            self._loop = loop
+            ready.set()
+            loop.run_forever()
+
+        self._loop_thread = threading.Thread(target=_run, daemon=True, name="mcp-client-loop")
+        self._loop_thread.start()
+        ready.wait()
+
+    def run_coro(self, coro):
+        """Schedule a coroutine on the client's persistent loop and block for the result. Safe from any thread."""
+        self._ensure_loop()
+        return asyncio.run_coroutine_threadsafe(coro, self._loop).result()
 
     async def _connect_server(self, config: MCPServerConfig) -> None:
         if config.transport == "stdio":
@@ -85,4 +121,23 @@ class MCPClient:
             raise KeyError(f"No active session for server '{server_name}'")
         result = await session.call_tool(tool_name, arguments)
         return result.content
-    
+
+    # ------------------------------------------------------------------
+    # Sync-friendly wrappers — safe to call from any thread (they all
+    # execute on the client's persistent loop under the hood)
+    # ------------------------------------------------------------------
+
+    def connect_all_sync(self) -> None:
+        self.run_coro(self.connect_all())
+
+    def call_tool_sync(self, server_name: str, tool_name: str, arguments: dict[str, Any]) -> Any:
+        return self.run_coro(self.call_tool(server_name, tool_name, arguments))
+
+    def list_tools_sync(self, server_name: str | None = None) -> dict[str, list[Tool]]:
+        return self.run_coro(self.list_tools(server_name))
+
+    def disconnect_sync(self) -> None:
+        if self._loop is None:
+            return
+        self.run_coro(self.disconnect())
+        self._loop.call_soon_threadsafe(self._loop.stop)

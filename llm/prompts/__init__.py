@@ -12,6 +12,7 @@ from ._shared import (
     karenRouter,
     karenSupervisorSystem,
     karenSupervisor,
+    karenKnownSystems,
 )
 
 # (system_prompt, user_conversation_template, user_context_template)
@@ -54,7 +55,8 @@ class KarenProviderPrompts:
     def __init__(self, service_name: str):
         self.service_name = service_name
         templates = GROQ_PERSONALITY_TEMPLATES.get(ACTIVE_PERSONALITY, GROQ_PERSONALITY_TEMPLATES["karen"])
-        self._system, self._conv_template, self._context_template = templates
+        system, self._conv_template, self._context_template = templates
+        self._system = system + "\n" + karenKnownSystems
 
     def get_karen_prompt(self, query, memory):
         if self.service_name == "groq":

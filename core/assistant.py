@@ -1,4 +1,4 @@
-from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent
+from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent
 from orchestrator.builders import GraphBuilder
 from llm.llm_service import create_chat_model
 
@@ -24,8 +24,9 @@ class VirtualAssistant:
         )
         reminder = ReminderAgent(llm=create_chat_model(model="qwen/qwen3.6-27b"))
         research = ResearchAgent(llm=create_chat_model())
+        mcp_status = MCPStatusAgent(health_checker=self.container.mcp_health_checker)
 
-        return GraphBuilder(router, supervisor, conversation, reminder, research).build_graph(mode=self.container.mode)
+        return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status).build_graph(mode=self.container.mode)
 
     def run(self, query: str, thread_id: str = "session-001"):
         return self.graph.invoke(

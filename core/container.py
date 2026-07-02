@@ -10,6 +10,7 @@ from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
 from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME
 from background_worker.thread_worker import ThreadWorker
+from background_worker.mcp_health_checker import MCPHealthChecker
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -102,6 +103,7 @@ class AppContainer:
 
         self.mcp_client = None
         self.mcp_tools: list = []
+        self.mcp_health_checker = None
 
     def _reschedule_pending_reminders(self):
         """
@@ -141,7 +143,7 @@ class AppContainer:
         self.assistant = VirtualAssistant(self)
         return self
     
-    async def init_mcp(self) -> None:
+    def init_mcp(self) -> None:
         from mcp_client import MCPClient, MCPServerConfig, build_langchain_tools
 
         server_configs_raw = self.config.get("mcp_servers", [])
@@ -151,6 +153,15 @@ class AppContainer:
 
         configs = [MCPServerConfig(**s) for s in server_configs_raw]
         self.mcp_client = MCPClient(configs)
-        await self.mcp_client.connect_all()
-        self.mcp_tools = await build_langchain_tools(self.mcp_client)
+        self.mcp_client.connect_all_sync()
+        self.mcp_tools = self.mcp_client.run_coro(build_langchain_tools(self.mcp_client))
         logger.info(f"MCP: {len(self.mcp_tools)} tool(s) loaded")
+
+        hc_cfg = self.config.get("mcp_health_check", {})
+        self.mcp_health_checker = MCPHealthChecker(
+            mcp_client=self.mcp_client,
+            server_names=[c.name for c in configs],
+            tool_name=hc_cfg.get("tool_name", "ping"),
+            poll_interval=hc_cfg.get("poll_interval", 60),
+        )
+        self.mcp_health_checker.start()

@@ -48,6 +48,8 @@ agents:
     description: user wants to research a topic, look up information, or get facts from the web
   - name: general_action
     description: user wants to perform a system action not covered by other agents
+  - name: mcp_status
+    description: user wants to check if an MCP server (e.g. Veronica) is online or check its status
 
 hybrid_search:
   k: 5                  # final docs returned to the LLM
@@ -104,4 +106,11 @@ personas:
 
 speak: true
 
-mcp_servers: []
+mcp_servers:
+  - name: veronica
+    transport: sse
+    url: "http://localhost:8200/sse"
+
+mcp_health_check:
+  poll_interval: 60
+  tool_name: ping

@@ -1,3 +1,8 @@
+karenKnownSystems = """
+Known Systems:
+- Veronica: an MCP server Karen connects to for external tool integrations (e.g. Gmail). If asked whether Veronica is up/online, check its status rather than answering from memory.
+"""
+
 karenRouterSystem = "You are a request classifier. Respond with only the category name, nothing else."
 
 karenRouter = """
@@ -14,6 +19,7 @@ action
 Rules:
 - conversation: user wants to chat, ask a question, or get information
 - action: user wants to perform any kind of action or task
+- Checking whether Veronica (or any other MCP server) is up/online/working is an action, not conversation
 
 Return the single word only. No punctuation. No explanation.
 """
