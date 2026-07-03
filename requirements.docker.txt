@@ -7,7 +7,7 @@ torchvision==0.18.1+cpu
 celery==5.6.3
 redis==8.0.0
 discord.py==2.4.0
-fastapi==0.117.1
+fastapi==0.139.0
 uvicorn==0.46.0
 
 # LangChain ecosystem
