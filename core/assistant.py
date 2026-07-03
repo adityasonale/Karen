@@ -1,4 +1,4 @@
-from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent
+from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent, EmailAgent
 from orchestrator.builders import GraphBuilder
 from llm.llm_service import create_chat_model
 
@@ -22,11 +22,16 @@ class VirtualAssistant:
             similarity_threshold=self.container.config['similarity_threshold'],
             thread_worker=self.container.thread_worker,
         )
+
+        # Agents
         reminder = ReminderAgent(llm=create_chat_model(model="qwen/qwen3.6-27b"))
         research = ResearchAgent(llm=create_chat_model())
         mcp_status = MCPStatusAgent(health_checker=self.container.mcp_health_checker)
 
-        return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status).build_graph(mode=self.container.mode)
+        email_tools = [t for t in self.container.mcp_tools if "email" in t.name.lower()]
+        email = EmailAgent(llm=create_chat_model(), tools=email_tools)
+
+        return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status, email).build_graph(mode=self.container.mode)
 
     def run(self, query: str, thread_id: str = "session-001"):
         return self.graph.invoke(

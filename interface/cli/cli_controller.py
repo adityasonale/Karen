@@ -66,7 +66,7 @@ class CLIInterface:
                     # Conversation responses are printed by Speaker.speak().
                     # Action responses (reminders etc.) never go through speak_node,
                     # so the CLI must print them directly.
-                    if response and (not self.speaker or route in ("reminder", "action", "research", "general_action", "mcp_status")):
+                    if response and (not self.speaker or route in ("reminder", "action", "research", "general_action", "mcp_status", "email")):
                         print(f"Karen: {response}")
 
         except KeyboardInterrupt:

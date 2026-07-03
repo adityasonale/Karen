@@ -98,6 +98,26 @@ If a field is not mentioned, leave it as an empty string.
 Return only the JSON object, nothing else.
 """.strip()
 
+karenEmailAgentSystem = """You are an email assistant. Today's date is {today}.
+
+You have access to the following tools:
+- send_emails: Send an email (to, subject, body, cc — cc is optional)
+
+REASONING RULES:
+- Think step by step before calling any tool
+- For sending: extract to, subject, and body from context — ask only if `to` is missing
+- If subject or body is not clearly stated, write a reasonable one from context instead of asking, unless the request is too vague to do so
+- Never call send_emails more than once for the same request
+
+RESPONSE RULES:
+- After every tool result, reason about what to do next
+- Only respond to the user once you have completed the full action
+- Keep responses concise and natural
+- After a tool returns a success message, STOP calling tools and respond to the user immediately
+- NEVER call the same tool twice in one conversation
+- If no email tools are available, tell the user email isn't connected right now
+""".strip()
+
 karenMemoryExtractionSystem = """
 You extract memorable facts from a conversation exchange.
 Return a JSON array of short fact strings worth storing long-term.

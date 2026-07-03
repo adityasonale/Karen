@@ -43,3 +43,66 @@ supervisor → search → supervisor → ... → synthesize
 - `max_iterations` should be >= `len(research_plan)` or plan questions will be skipped
 - `notes` uses `operator.add` in state — returns a new list item, not the full list, from `search_node`
 - Early exit is LLM-driven — quality depends on `KarenResearchIterationSystem` prompt
+
+---
+
+## MCPStatusAgent
+
+**Architecture:** Single node, read-only — no ReAct loop, no subgraph
+
+**Purpose:** Reports whether an MCP server (e.g. Veronica) is online, using cached data from the background `MCPHealthChecker` rather than pinging live.
+
+**Nodes:**
+
+| Node | Responsibility |
+|---|---|
+| `check_node` | Reads `health_checker.get_status(default_server)`, formats an online/offline message with time-since-last-check |
+
+**Tools:** none — reads a shared in-memory cache (`MCPHealthChecker.status`), does not call any MCP tool itself
+
+**Constructor:** `MCPStatusAgent(health_checker: MCPHealthChecker | None, default_server: str = "veronica")`
+
+**Flow:**
+```
+check_node → END
+```
+
+**Gotchas:**
+- If `health_checker` is `None` (no MCP servers configured), responds with a fixed "nothing to check" message instead of erroring
+- Responds instantly regardless of the MCP server's actual latency — it's reading a cache updated on a fixed poll interval (`config.yaml: mcp_health_check.poll_interval`, default 60s), so status can be up to that many seconds stale
+- Route `mcp_status` must be added to `interface/cli/cli_controller.py`'s print whitelist or the response is silently dropped (action-side routes never go through `speak_node`)
+
+---
+
+## EmailAgent
+
+**Architecture:** ReAct (identical shape to `ReminderAgent` — copy that pattern for any future single-tool-call agent)
+
+**Purpose:** Sends email via Veronica's `send_emails` MCP tool, asking the user for missing info (mainly `to`) before calling.
+
+**Nodes:**
+
+| Node | Responsibility |
+|---|---|
+| `agent_node` | Seeds system prompt + query on first turn; otherwise continues the ReAct loop or appends a new user turn |
+| `should_continue` | Routes to `tools` if the last `AIMessage` has `tool_calls`, else `end` |
+| `tool_node` (`ToolNode`) | Executes whichever MCP tool the LLM called |
+| `extract_response` | Reads the final `AIMessage.content` into `state["response"]` |
+
+**Tools:** `veronica__send_emails(to, subject, body, cc="")` — MCP tool, not a local `@tool` function. Filtered at construction time from `container.mcp_tools` in `core/assistant.py`: `[t for t in container.mcp_tools if "email" in t.name.lower()]`. If Veronica isn't connected, this list is empty and `bind_tools([])` still works — the LLM just has nothing to call, and the system prompt tells it to say email isn't connected.
+
+**Key State Fields:** uses `GraphState.messages` directly — no dedicated `EmailState`/subgraph. (An earlier draft had a `ResearchState`-style `EmailState` with `iteration`/`decision`/`status` fields; removed because sending one email is a flat single-tool-call problem, not a multi-round one — see `ReminderAgent` for the same reasoning.)
+
+**Flow:**
+```
+agent → should_continue → tools → agent (loop back)
+                        → extract → END
+```
+
+**Prompts:** `karenEmailAgentSystem` (`llm/prompts/_shared.py`)
+
+**Gotchas:**
+- Tool name is `send_emails` (plural) on Veronica's side → namespaced as `veronica__send_emails` by the MCP adapter — easy to typo as `send_email`
+- Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
+- Future email features (reading inbox) should be added as more tools on this same agent, not a new agent — mirrors `ReminderAgent`'s 4-tools-one-route pattern
+- Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem like `MCPHealthChecker`, not a ReAct agent (no query to trigger a graph invocation)

@@ -30,10 +30,14 @@ Karen/
 │   ├── langgraph_service.py        # Empty placeholder
 │   └── agents/
 │       ├── __init__.py             # Exports all agents
+│       ├── agents.md               # Per-agent architecture reference (nodes, state fields, gotchas)
 │       ├── router.py               # RouterAgent: binary LLM call → "conversation" or "action"
 │       ├── supervisor.py           # SupervisorAgent: reads agents from config.yaml, routes to correct agent
 │       ├── conversation.py         # ConversationAgent: hybrid RAG + memory + LLM + speak/return
-│       └── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
+│       ├── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
+│       ├── research.py             # ResearchAgent: plan-and-execute research subgraph
+│       ├── mcp_status.py           # MCPStatusAgent: reads cached MCP server status (no live ping)
+│       └── email.py                # EmailAgent: ReAct loop → veronica__send_emails tool → finalize
 │
 ├── llm/
 │   ├── llm_client.py               # HTTP client → calls llm_server
@@ -62,7 +66,8 @@ Karen/
 │   ├── thread_worker.py            # ThreadWorker for non-blocking in-process tasks
 │   ├── worker.py                   # Celery app instance + config
 │   ├── tasks.py                    # Celery tasks: extract_and_save_semantic_memory, fire_reminder
-│   └── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
+│   ├── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
+│   └── mcp_health_checker.py       # MCPHealthChecker: polls each MCP server's ping tool, caches status
 ├── modules/
 │   ├── response_module.py          # Speaker (TTS) — prints + speaks
 │   └── speech_recognition_module.py
@@ -117,16 +122,29 @@ similarity_search → generate_response → speak_response (online mode)
 
 ### action_handler (subgraph)
 ```
-reminder_graph  ← only action type wired in; extend with conditional routing for future actions
+Routes on state["route"] set by the supervisor:
+  reminder / general_action → reminder_graph
+  research                  → research_node (wrapper around ResearchState subgraph)
+  mcp_status                → mcp_status_node (single node, no subgraph)
+  email                     → email_graph
 ```
 
-### reminder_graph (subgraph) — ReAct pattern
+### reminder_graph / email_graph (subgraph) — ReAct pattern
 ```
-agent_node (LLM + tools) → should_continue → tools (ToolNode) → finalize_node → END
-                                           → END (direct, if LLM asks for missing info)
+agent (LLM + tools) → should_continue → tools (ToolNode) → agent (loop back)
+                                      → extract → END (once LLM stops calling tools)
 ```
-**Note:** After tools run, go to `finalize_node` (NOT back to agent). Prevents infinite loop —
-reads ToolMessage result directly and sets `state["response"]`.
+**Note:** `tools` loops back to `agent` (not straight to `extract`) so the LLM can react to
+the tool result and decide whether to call again or respond. `extract` reads the final
+`AIMessage.content` and sets `state["response"]`.
+
+`EmailAgent` follows this exact template, bound to Veronica's `send_emails` MCP tool instead
+of the local reminder tools — see `agents/email.py` and `agents/agents.md`.
+
+### mcp_status_node — single node, no ReAct loop
+`MCPStatusAgent.check_node` reads cached status from `MCPHealthChecker` (background thread,
+polls each MCP server's `ping` tool every 60s) — never pings live, so it responds instantly
+regardless of the MCP server's latency. See `agents/mcp_status.py`.
 
 ---
 
@@ -139,7 +157,7 @@ reads ToolMessage result directly and sets `state["response"]`.
 | `context` | str | Full hybrid search results |
 | `content` | str | RAG content injected into LLM (empty if max score < threshold) |
 | `response` | str | Final LLM response (printed by CLI) |
-| `route` | Literal["conversation","action","reminder","general_action"] | Router/supervisor decision |
+| `route` | Literal["conversation","action","reminder","research","general_action","mcp_status","email"] | Router/supervisor decision |
 | `score_info` | List[Tuple[float, str]] | (cosine_similarity, text) pairs from semantic leg |
 | `thread_id` | str | Session ID for checkpointing |
 | `memory` | List[Tuple[str, str]] | Historical conversation |
@@ -187,9 +205,24 @@ reads ToolMessage result directly and sets `state["response"]`.
 ### create_chat_model() — provider-independent LLM factory
 - Lives in `llm/llm_service.py`
 - Returns a `BaseChatModel` (LangChain interface)
-- Used by `ReminderAgent` for tool-calling via `llm.bind_tools()`
+- Used by `ReminderAgent` and `EmailAgent` for tool-calling via `llm.bind_tools()`
 - Groq: returns `ChatGroq(model=GROQ_MODEL)`
 - Local: raises `NotImplementedError` (local models don't support tool calling yet)
+
+### Known Systems prompt injection (`llm/prompts/_shared.py`)
+- `karenKnownSystems` — static text block describing Veronica to Karen, appended to every
+  persona's system prompt in `KarenProviderPrompts.__init__` (`llm/prompts/__init__.py`)
+- Exists because without it, Karen's conversation agent had no idea what "Veronica" was when
+  asked about it directly — this is separate from routing (see router note below)
+- Static/manual for now — if more MCP servers are added, update this blurb by hand
+
+### Router action-classification note (`llm/prompts/_shared.py`)
+- `karenRouter` has an explicit rule: "Checking whether Veronica (or any other MCP server) is
+  up/online/working is an action, not conversation"
+- Needed because the generic conversation/action rules alone classify "is Veronica up?" as
+  conversation (it reads like an information question) — this line is what fixes routing to
+  `mcp_status` / `email` instead of dead-ending in the conversation agent
+- Static rule, not dynamically generated from `config.yaml` — same tradeoff as `karenKnownSystems`
 
 ### Reminder Tool (`tools/reminder_tools.py`)
 - `@tool` decorated, works with LangChain `ToolNode`
@@ -237,6 +270,10 @@ reads ToolMessage result directly and sets `state["response"]`.
 - Conversation responses printed by `Speaker.speak()` — CLI stays silent
 - Action responses (reminders etc.) always printed by CLI
 - Graph config: `{"configurable": {"thread_id": "session-001"}}`
+- **Gotcha:** the print-fallback is a hardcoded route whitelist, not "everything non-conversation":
+  `route in ("reminder", "action", "research", "general_action", "mcp_status", "email")` — any
+  new action-side route added to `GraphState.route` must also be added here, or its response
+  will silently never be shown (bit twice already: `mcp_status` then `email`)
 
 ---
 
@@ -270,6 +307,14 @@ reads ToolMessage result directly and sets `state["response"]`.
 - External MCP server project named **Veronica** (separate repo, separate deployment)
 - Veronica exposes Gmail and future integrations as MCP tools; Karen connects via SSE
 - Any project (Karen, LeapCRM, etc.) can connect to Veronica — it is infrastructure, not project-specific
+
+### Step 9 — MCP Status Check + Email Agent ✅ DONE
+- `MCPStatusAgent` (`agents/mcp_status.py`) — single node, reads cached status from `MCPHealthChecker`, routed via new `mcp_status` route
+- `MCPHealthChecker` (`background_worker/mcp_health_checker.py`) — background thread, polls each MCP server's `ping` tool every 60s (config: `mcp_health_check.poll_interval`/`tool_name`)
+- Fixed a real bug found along the way: `MCPClient` now owns one persistent background event loop for its whole lifetime (`run_coro()`, `*_sync()` wrappers) — previously `asyncio.run()`-per-call closed the loop the SSE session was bound to, breaking any call after the first
+- `EmailAgent` (`agents/email.py`) — ReAct loop identical in shape to `ReminderAgent`, bound to `veronica__send_emails` (filtered from `container.mcp_tools`), routed via new `email` route
+- Router prompt gained one explicit rule (checking an MCP server's status is `action`, not `conversation`) and personas gained a static `karenKnownSystems` blurb describing Veronica — both needed because generic rules alone misrouted/confused these requests
+- `config.yaml` agents list consolidated `send_email`/`read_email` into one `email` entry, mirroring how `ReminderAgent` groups multiple tools under one route
 
 ---
 
@@ -337,6 +382,24 @@ Karen (MCP Client)          Veronica (MCP Server — separate repo)
 | `list_tools(server_name?)` | Returns `{server_name: [Tool, ...]}` from one or all servers |
 | `call_tool(server, tool, args)` | Calls a tool on a specific server, returns `result.content` |
 | `disconnect()` | Tears down all sessions via `AsyncExitStack.aclose()` (LIFO order) |
+| `run_coro(coro)` | Schedules any coroutine onto the client's persistent loop, blocks for result. Thread-safe. |
+| `connect_all_sync()` / `call_tool_sync()` / `list_tools_sync()` / `disconnect_sync()` | Sync wrappers around the above, for sync callers (CLI, graph nodes, background threads) |
+
+**Persistent event loop (critical, don't remove):** MCP's SSE/stdio transports use `anyio` task
+groups bound to the event loop that opened them. Originally `container.init_mcp()` was called via
+`asyncio.run(...)`, which closes its loop the moment `init_mcp()` returns — so the SSE session
+was already half-dead before the first later `call_tool()` from a different loop (e.g. a health
+checker's own `asyncio.new_event_loop()`) touched it, producing
+`"generator didn't stop after athrow()"` / cancel-scope errors on teardown.
+
+Fix: `MCPClient` now owns one persistent background event loop, lazily started on first use
+(`_ensure_loop()`) via a daemon thread running `loop.run_forever()` for the app's whole lifetime.
+`run_coro()` is the single chokepoint everything routes through
+(`asyncio.run_coroutine_threadsafe(coro, self._loop).result()`) — connect, every tool call, and
+disconnect all execute on that same loop, so anyio's task groups never see a loop mismatch.
+**Any new code that needs to call an MCP tool from sync code must go through `call_tool_sync()`
+(or `run_coro()` for other async MCP client calls) — never spin up a separate `asyncio.run()` or
+new event loop to talk to `MCPClient`.**
 
 ### MCPServerConfig fields
 | Field | Type | Notes |
@@ -357,8 +420,25 @@ Karen (MCP Client)          Veronica (MCP Server — separate repo)
 mcp_servers:
   - name: veronica
     transport: sse
-    url: "https://your-veronica-server.com/sse"
+    url: "http://localhost:8200/sse"
+
+mcp_health_check:
+  poll_interval: 60
+  tool_name: ping
 ```
+
+### MCPHealthChecker (`background_worker/mcp_health_checker.py`)
+- Plain daemon thread (like `ReminderScheduler`), started from `container.init_mcp()` right
+  after `connect_all_sync()` succeeds
+- Every `poll_interval` seconds, calls `mcp_client.call_tool_sync(server_name, tool_name, {})`
+  for each configured server and caches `{online, message, checked_at}` in `self.status`
+- Callers (e.g. `MCPStatusAgent`) read via `get_status(server_name)` — **never pings live**, so
+  status checks respond instantly regardless of the MCP server's latency
+- No Celery involved — this is in-process, dies with Karen's process, no separate worker needed
+
+### Veronica tools registered so far
+- `send_emails(to, subject, body, cc="")` → Gmail send, registered as `veronica__send_emails`
+- `ping` → health check tool used by `MCPHealthChecker`
 
 ---
 
@@ -370,10 +450,24 @@ mcp_servers:
 - **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`
-- **`action_handler`**: only routes to `reminder_graph` — needs conditional routing for more action types
 - **`state["reminder"]`**: legacy field, unused — can be removed
 - **Deploy time**: ~30 min due to VM rebuilding Docker image — fix is GCR image registry (deferred)
 - **Celery for reminders**: currently using threading fallback scheduler; migrate to full Celery ETA scheduling with Redis when Redis is set up locally
-- **MCP agent routing**: `SupervisorAgent` not yet wired to route `mcp_action` — needs new route + MCPAgent (ReAct)
-- **MCP tools not bound to LLM**: `container.mcp_tools` loaded but not yet passed to any agent's `llm.bind_tools()`
-- **Veronica**: external MCP server not yet built — `mcp_servers: []` in config until ready
+- **`karenKnownSystems` / router's Veronica rule**: both static/hand-written in `_shared.py` — if
+  more MCP servers are added, these need manual updates, not automatic from `config.yaml`
+- **`EmailAgent` tool discovery**: filtered from `container.mcp_tools` by `"email" in t.name.lower()`
+  in `core/assistant.py` — a substring match, not an explicit allowlist; fine while Veronica only has
+  one email tool, worth revisiting if tool names get more varied
+- **`EmailAgent` model**: uses `create_chat_model()` default (same as `ResearchAgent`), not the
+  `qwen/qwen3.6-27b` override `ReminderAgent` uses — intentional choice not yet revisited
+- **Email read-only actions**: `send_emails` is the only Veronica email tool so far; a future
+  `read_emails`-style tool should just be added to the same `EmailAgent` tool list (mirrors how
+  `ReminderAgent` has 4 tools under one route) — no new agent/state needed
+- **Continuous inbox monitoring**: not built — would follow the `MCPHealthChecker` pattern (a
+  background poller + cache), not a graph node, since there's no user query to trigger on
+
+### Resolved this session (MCP status check + EmailAgent)
+- ~~MCP agent routing~~ — `mcp_status` and `email` routes now wired end-to-end (router → supervisor → action_handler → dedicated node/subgraph)
+- ~~MCP tools not bound to LLM~~ — `EmailAgent` binds `container.mcp_tools` (filtered) via `llm.bind_tools()`
+- ~~`action_handler` only routes to `reminder_graph`~~ — now also routes `research`, `mcp_status`, `email`
+- ~~Veronica not yet built~~ — connected via SSE at `http://localhost:8200/sse`, exposes `ping` and `send_emails`

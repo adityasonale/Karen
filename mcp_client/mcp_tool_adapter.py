@@ -26,6 +26,9 @@ def _build_args_schema(input_schema: dict) -> type:
 def _wrap_tool(server_name:str, tool: Any, client: MCPClient) -> StructuredTool:
     args_schema = _build_args_schema(tool.inputSchema)
 
+    def _run_sync(**kwargs: Any) -> Any:
+        return client.call_tool_sync(server_name, tool.name, kwargs)
+
     async def _run(**kwargs: Any) -> Any:
         return await client.call_tool(server_name, tool.name, kwargs)
     
@@ -33,6 +36,7 @@ def _wrap_tool(server_name:str, tool: Any, client: MCPClient) -> StructuredTool:
         name=f"{server_name}__{tool.name}",
         description=tool.description or "",
         args_schema=args_schema,
+        func=_run_sync,
         coroutine=_run,
     )
 

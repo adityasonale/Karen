@@ -50,6 +50,8 @@ agents:
     description: user wants to perform a system action not covered by other agents
   - name: mcp_status
     description: user wants to check if an MCP server (e.g. Veronica) is online or check its status
+  - name: email
+    description: user wants to send or read email
 
 hybrid_search:
   k: 5                  # final docs returned to the LLM
