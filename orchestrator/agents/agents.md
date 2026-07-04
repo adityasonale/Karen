@@ -106,3 +106,52 @@ agent → should_continue → tools → agent (loop back)
 - Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
 - Future email features (reading inbox) should be added as more tools on this same agent, not a new agent — mirrors `ReminderAgent`'s 4-tools-one-route pattern
 - Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem like `MCPHealthChecker`, not a ReAct agent (no query to trigger a graph invocation)
+
+---
+
+## MemoryAgent
+
+**Architecture:** Single node, no LLM call — sits at the main graph's convergence point
+
+**Purpose:** Persists every exchange (query + response) to Karen's memory system, regardless of
+which agent produced the response. Replaces the old pattern where only `ConversationAgent`
+wrote memory — action routes (reminder, research, email, mcp_status) previously left no trace.
+
+**Nodes:**
+
+| Node | Responsibility |
+|---|---|
+| `store_node` | Short-term write inline; dispatches long-term writes to the ThreadWorker |
+
+**Tools:** none
+
+**Constructor:** `MemoryAgent(memory_engine, thread_worker)`
+
+**Flow (inside `store_node`):**
+```
+1. add_to_short_term_memory        — inline deque append (instant; next query must see it)
+2. trivial-exchange guard          — conversation route + query < _MIN_QUERY_WORDS (4) → stop here
+3. thread_worker.dispatch(save_exchange_memory)   — background:
+       episodic write (embed + Qdrant)  →  semantic extraction (LLM + Qdrant)
+```
+
+**Graph wiring (`builders.py: build_graph`):**
+```
+conversation_graph ─┐
+                    ├→ store_memory → END
+action_handler ─────┘
+```
+
+**Gotchas:**
+- **All main-graph branches must end at `store_memory`, not `END`** — a new top-level node
+  edged straight to `END` silently bypasses memory
+- Agents must set `state["response"]` — empty/missing response means nothing is stored
+  (guard: `if not response: return state`)
+- Short-term memory is written for *every* exchange including greetings (needed for
+  conversational flow); only long-term storage is guarded
+- The word-count guard only applies to `route == "conversation"` — short action commands
+  ("remind me tonight") are still stored long-term
+- No LLM call in the node itself; the semantic-extraction LLM call happens on the
+  ThreadWorker inside `save_exchange_memory` (`background_worker/tasks.py`)
+- If Karen dies immediately after responding, in-flight background writes are lost —
+  accepted trade-off for zero hot-path latency

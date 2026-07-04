@@ -37,7 +37,8 @@ Karen/
 │       ├── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
 │       ├── research.py             # ResearchAgent: plan-and-execute research subgraph
 │       ├── mcp_status.py           # MCPStatusAgent: reads cached MCP server status (no live ping)
-│       └── email.py                # EmailAgent: ReAct loop → veronica__send_emails tool → finalize
+│       ├── email.py                # EmailAgent: ReAct loop → veronica__send_emails tool → finalize
+│       └── memory.py               # MemoryAgent: store_memory node — persists every exchange (all routes)
 │
 ├── llm/
 │   ├── llm_client.py               # HTTP client → calls llm_server
@@ -65,7 +66,7 @@ Karen/
 ├── background_worker/
 │   ├── thread_worker.py            # ThreadWorker for non-blocking in-process tasks
 │   ├── worker.py                   # Celery app instance + config
-│   ├── tasks.py                    # Celery tasks: extract_and_save_semantic_memory, fire_reminder
+│   ├── tasks.py                    # fire_reminder (Celery) + ThreadWorker funcs: save_exchange_memory, extract_and_save_semantic_memory
 │   ├── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
 │   └── mcp_health_checker.py       # MCPHealthChecker: polls each MCP server's ping tool, caches status
 ├── modules/
@@ -108,10 +109,15 @@ User Query
     ↓                         ↓
 [conversation_graph]    [action_handler]
     ↓                         ↓
-   END                  [reminder_graph]
-                              ↓
-                             END
+    └────→ [store_memory] ←───┘      — MemoryAgent: persists the exchange (all routes)
+                ↓
+               END
 ```
+- The supervisor's conditional edge is **binary** — `conversation` → `conversation_graph`,
+  everything else → `action_handler`. Specific-agent fan-out happens only inside
+  `action_handler`, so new agent routes need registering in exactly one place.
+- **All branches must end at `store_memory`, not `END`** — that convergence is what
+  guarantees every agent's exchange lands in memory (see MemoryAgent in `agents/agents.md`).
 
 ### conversation_graph (subgraph)
 ```
@@ -260,10 +266,27 @@ regardless of the MCP server's latency. See `agents/mcp_status.py`.
 
 ### Memory Architecture
 - **Short-term**: `memory_engine.short_term_memory` — in-memory deque, sliding window of recent exchanges
-- **Long-term episodic**: `QdrantVectorStore("episodic")` — every conversation exchange embedded and persisted
-- **Long-term semantic**: `QdrantVectorStore("semantic")` — extracted facts from exchanges, written via background `thread_worker`
+- **Long-term episodic**: `QdrantVectorStore("episodic")` — exchanges embedded and persisted
+- **Long-term semantic**: `QdrantVectorStore("semantic")` — facts extracted from exchanges via LLM
 - Both long-term stores backed by **Qdrant** (local file-based at `data/qdrant_db/`)
-- `FaissVectorStore` defined in `storage.py` but not active — kept for potential future use
+
+**All memory writes go through `MemoryAgent.store_node`** (`agents/memory.py`) — the
+`store_memory` node at the end of the main graph, after both branches converge. No agent
+writes memory itself; `ConversationAgent` only *reads* memory (short-term window + long-term
+query) when generating. Flow inside `store_node`:
+1. `add_to_short_term_memory` — inline (deque append, instant; must be inline so the next
+   query sees it). Runs for **every** exchange, all routes, including greetings.
+2. Trivial-exchange guard — conversation-route queries under `_MIN_QUERY_WORDS` (4) skip
+   long-term storage (keeps "Hello Karen" out of episodic). Action routes are never skipped.
+3. `thread_worker.dispatch(save_exchange_memory, ...)` — background thread does the episodic
+   write (embed + Qdrant) then semantic extraction (LLM call + Qdrant), in that order, so a
+   failed LLM extraction never loses the episodic record. Zero latency on the hot path.
+- `save_exchange_memory` lives in `background_worker/tasks.py` (plain function on ThreadWorker,
+  not a Celery task)
+- Trade-off: if Karen is killed right after responding, an in-flight background write is lost —
+  accepted, beats adding latency to every exchange
+- Inspect stored memories with `python scripts.py memory` (Karen must be stopped — file-based
+  Qdrant is single-process)
 
 ### CLI (`interface/cli/cli_controller.py`)
 - Captures graph result: `result = self.graph.invoke(...)`
@@ -315,6 +338,15 @@ regardless of the MCP server's latency. See `agents/mcp_status.py`.
 - `EmailAgent` (`agents/email.py`) — ReAct loop identical in shape to `ReminderAgent`, bound to `veronica__send_emails` (filtered from `container.mcp_tools`), routed via new `email` route
 - Router prompt gained one explicit rule (checking an MCP server's status is `action`, not `conversation`) and personas gained a static `karenKnownSystems` blurb describing Veronica — both needed because generic rules alone misrouted/confused these requests
 - `config.yaml` agents list consolidated `send_email`/`read_email` into one `email` entry, mirroring how `ReminderAgent` groups multiple tools under one route
+
+### Step 10 — Centralised MemoryAgent ✅ DONE
+- `MemoryAgent` (`agents/memory.py`) — single `store_memory` node at the end of the main graph, after `conversation_graph` and `action_handler` converge; persists every exchange from every agent (previously only the conversation agent wrote memory — reminders/research/email left no trace)
+- `ConversationAgent` no longer writes memory (calls removed from `llm_chain_node`); it only reads
+- Zero hot-path latency: short-term is an inline deque append; episodic + semantic writes run on `ThreadWorker` via `save_exchange_memory` (`background_worker/tasks.py`)
+- Trivial-exchange guard: conversation queries under 4 words skip long-term storage (keeps greetings out of episodic); action routes always stored
+- Supervisor conditional edge collapsed from a 7-entry map to binary (conversation vs action) — new agent routes only need registering inside `action_handler`
+- `scripts.py` added at project root — test functions to dump episodic/semantic memory (`python scripts.py memory`)
+- Veronica SSE connection now authenticated: `VERONICA_API_KEY` env → settings → `Authorization: Bearer` header
 
 ---
 
@@ -408,6 +440,13 @@ new event loop to talk to `MCPClient`.**
 | `transport` | str | `"stdio"` or `"sse"` |
 | `command` | list[str] | stdio only — `command[0]` is executable, `command[1:]` are args |
 | `url` | str | SSE only — remote endpoint |
+| `api_key` | str | SSE only — sent as `Authorization: Bearer <key>` header on the SSE connection |
+
+### Veronica authentication
+- Key lives in `.env` as `VERONICA_API_KEY` → loaded in `settings.py` → injected into the
+  veronica `MCPServerConfig` by `container.init_mcp()` (logs a warning if unset) → sent as
+  `Authorization: Bearer ...` by `_connect_server` in `mcp_client.py`
+- The key is **never** put in `config.yaml` (committed to git) — only settings/env
 
 ### Tool Adapter (`mcp_client/mcp_tool_adapter.py`)
 - `_build_args_schema(input_schema)` — builds Pydantic model dynamically from MCP JSON Schema

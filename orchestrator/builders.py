@@ -53,15 +53,10 @@ class GraphBuilder:
 
         builder.add_conditional_edges(
             "supervisor",
-            lambda state: state.get("route", "conversation"),
+            lambda state: "conversation" if state.get("route", "conversation") == "conversation" else "action",
             {
                 "conversation":   "conversation_graph",
                 "action":         "action_handler",
-                "reminder":       "action_handler",
-                "research":       "action_handler",
-                "general_action": "action_handler",
-                "mcp_status":     "action_handler",
-                "email":          "action_handler",
             }
         )
 

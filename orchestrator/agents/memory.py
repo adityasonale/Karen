@@ -23,8 +23,8 @@ class MemoryAgent:
         self.thread_worker = thread_worker
 
     def store_node(self, state:GraphState) -> GraphState:
-        query = state["query"]
-        response = state["response"]
+        query = state.get("query", "")
+        response = state.get("response", "")
 
         if not response:
             return state
