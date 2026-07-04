@@ -85,3 +85,5 @@ VOICE = {
     "speak": cfg.get("speak", True),
     engine: engine_config,   # e.g. VOICE["pocket"]["wav_file_path"]
 }
+
+VERONICA_API_KEY = os.environ.get("VERONICA_API_KEY")

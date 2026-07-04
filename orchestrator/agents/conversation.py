@@ -1,6 +1,5 @@
 from ..state import GraphState
 from llm.llm_client import get_llm_response
-from background_worker.tasks import extract_and_save_semantic_memory
 from utils import preprocess_response
 from settings import SHORT_TERM_MEM
 from utils.logger import get_logger
@@ -9,12 +8,11 @@ logger = get_logger(__name__)
 
 
 class ConversationAgent:
-    def __init__(self, retriever, memory_engine, speaker, similarity_threshold, thread_worker):
+    def __init__(self, retriever, memory_engine, speaker, similarity_threshold):
         self.retriever = retriever
         self.memory_engine = memory_engine
         self.speaker = speaker
         self.similarity_threshold = similarity_threshold
-        self.thread_worker = thread_worker
 
     def similarity_search_node(self, state: GraphState) -> GraphState:
         hybrid_docs, score_info = self.retriever.search(state["query"])
@@ -76,16 +74,6 @@ class ConversationAgent:
             )
 
         state["response"] = preprocess_response(response)
-
-        self.memory_engine.add_to_short_term_memory(state['query'], state['response'])
-        self.memory_engine.add_to_episodic_memory(state['query'], state['response'])
-
-        self.thread_worker.dispatch(
-            extract_and_save_semantic_memory,
-            self.memory_engine,
-            state['query'],
-            state['response'],
-        )
 
         return state
 

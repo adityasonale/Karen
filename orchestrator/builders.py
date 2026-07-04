@@ -8,6 +8,7 @@ from .agents.reminder import ReminderAgent
 from .agents.research import ResearchAgent
 from .agents.mcp_status import MCPStatusAgent
 from .agents.email import EmailAgent
+from .agents.memory import MemoryAgent
 from .checkpoint import get_checkpointer
 
 
@@ -21,6 +22,7 @@ class GraphBuilder:
         research: ResearchAgent,
         mcp_status: MCPStatusAgent,
         email: EmailAgent,
+        memory: MemoryAgent
     ):
         self.router       = router
         self.supervisor   = supervisor
@@ -29,6 +31,7 @@ class GraphBuilder:
         self.research     = research
         self.mcp_status   = mcp_status
         self.email        = email
+        self.memory       = memory
 
     def build_graph(self, prod=False, mode='online'):
         checkpointer = get_checkpointer()
@@ -38,6 +41,7 @@ class GraphBuilder:
         builder.add_node("router",     self.router.router_node)
         builder.add_node("supervisor", self.supervisor.supervisor_node)
         builder.add_node("action_handler", self.build_action_handler_graph(checkpointer))
+        builder.add_node("store_memory", self.memory.store_node)
 
         if mode == 'online':
             builder.add_node("conversation_graph", self.build_online_graph(checkpointer))
@@ -61,8 +65,9 @@ class GraphBuilder:
             }
         )
 
-        builder.add_edge("action_handler",    END)
-        builder.add_edge("conversation_graph", END)
+        builder.add_edge("action_handler",    "store_memory")
+        builder.add_edge("conversation_graph", "store_memory")
+        builder.add_edge("store_memory", END)
 
         return builder.compile(checkpointer=checkpointer)
 

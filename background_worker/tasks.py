@@ -7,6 +7,15 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+def save_exchange_memory(memory_engine, query, response):
+    """Persist one exchange to long-term memory. Runs on ThreadWorker."""
+    try:
+        memory_engine.add_to_episodic_memory(query, response)
+    except Exception as e:
+        logger.error("Episodic memory save failed: %s", e, exc_info=True)
+
+    extract_and_save_semantic_memory(memory_engine, query, response)
+
 
 def extract_and_save_semantic_memory(memory_engine, query, response):
     try:

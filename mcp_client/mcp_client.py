@@ -20,6 +20,7 @@ class MCPServerConfig:
     transport: str  # "stdio" or "sse"
     command: list[str] = field(default_factory=list)   # stdio only
     url: str = ""
+    api_key: str = ""
 
 class MCPClient:
     """
@@ -72,8 +73,9 @@ class MCPClient:
             )
 
         elif config.transport == "sse":
+            headers = {"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}
             read, write = await self._exit_stack.enter_async_context(
-                sse_client(config.url)
+                sse_client(config.url, headers=headers)
             )
         else:
             raise ValueError(f"Unknown transport: {config.transport!r}")

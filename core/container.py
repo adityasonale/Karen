@@ -8,7 +8,7 @@ from document_services.document_loader import DocumentLoader
 from memory_engine.services import MemoryEngine
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME
+from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY
 from background_worker.thread_worker import ThreadWorker
 from background_worker.mcp_health_checker import MCPHealthChecker
 from utils.logger import get_logger
@@ -145,6 +145,7 @@ class AppContainer:
     
     def init_mcp(self) -> None:
         from mcp_client import MCPClient, MCPServerConfig, build_langchain_tools
+        from settings import VERONICA_API_KEY
 
         server_configs_raw = self.config.get("mcp_servers", [])
         if not server_configs_raw:
@@ -152,6 +153,12 @@ class AppContainer:
             return
 
         configs = [MCPServerConfig(**s) for s in server_configs_raw]
+        for c in configs:
+            if c.name == "veronica":
+                if VERONICA_API_KEY:
+                    c.api_key = VERONICA_API_KEY
+                else:
+                    logger.warning("VERONICA_API_KEY is not set — connecting to Veronica without auth")
         self.mcp_client = MCPClient(configs)
         self.mcp_client.connect_all_sync()
         self.mcp_tools = self.mcp_client.run_coro(build_langchain_tools(self.mcp_client))
