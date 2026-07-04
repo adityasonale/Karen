@@ -76,36 +76,49 @@ check_node → END
 
 ## EmailAgent
 
-**Architecture:** ReAct (identical shape to `ReminderAgent` — copy that pattern for any future single-tool-call agent)
+**Architecture:** ReAct + human-in-the-loop (started as a copy of `ReminderAgent`'s ReAct shape, then gained the two interrupt gates — this is now the template for any agent with irreversible actions)
 
-**Purpose:** Sends email via Veronica's `send_emails` MCP tool, asking the user for missing info (mainly `to`) before calling.
+**Purpose:** Sends email via Veronica's `send_emails` MCP tool. Asks the user for missing info via `ask_user` interrupts, and **always** pauses for approval before actually sending.
 
 **Nodes:**
 
 | Node | Responsibility |
 |---|---|
 | `agent_node` | Seeds system prompt + query on first turn; otherwise continues the ReAct loop or appends a new user turn |
-| `should_continue` | Routes to `tools` if the last `AIMessage` has `tool_calls`, else `end` |
+| `should_continue` | Routes on the last `AIMessage`: `ask_user` tool_call → `ask`, other tool_calls → `tools` (mapped to `confirm` in the builder), plain text → `end` |
+| `ask_node` | Intercepts `ask_user` calls: `interrupt()` with the question, delivers the user's answer as the `ToolMessage` result, `Command(goto="agent")` |
+| `confirm_node` | Mandatory HITL gate: `interrupt()` showing to/cc/subject/body; yes-variants → `Command(goto="tools")`, anything else → "user declined" `ToolMessage` + `Command(goto="agent")` |
 | `tool_node` (`ToolNode`) | Executes whichever MCP tool the LLM called |
 | `extract_response` | Reads the final `AIMessage.content` into `state["response"]` |
 
-**Tools:** `veronica__send_emails(to, subject, body, cc="")` — MCP tool, not a local `@tool` function. Filtered at construction time from `container.mcp_tools` in `core/assistant.py`: `[t for t in container.mcp_tools if "email" in t.name.lower()]`. If Veronica isn't connected, this list is empty and `bind_tools([])` still works — the LLM just has nothing to call, and the system prompt tells it to say email isn't connected.
+**Tools:**
+- `veronica__send_emails(to, subject, body, cc="")` — MCP tool, filtered at construction time from `container.mcp_tools` in `core/assistant.py`: `[t for t in container.mcp_tools if "email" in t.name.lower()]`
+- `ask_user(question)` (`tools/interaction_tools.py`) — **dummy** tool: bound to the LLM (`bind_tools(self.tools + [ask_user])`) but deliberately NOT in `ToolNode(self.tools)`. The LLM can *request* it; only `ask_node` can *answer* it. `bind_tools` controls what the LLM can ask for, `ToolNode` controls what can execute — the asymmetry is the safety property.
 
-**Key State Fields:** uses `GraphState.messages` directly — no dedicated `EmailState`/subgraph. (An earlier draft had a `ResearchState`-style `EmailState` with `iteration`/`decision`/`status` fields; removed because sending one email is a flat single-tool-call problem, not a multi-round one — see `ReminderAgent` for the same reasoning.)
+**Key State Fields:** uses `GraphState.messages` directly — no dedicated `EmailState`/subgraph.
 
 **Flow:**
 ```
-agent → should_continue → tools → agent (loop back)
-                        → extract → END
+agent → should_continue ─ "ask"   → ask     — interrupt(), resume → agent
+                        ─ "tools" → confirm — interrupt(), yes → tools / no → agent
+                        ─ "end"   → extract → END
+tools → agent (loop back)
 ```
+`ask` and `confirm` have no static out-edges — they route via `Command(goto=...)`.
 
-**Prompts:** `karenEmailAgentSystem` (`llm/prompts/_shared.py`)
+**Prompts:** `karenEmailAgentSystem` (`llm/prompts/_shared.py`) — tells the LLM to call `ask_user` for missing info instead of inventing values, and that `to` must be a real email address. Tool docstrings and tool *return values* are LLM-facing prompt text too — write them as instructions.
 
 **Gotchas:**
 - Tool name is `send_emails` (plural) on Veronica's side → namespaced as `veronica__send_emails` by the MCP adapter — easy to typo as `send_email`
+- `should_continue` checks `tool_calls[0]["name"]` — `tool_calls` is a **list of dicts**; comparing the list itself to a string silently never matches (bit us: ask_user calls fell through to `confirm`, which rendered `To: ?` from `{"question": ...}` args)
+- The interrupted node **re-runs from the top** on resume — everything before `interrupt()` must be side-effect-free
+- Every `tool_call` must eventually get a `ToolMessage` with the matching `tool_call_id`, or the next Groq call 400s — that's why decline paths inject a refusal ToolMessage instead of just looping back
+- Interrupt Q&A never reaches episodic/semantic memory (`store_memory` runs once at END, reads only `query`/`response`) — the final LLM reply should summarize what was sent so memory captures the content
+- If Veronica is offline at startup, the tools list is empty but the prompt still mentions `send_emails` → the LLM eventually calls the unbound tool → Groq 400 `tool_use_failed` → crash. Guardrail deferred (per-agent health checks rejected as unclean; needs a routing-level design)
 - Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
 - Future email features (reading inbox) should be added as more tools on this same agent, not a new agent — mirrors `ReminderAgent`'s 4-tools-one-route pattern
 - Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem like `MCPHealthChecker`, not a ReAct agent (no query to trigger a graph invocation)
+- To add HITL to another agent (ReminderAgent is next — fixes its multi-turn routing bug): copy `ask_node`/`confirm_node`, add the `should_continue` case and builder mapping. The CLI resume loop already handles any interrupt — zero interface changes.
 
 ---
 

@@ -74,6 +74,7 @@ Karen/
 │   └── speech_recognition_module.py
 ├── tools/
 │   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
+│   ├── interaction_tools.py        # ask_user (@tool, dummy — intercepted by ask_node, never executes)
 │   ├── system_tools.py             # Time, Date, BatteryLevel
 │   └── browser_tools.py            # Google, Youtube, StackOverflow
 ├── mcp_client/
@@ -135,7 +136,7 @@ Routes on state["route"] set by the supervisor:
   email                     → email_graph
 ```
 
-### reminder_graph / email_graph (subgraph) — ReAct pattern
+### reminder_graph (subgraph) — ReAct pattern
 ```
 agent (LLM + tools) → should_continue → tools (ToolNode) → agent (loop back)
                                       → extract → END (once LLM stops calling tools)
@@ -144,8 +145,24 @@ agent (LLM + tools) → should_continue → tools (ToolNode) → agent (loop bac
 the tool result and decide whether to call again or respond. `extract` reads the final
 `AIMessage.content` and sets `state["response"]`.
 
-`EmailAgent` follows this exact template, bound to Veronica's `send_emails` MCP tool instead
-of the local reminder tools — see `agents/email.py` and `agents/agents.md`.
+### email_graph (subgraph) — ReAct + human-in-the-loop
+```
+agent → should_continue ─ "ask"   → ask     — interrupt(): clarifying question, resume → agent
+                        ─ "tools" → confirm — interrupt(): approve the send? (yes → tools, no → agent)
+                        ─ "end"   → extract → END
+tools → agent (loop back)
+```
+- `confirm_node` — **mandatory** gate before `send_emails` executes: `interrupt()` pauses the
+  run, shows to/cc/subject/body; `Command(goto="tools")` on approval, otherwise a
+  "user declined" `ToolMessage` + `Command(goto="agent")` so the LLM asks what to change
+- `ask_node` — the LLM calls the dummy `ask_user` tool (bound to LLM, **not** in ToolNode) for
+  missing info; `ask_node` intercepts it, `interrupt()`s, and delivers the answer as the
+  ToolMessage result. Keeps clarification **inside the run** — no router re-classification of
+  short replies (the bug the reminder agent still has)
+- `confirm`/`ask` have **no static out-edges** — they route via `Command(goto=...)`
+- Both interrupts surface through `graph.invoke()` returning `__interrupt__`; the CLI resume
+  loop (`while result.get("__interrupt__")` → `invoke(Command(resume=answer))`) handles any
+  number of pauses, from any agent — written once, reusable by future HITL agents
 
 ### mcp_status_node — single node, no ReAct loop
 `MCPStatusAgent.check_node` reads cached status from `MCPHealthChecker` (background thread,
@@ -290,6 +307,9 @@ query) when generating. Flow inside `store_node`:
 
 ### CLI (`interface/cli/cli_controller.py`)
 - Captures graph result: `result = self.graph.invoke(...)`
+- **Interrupt resume loop**: `while result.get("__interrupt__")` → print the interrupt's
+  `question` → `input()` → `graph.invoke(Command(resume=answer), config)` — the human lives in
+  this loop, not inside the graph; a run only returns control by reaching END or interrupting
 - Conversation responses printed by `Speaker.speak()` — CLI stays silent
 - Action responses (reminders etc.) always printed by CLI
 - Graph config: `{"configurable": {"thread_id": "session-001"}}`
@@ -347,6 +367,28 @@ query) when generating. Flow inside `store_node`:
 - Supervisor conditional edge collapsed from a 7-entry map to binary (conversation vs action) — new agent routes only need registering inside `action_handler`
 - `scripts.py` added at project root — test functions to dump episodic/semantic memory (`python scripts.py memory`)
 - Veronica SSE connection now authenticated: `VERONICA_API_KEY` env → settings → `Authorization: Bearer` header
+
+### Step 11 — Human in the Loop (EmailAgent) ✅ DONE
+- `confirm_node` in `EmailAgent` — mandatory approval gate before `send_emails` executes;
+  `interrupt()` + `Command(goto=...)` (see email_graph section above)
+- `ask_node` + `ask_user` dummy tool (`tools/interaction_tools.py`) — clarifying questions pause
+  the run instead of ending it; answers resume directly, bypassing router re-classification
+- CLI gained the interrupt resume loop (`interface/cli/cli_controller.py`) — generic, handles
+  interrupts from any future HITL agent with no further CLI changes
+- `karenEmailAgentSystem` prompt: instructs LLM to use `ask_user` for missing info instead of
+  guessing (docstrings of tools are LLM-facing prompts — same for tool return values)
+- Two Veronica-side fixes found during testing:
+  - Auth middleware rewritten from `@app.middleware("http")` (BaseHTTPMiddleware) to pure ASGI —
+    BaseHTTPMiddleware buffers responses and **breaks SSE streams** (`AssertionError` in
+    `starlette/middleware/base.py`, connection died right after auth passed)
+  - `send_email` tool: validate recipient format before calling Gmail + catch `HTTPStatusError`
+    and return Gmail's actual error message — tool return values are read by the LLM, so vague
+    errors ("400 Bad Request") produce wrong recovery behavior ("Email isn't connected")
+- Key mechanics learned: interrupted node **re-runs from the top** on resume (keep pre-interrupt
+  code side-effect-free); every `tool_call` must be answered by a `ToolMessage` with matching
+  `tool_call_id`; `interrupt()` requires checkpointer + thread_id (InMemorySaver suffices
+  in-process); `store_memory` runs once per run at END — interrupt Q&A is never stored in memory
+  (final response should summarize the send so episodic memory captures the content)
 
 ---
 
@@ -485,7 +527,9 @@ mcp_health_check:
 - **DB migrations**: No Alembic — schema changes require deleting `karen.db`
 - **Duplicate Celery tasks**: On restart before reminder fires — harmless (is_done check). Fix: store `celery_task_id` column in DB (needs Alembic first)
 - **API mode notification**: Webhook not yet implemented
-- **Multi-turn reminder routing**: Short replies (e.g. "10 pm") may not route back to reminder agent correctly
+- **Multi-turn reminder routing**: Short replies (e.g. "10 pm") may not route back to reminder agent correctly — fix: port `EmailAgent`'s `ask_node` + `ask_user` pattern to `ReminderAgent` (identical mechanics, CLI already handles the interrupts)
+- **Veronica-offline guardrail (deferred — "not clean architecture, later")**: if Veronica is down, `EmailAgent`'s LLM has `send_emails` in its prompt but not in its bound tools → Groq 400 `tool_use_failed` → crash. Per-agent health checks were rejected as leaking infrastructure into agents; design a routing-level or generic tool-availability solution instead
+- **CLI crash resilience (deferred)**: `try/except` wraps the whole `while True` loop, so one failed query kills the session — should wrap per-query instead
 - **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`

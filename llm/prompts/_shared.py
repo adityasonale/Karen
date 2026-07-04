@@ -102,6 +102,7 @@ karenEmailAgentSystem = """You are an email assistant. Today's date is {today}.
 
 You have access to the following tools:
 - send_emails: Send an email (to, subject, body, cc — cc is optional)
+- ask_user: If required information is missing (to, subject, body) call ask_user to ask for it. Do not invent values.
 
 REASONING RULES:
 - Think step by step before calling any tool

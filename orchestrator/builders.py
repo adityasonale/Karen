@@ -165,18 +165,23 @@ class GraphBuilder:
     def build_email_graph(self, checkpointer):
         builder = StateGraph(GraphState)
         builder.add_node("agent", self.email.agent_node)
+        builder.add_node("confirm", self.email.confirm_node)
         builder.add_node("tools", self.email.tool_node)
         builder.add_node("extract", self.email.extract_response)
+        builder.add_node("ask", self.email.ask_node)
         
         builder.set_entry_point("agent")
         builder.add_conditional_edges(
             "agent",
             self.email.should_continue,
-            {
-                "tools": "tools",
+            {   
+                "ask": "ask",
+                "tools": "confirm", # gate before execution
                 "end":   "extract",
             }
         )
+
+        # confirm has no static out-edge - It returns Command(goto="tools"/"agent")
         builder.add_edge("tools", "agent")
         builder.add_edge("extract", END)
         return builder.compile(checkpointer=checkpointer)

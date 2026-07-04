@@ -1,6 +1,7 @@
 import os
 import shutil
 from utils.logger import get_logger
+from langgraph.types import Command
 
 logger = get_logger(__name__)
 
@@ -57,10 +58,21 @@ class CLIInterface:
                     break
 
                 if self.is_awake:
+                    config={"configurable": {"thread_id": "session-001", "recursion_limit": 10}}
                     result = self.graph.invoke(
                         input={"query": query},
-                        config={"configurable": {"thread_id": "session-001", "recursion_limit": 10}},
+                        config=config,
                     )
+
+                    # Human-in-the-loop: graph paused on interrupt() — show the
+                    # question, resume with the user's answer. Loop, because the
+                    # resumed run may pause again (e.g. user edits, LLM retries).
+                    while result.get("__interrupt__"):
+                        payload = result["__interrupt__"][0].value
+                        print(f"Karen: {payload.get('question', 'Approve this action? (yes/no)')}")
+                        answer = input("User: ")
+                        result = self.graph.invoke(Command(resume=answer), config=config)
+
                     response = result.get("response")
                     route = result.get("route", "conversation")
                     # Conversation responses are printed by Speaker.speak().

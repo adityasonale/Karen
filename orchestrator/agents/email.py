@@ -3,16 +3,19 @@ import time
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
 from langgraph.prebuilt import ToolNode
+from langgraph.types import interrupt, Command
 
 from ..state import GraphState
 from llm.prompts._shared import karenEmailAgentSystem
+
+from tools.interaction_tools import ask_user
 
 
 class EmailAgent:
 
     def __init__(self, llm: BaseChatModel, tools: list):
         self.tools = tools
-        self.llm = llm.bind_tools(self.tools)
+        self.llm = llm.bind_tools(self.tools + [ask_user])
         self.tool_node = ToolNode(self.tools)
 
     def agent_node(self, state: GraphState) -> dict:
@@ -43,6 +46,8 @@ class EmailAgent:
     def should_continue(self, state: GraphState) -> str:
         last_message = state["messages"][-1]
         if isinstance(last_message, AIMessage) and last_message.tool_calls:
+            if last_message.tool_calls[0]["name"] == "ask_user":
+                return "ask"
             return "tools"
         return "end"
 
@@ -67,3 +72,48 @@ class EmailAgent:
                     time.sleep(wait)
                     continue
                 raise
+
+    def confirm_node(self, state: GraphState):
+        """Human in the loop gate: pause before sending, resume on user's answer."""
+        last = state["messages"][-1]
+        tool_call = last.tool_calls[0]
+        args = tool_call["args"]
+
+        question = (
+            "You are about to send this email:\n"
+            f"  To:      {args.get('to', '?')}\n"
+            f"  Cc:      {args.get('cc', '') or '—'}\n"
+            f"  Subject: {args.get('subject', '?')}\n"
+            f"  Body:    {args.get('body', '?')}\n"
+            "Send it? (yes/no)"
+        )
+
+        # Execution stops here. The graph checkpoint is saved; when the CLI
+        # resumes with Command(resume=answer), this node re-runs and
+        # interrupt() returns that answer instead of pausing.
+        decision = interrupt({"question": question, "tool": tool_call["name"], "args": args})
+
+        if str(decision).strip().lower() in ("yes", "y", "send", "ok", "sure", "confirm"):
+            return Command(goto="tools")
+        
+        # Declined: every tool_call needs a ToolMessage reply or the next
+        # LLM call fails — answer them with the refusal, loop back to agent.
+        declined = [
+            ToolMessage(
+                content="User declined to send this email. Do not send it. Ask what they'd like to change.",
+                tool_call_id=tc["id"],
+            )
+            for tc in last.tool_calls
+        ]
+        return Command(goto="agent", update={"messages": declined})
+    
+    def ask_node(self, state: GraphState):
+        """Clarifying-question gate: pause, deliver the user's answer as the tool result."""
+        last = state["messages"][-1]
+        tool_call = last.tool_calls[0]
+
+        answer = interrupt({"question": tool_call["args"]["question"]})
+
+        return Command(goto="agent", update={"messages": [
+            ToolMessage(content=str(answer), tool_call_id=tool_call["id"])
+        ]})
