@@ -118,11 +118,18 @@ class MCPClient:
         tool_name: str,
         arguments: dict[str, Any],
     ) -> Any:
+        await self.ensure_connected(server_name)
         session = self._sessions.get(server_name)
         if not session:
             raise KeyError(f"No active session for server '{server_name}'")
-        result = await session.call_tool(tool_name, arguments)
-        return result.content
+        try:
+            result = await session.call_tool(tool_name, arguments)
+            return result.content
+        except Exception:
+            # Session is dead (server closed/crashed mid-connection) — evict it so
+            # the next call reconnects instead of reusing a broken session forever.
+            self._sessions.pop(server_name, None)
+            raise
 
     # ------------------------------------------------------------------
     # Sync-friendly wrappers — safe to call from any thread (they all

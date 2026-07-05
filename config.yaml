@@ -36,7 +36,7 @@ deepseek_r1:
   temperature: 0.7
 
 minilm:
-  model_path: /Users/adityasonale/Batcave/models/embedding/all-MiniLM-L6-v2
+  model_path: D:\vs code\python\models\LLMs\all-MiniLM-L6-v2
   embedding_dim: 384
 
 similarity_threshold: 0.3
@@ -61,7 +61,7 @@ hybrid_search:
 
 reranker:
   enabled: true
-  model: /Users/adityasonale/Batcave/models/embedding/ms-marco-MiniLM-L6-v2
+  model: D:\vs code\python\models\LLMs\ms-marco-MiniLM-L6-v2
 
 debug: true
 # Available llm services: "local", "groq"
@@ -112,7 +112,3 @@ mcp_servers:
   - name: veronica
     transport: sse
     url: "http://localhost:8200/sse"
-
-mcp_health_check:
-  poll_interval: 60
-  tool_name: ping
