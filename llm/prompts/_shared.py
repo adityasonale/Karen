@@ -1,7 +1,18 @@
+##################
+# Known Systems  #
+##################
+# Static blurb describing Veronica, appended to every persona's system prompt
+# (KarenProviderPrompts.__init__). Update by hand when new MCP servers are added.
+
 karenKnownSystems = """
 Known Systems:
 - Veronica: an MCP server Karen connects to for external tool integrations (e.g. Gmail). If asked whether Veronica is up/online, check its status rather than answering from memory.
 """
+
+##################
+# Router         #
+##################
+# Binary classifier: conversation vs action. First LLM call of every run.
 
 karenRouterSystem = "You are a request classifier. Respond with only the category name, nothing else."
 
@@ -24,11 +35,19 @@ Rules:
 Return the single word only. No punctuation. No explanation.
 """
 
+##################
+# Supervisor     #
+##################
+# Picks the specific agent for an action route. Agent list comes from config.yaml.
+
 karenSupervisorSystem = "You are an action classifier. Return only the agent name, nothing else."
 
 karenSupervisor = """
 User query:
 {query}
+
+Recent conversation:
+{memory}
 
 The user wants to perform an action. Classify which agent should handle it.
 Available agents:
@@ -36,6 +55,11 @@ Available agents:
 
 Return ONLY the agent name. No punctuation. No explanation.
 """
+
+#####################################
+# Reminder — extraction (local LLM) #
+#####################################
+# Legacy JSON extraction for the local DistillQwen model. Not used by the ReAct flow.
 
 KarenReminderExtractionDistillQwen = """
 <task>
@@ -61,6 +85,10 @@ Identify and output structured JSON for the reminder.
 </think>
 """
 
+##########################
+# Reminder — ReAct agent #
+##########################
+# System prompt for ReminderAgent's tool-calling loop (create/list/update/delete).
 
 karenReminderAgentSystem = """You are a reminder assistant. Today's date is {today}.
 
@@ -87,6 +115,11 @@ RESPONSE RULES:
 - NEVER call the same tool twice in one conversation
 """.strip()
 
+################################
+# Reminder — extraction (Groq) #
+################################
+# JSON extraction via Groq. Legacy `tool` request_type, not used by the ReAct flow.
+
 karenReminderExtractionSystem = """
 You are a reminder extraction assistant.
 Extract reminder details from the user's message and return a valid JSON object with exactly these keys: "title", "description", "date", "time".
@@ -97,6 +130,11 @@ Extract reminder details from the user's message and return a valid JSON object 
 If a field is not mentioned, leave it as an empty string.
 Return only the JSON object, nothing else.
 """.strip()
+
+#######################
+# Email — ReAct agent #
+#######################
+# System prompt for EmailAgent (send_emails via Veronica + ask_user HITL tool).
 
 karenEmailAgentSystem = """You are an email assistant. Today's date is {today}.
 
@@ -109,6 +147,7 @@ REASONING RULES:
 - For sending: extract to, subject, and body from context — ask only if `to` is missing
 - If subject or body is not clearly stated, write a reasonable one from context instead of asking, unless the request is too vague to do so
 - Never call send_emails more than once for the same request
+- Answers to ask_user may be literal text OR a description/instruction (e.g. "write a short professional leave application"). If it reads like a description, compose the actual content from it — never paste instructions verbatim into the email
 
 RESPONSE RULES:
 - After every tool result, reason about what to do next
@@ -118,6 +157,12 @@ RESPONSE RULES:
 - NEVER call the same tool twice in one conversation
 - If no email tools are available, tell the user email isn't connected right now
 """.strip()
+
+#####################
+# Memory extraction #
+#####################
+# Extracts long-term facts from an exchange. Called on ThreadWorker by
+# save_exchange_memory → extract_and_save_semantic_memory.
 
 karenMemoryExtractionSystem = """
 You extract memorable facts from a conversation exchange.
@@ -137,6 +182,11 @@ User: {query}
 Assistant: {response}
 """.strip()
 
+######################
+# Research — planner #
+######################
+# Builds the 3-5 question research plan (ResearchAgent.supervisor_node, first pass).
+
 karenResearchPlannerSystem = """
 You are a research planning assistant.
 
@@ -155,6 +205,11 @@ Output format:
   "plan": ["q1", "q2", "q3"]
 }
 """
+
+########################
+# Research — evaluator #
+########################
+# Decides search vs synthesize each iteration (ResearchAgent.supervisor_node).
 
 KarenResearchIterationSystem = """
 You are a research progress evaluator.
@@ -178,6 +233,11 @@ Output format:
   "decision": "search" or "synthesize"
 }
 """
+
+##########################
+# Research — synthesizer #
+##########################
+# Compiles all notes into the final answer (ResearchAgent.synthesize_node).
 
 KarenResearchSynthesize = """
 You are a research synthesis assistant.

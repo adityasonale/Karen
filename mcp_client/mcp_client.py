@@ -143,3 +143,15 @@ class MCPClient:
             return
         self.run_coro(self.disconnect())
         self._loop.call_soon_threadsafe(self._loop.stop)
+
+    async def ensure_connected(self, server_name: str) -> None:
+        """(Re)connect to one server if there's no active session yet."""
+        if server_name in self._sessions:
+            return                      # already connected — do nothing
+        config = next((c for c in self._configs if c.name == server_name), None)
+        if config is None:
+            raise KeyError(f"Unknown MCP server '{server_name}'")
+        await self._connect_server(config)   # same method startup uses
+
+    def ensure_connected_sync(self, server_name: str) -> None:
+        self.run_coro(self.ensure_connected(server_name))

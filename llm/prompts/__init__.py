@@ -79,9 +79,9 @@ class KarenProviderPrompts:
 
         raise ValueError(f"Unsupported service: {self.service_name}")
 
-    def get_supervisor_prompt(self, query, agents_formatted: str):
+    def get_supervisor_prompt(self, query, agents_formatted: str, memory: str = ""):
         if self.service_name == "groq":
-            user = karenSupervisor.format(query=query, agents=agents_formatted)
+            user = karenSupervisor.format(query=query, agents=agents_formatted, memory=memory)
             return karenSupervisorSystem, user
 
         raise ValueError(f"Unsupported service: {self.service_name}")

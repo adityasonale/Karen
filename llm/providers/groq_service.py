@@ -51,8 +51,11 @@ class GroqService(BaseLLMService):
 
         elif request_name == "supervisor":
             query = request.get("query", "")
-            agents_formatted = request.get("memory", "")  # agents list passed via memory field
-            system, user = self.prompts.get_supervisor_prompt(query=query, agents_formatted=agents_formatted)
+            memory = request.get("memory", "")
+            agents_formatted = request.get("agents", "")
+            system, user = self.prompts.get_supervisor_prompt(
+                query=query, agents_formatted=agents_formatted, memory=memory
+            )
             data = self.model.fetch_response(system, user)
             response = data["choices"][0]["message"]["content"] or ""
 

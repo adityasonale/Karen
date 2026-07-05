@@ -48,19 +48,21 @@ supervisor → search → supervisor → ... → synthesize
 
 ## MCPStatusAgent
 
-**Architecture:** Single node, read-only — no ReAct loop, no subgraph
+**Architecture:** Single node — no ReAct loop, no subgraph
 
-**Purpose:** Reports whether an MCP server (e.g. Veronica) is online, using cached data from the background `MCPHealthChecker` rather than pinging live.
+**Purpose:** Reports whether an MCP server (e.g. Veronica) is online by pinging its `ping` tool **live, at the moment the user asks**.
+
+**Design stance (why no background polling):** a `MCPHealthChecker` poller (60s ping + cache) existed briefly and was removed. Karen is a *client* in a growing ecosystem — health monitoring is an infrastructure concern, not something every client should heartbeat (N clients × M servers = polling mesh). Client posture: ping when asked, handle failures when acting, otherwise stay silent. No ping-before-call for actions either — that's a time-of-check/time-of-use race; the tool call itself is the freshest check.
 
 **Nodes:**
 
 | Node | Responsibility |
 |---|---|
-| `check_node` | Reads `health_checker.get_status(default_server)`, formats an online/offline message with time-since-last-check |
+| `check_node` | `mcp_client.call_tool_sync(default_server, "ping", {})` in a try/except → online/offline message |
 
-**Tools:** none — reads a shared in-memory cache (`MCPHealthChecker.status`), does not call any MCP tool itself
+**Tools:** calls the server's `ping` MCP tool directly via `MCPClient` (not via ToolNode/LLM — no LLM call in this agent at all)
 
-**Constructor:** `MCPStatusAgent(health_checker: MCPHealthChecker | None, default_server: str = "veronica")`
+**Constructor:** `MCPStatusAgent(mcp_client, default_server: str = "veronica")`
 
 **Flow:**
 ```
@@ -68,8 +70,9 @@ check_node → END
 ```
 
 **Gotchas:**
-- If `health_checker` is `None` (no MCP servers configured), responds with a fixed "nothing to check" message instead of erroring
-- Responds instantly regardless of the MCP server's actual latency — it's reading a cache updated on a fixed poll interval (`config.yaml: mcp_health_check.poll_interval`, default 60s), so status can be up to that many seconds stale
+- If `mcp_client` is `None` (no MCP servers configured), responds with a fixed "nothing to check" message instead of erroring
+- "Offline" covers every failure mode identically: never connected at startup ("No active session"), died since, or hung — all raise from `call_tool_sync` and land in the except
+- If the server is *hung* (not down), the response takes as long as the MCP call timeout — accepted trade: a slow truthful answer beats an instant stale one
 - Route `mcp_status` must be added to `interface/cli/cli_controller.py`'s print whitelist or the response is silently dropped (action-side routes never go through `speak_node`)
 
 ---
@@ -117,7 +120,7 @@ tools → agent (loop back)
 - If Veronica is offline at startup, the tools list is empty but the prompt still mentions `send_emails` → the LLM eventually calls the unbound tool → Groq 400 `tool_use_failed` → crash. Guardrail deferred (per-agent health checks rejected as unclean; needs a routing-level design)
 - Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
 - Future email features (reading inbox) should be added as more tools on this same agent, not a new agent — mirrors `ReminderAgent`'s 4-tools-one-route pattern
-- Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem like `MCPHealthChecker`, not a ReAct agent (no query to trigger a graph invocation)
+- Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem, not a ReAct agent (no query to trigger a graph invocation)
 - To add HITL to another agent (ReminderAgent is next — fixes its multi-turn routing bug): copy `ask_node`/`confirm_node`, add the `should_continue` case and builder mapping. The CLI resume loop already handles any interrupt — zero interface changes.
 
 ---

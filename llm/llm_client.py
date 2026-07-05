@@ -6,14 +6,16 @@ def get_llm_response(
     request_name: str,
     query: str,
     memory: str = "",
-    content: str = ""
+    content: str = "",
+    agents: str = ""
 ) -> str:
     payload = {
         "request_type": request_type,
         "request_name": request_name,
         "query": query,
         "memory": memory,
-        "content": content
+        "content": content,
+        "agents": agents
     }
     response = requests.post(f"{LLM_SERVER_URL}/llm", json=payload)
     response.raise_for_status()

@@ -14,7 +14,7 @@ class VirtualAssistant:
         router = RouterAgent(
             memory_engine=self.container.memory_engine,
         )
-        supervisor = SupervisorAgent()
+        supervisor = SupervisorAgent(memory_engine=self.container.memory_engine)
         conversation = ConversationAgent(
             retriever=self.container.retriever,
             memory_engine=self.container.memory_engine,
@@ -25,7 +25,7 @@ class VirtualAssistant:
         # Agents
         reminder = ReminderAgent(llm=create_chat_model(model="qwen/qwen3.6-27b"))
         research = ResearchAgent(llm=create_chat_model())
-        mcp_status = MCPStatusAgent(health_checker=self.container.mcp_health_checker)
+        mcp_status = MCPStatusAgent(mcp_client=self.container.mcp_client)
         memory = MemoryAgent(self.container.memory_engine, self.container.thread_worker)
 
         email_tools = [t for t in self.container.mcp_tools if "email" in t.name.lower()]

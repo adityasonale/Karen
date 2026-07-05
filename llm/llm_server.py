@@ -12,6 +12,7 @@ class LLMRequest(BaseModel):
     query: str
     memory: str = ""
     content: str = ""
+    agents: str = ""
 
 
 @app.post("/llm")

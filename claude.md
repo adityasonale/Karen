@@ -32,7 +32,7 @@ Karen/
 │       ├── __init__.py             # Exports all agents
 │       ├── agents.md               # Per-agent architecture reference (nodes, state fields, gotchas)
 │       ├── router.py               # RouterAgent: binary LLM call → "conversation" or "action"
-│       ├── supervisor.py           # SupervisorAgent: reads agents from config.yaml, routes to correct agent
+│       ├── supervisor.py           # SupervisorAgent: memory-aware action classifier (agents from config.yaml)
 │       ├── conversation.py         # ConversationAgent: hybrid RAG + memory + LLM + speak/return
 │       ├── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
 │       ├── research.py             # ResearchAgent: plan-and-execute research subgraph
@@ -67,8 +67,7 @@ Karen/
 │   ├── thread_worker.py            # ThreadWorker for non-blocking in-process tasks
 │   ├── worker.py                   # Celery app instance + config
 │   ├── tasks.py                    # fire_reminder (Celery) + ThreadWorker funcs: save_exchange_memory, extract_and_save_semantic_memory
-│   ├── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
-│   └── mcp_health_checker.py       # MCPHealthChecker: polls each MCP server's ping tool, caches status
+│   └── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
 ├── modules/
 │   ├── response_module.py          # Speaker (TTS) — prints + speaks
 │   └── speech_recognition_module.py
@@ -165,9 +164,12 @@ tools → agent (loop back)
   number of pauses, from any agent — written once, reusable by future HITL agents
 
 ### mcp_status_node — single node, no ReAct loop
-`MCPStatusAgent.check_node` reads cached status from `MCPHealthChecker` (background thread,
-polls each MCP server's `ping` tool every 60s) — never pings live, so it responds instantly
-regardless of the MCP server's latency. See `agents/mcp_status.py`.
+`MCPStatusAgent.check_node` pings the MCP server's `ping` tool **live, on demand** when the
+user asks — no background polling. Design stance: Karen is a *client* in the ecosystem; server
+health monitoring is an infrastructure concern (Veronica's own job), not something every
+client should heartbeat. For actions, no pre-check either — the tool call itself is the
+freshest check, and failures are handled at call time. See `agents/mcp_status.py`.
+(A background `MCPHealthChecker` poller existed briefly and was removed for this reason.)
 
 ---
 
@@ -196,6 +198,11 @@ regardless of the MCP server's latency. See `agents/mcp_status.py`.
 | `intent` | `supervisor` | Action classification → specific agent name |
 | `tool` | `reminder-extract` | Extract reminder JSON (legacy, not used in ReAct flow) |
 | `memory-extraction` | `semantic-memory-extraction` | Extract memorable facts from exchange |
+
+Request payload fields: `query`, `memory` (conversation memory), `content` (RAG content),
+`agents` (supervisor's agent list — its own field; it briefly rode in `memory`, which forced
+memory itself into `content` — cleaned up). Changing this contract requires restarting the
+LLM server process too.
 
 ### Logging (`utils/logger.py`)
 - `get_logger(__name__)` — call at the top of every module
@@ -352,8 +359,7 @@ query) when generating. Flow inside `store_node`:
 - Any project (Karen, LeapCRM, etc.) can connect to Veronica — it is infrastructure, not project-specific
 
 ### Step 9 — MCP Status Check + Email Agent ✅ DONE
-- `MCPStatusAgent` (`agents/mcp_status.py`) — single node, reads cached status from `MCPHealthChecker`, routed via new `mcp_status` route
-- `MCPHealthChecker` (`background_worker/mcp_health_checker.py`) — background thread, polls each MCP server's `ping` tool every 60s (config: `mcp_health_check.poll_interval`/`tool_name`)
+- `MCPStatusAgent` (`agents/mcp_status.py`) — single node, routed via new `mcp_status` route. Originally read cached status from a background `MCPHealthChecker` poller; the poller was **removed in Step 12** and the agent now pings live on demand
 - Fixed a real bug found along the way: `MCPClient` now owns one persistent background event loop for its whole lifetime (`run_coro()`, `*_sync()` wrappers) — previously `asyncio.run()`-per-call closed the loop the SSE session was bound to, breaking any call after the first
 - `EmailAgent` (`agents/email.py`) — ReAct loop identical in shape to `ReminderAgent`, bound to `veronica__send_emails` (filtered from `container.mcp_tools`), routed via new `email` route
 - Router prompt gained one explicit rule (checking an MCP server's status is `action`, not `conversation`) and personas gained a static `karenKnownSystems` blurb describing Veronica — both needed because generic rules alone misrouted/confused these requests
@@ -389,6 +395,41 @@ query) when generating. Flow inside `store_node`:
   `tool_call_id`; `interrupt()` requires checkpointer + thread_id (InMemorySaver suffices
   in-process); `store_memory` runs once per run at END — interrupt Q&A is never stored in memory
   (final response should summarize the send so episodic memory captures the content)
+
+### Step 12 — Cleanup pass ✅ DONE
+- Prompt banners: every prompt in `llm/prompts/_shared.py` now has a `#####`-style header
+  naming it and noting where it's used
+- `karen.db` moved to `data/karen.db` (`database/database.py` URL + makedirs guard); removed
+  from git tracking; `karen.db`/`dump.rdb` gitignored; root `dump.rdb` deleted (start Redis
+  with `--dir ./data`)
+- `MCPHealthChecker` background poller **removed** — see "No background health polling" in the
+  MCP section for the ecosystem rationale; `MCPStatusAgent` now pings live on demand
+  (constructor takes `mcp_client`, not `health_checker`)
+
+### Step 13 — Routing context + lazy reconnect ✅ DONE / interface unification ⏳ IN PROGRESS
+- **Lazy MCP reconnect**: `MCPClient.ensure_connected(_sync)` — `MCPStatusAgent` ensures a
+  session before pinging, so "Veronica started after Karen" now reports online instead of
+  being stuck offline until a Karen restart. Reconnect-on-demand chosen over a background
+  retry loop deliberately (pull-shaped usage; a background loop is only justified if Veronica
+  ever *pushes* events to Karen)
+- **Supervisor got conversation memory** — previously classified follow-ups like "recheck it"
+  with zero context (fallback sent them to `_AGENT_NAMES[0]` = reminder). Now receives the
+  last 3 exchanges from short-term memory. Root cause was context starvation at the
+  classifier, NOT a memory-engine bug — router already had (1 exchange of) memory
+- **`agents` payload field**: LLM request contract gained a proper `agents` field
+  (llm_client → LLMRequest → groq_service); the supervisor's agent list no longer hijacks
+  the `memory` field
+- **Email prompt**: ask_user answers may be literal text OR a description ("write a short
+  professional leave application") — LLM instructed to compose from descriptions, not paste
+  them verbatim
+- **⏳ Interrupt support across all interfaces** (`VirtualAssistant.run()` unification):
+  planned — move the resume logic into `assistant.run()` using
+  `graph.get_state(config).next` to detect a paused thread (message → `Command(resume=...)`
+  if paused, else new run; return `pending: True` + the question when interrupted).
+  CLI/Discord/API then share one code path. Event-driven interfaces can't loop like the CLI —
+  the conversation itself is the loop. Found along the way: Discord bot and API server pass
+  `config={"thread_id": ...}` without the `configurable` wrapper — checkpointing in those
+  modes is likely broken today; unification fixes it
 
 ---
 
@@ -457,7 +498,8 @@ Karen (MCP Client)          Veronica (MCP Server — separate repo)
 | `call_tool(server, tool, args)` | Calls a tool on a specific server, returns `result.content` |
 | `disconnect()` | Tears down all sessions via `AsyncExitStack.aclose()` (LIFO order) |
 | `run_coro(coro)` | Schedules any coroutine onto the client's persistent loop, blocks for result. Thread-safe. |
-| `connect_all_sync()` / `call_tool_sync()` / `list_tools_sync()` / `disconnect_sync()` | Sync wrappers around the above, for sync callers (CLI, graph nodes, background threads) |
+| `ensure_connected(name)` | Lazy reconnect: if no active session for `name`, connect now (same `_connect_server` path as startup). No-op if already connected. Handles "server started after Karen" — a session that connected then *died* is not evicted/retried (bigger change, deferred) |
+| `connect_all_sync()` / `call_tool_sync()` / `list_tools_sync()` / `disconnect_sync()` / `ensure_connected_sync()` | Sync wrappers around the above, for sync callers (CLI, graph nodes, background threads) |
 
 **Persistent event loop (critical, don't remove):** MCP's SSE/stdio transports use `anyio` task
 groups bound to the event loop that opened them. Originally `container.init_mcp()` was called via
@@ -502,24 +544,24 @@ mcp_servers:
   - name: veronica
     transport: sse
     url: "http://localhost:8200/sse"
-
-mcp_health_check:
-  poll_interval: 60
-  tool_name: ping
 ```
+(A stale `mcp_health_check:` block may still exist in config.yaml — nothing reads it, safe to delete.)
 
-### MCPHealthChecker (`background_worker/mcp_health_checker.py`)
-- Plain daemon thread (like `ReminderScheduler`), started from `container.init_mcp()` right
-  after `connect_all_sync()` succeeds
-- Every `poll_interval` seconds, calls `mcp_client.call_tool_sync(server_name, tool_name, {})`
-  for each configured server and caches `{online, message, checked_at}` in `self.status`
-- Callers (e.g. `MCPStatusAgent`) read via `get_status(server_name)` — **never pings live**, so
-  status checks respond instantly regardless of the MCP server's latency
-- No Celery involved — this is in-process, dies with Karen's process, no separate worker needed
+### No background health polling (design decision, Step 12)
+- A `MCPHealthChecker` daemon thread (60s ping poll + cache) existed briefly and was **removed**
+- Rationale: Karen is a *client* in a growing ecosystem (more MCP servers and more clients
+  coming) — if every client heartbeats every server you get an N×M polling mesh; health
+  monitoring belongs to the infrastructure layer, not to each consumer
+- Client posture instead: ping live when the user *asks* (`MCPStatusAgent`), handle failure
+  when *acting* (tool call errors become LLM-readable ToolMessages), otherwise stay silent
+- No ping-before-call either — that's a time-of-check/time-of-use race; the call itself is
+  the freshest check
+- If a future routing-level guardrail needs cheap cached status, rebuild the poller then
+  (it was ~60 lines, `git log` has it)
 
 ### Veronica tools registered so far
 - `send_emails(to, subject, body, cc="")` → Gmail send, registered as `veronica__send_emails`
-- `ping` → health check tool used by `MCPHealthChecker`
+- `ping` → used by `MCPStatusAgent`'s live on-demand status check
 
 ---
 
@@ -530,6 +572,9 @@ mcp_health_check:
 - **Multi-turn reminder routing**: Short replies (e.g. "10 pm") may not route back to reminder agent correctly — fix: port `EmailAgent`'s `ask_node` + `ask_user` pattern to `ReminderAgent` (identical mechanics, CLI already handles the interrupts)
 - **Veronica-offline guardrail (deferred — "not clean architecture, later")**: if Veronica is down, `EmailAgent`'s LLM has `send_emails` in its prompt but not in its bound tools → Groq 400 `tool_use_failed` → crash. Per-agent health checks were rejected as leaking infrastructure into agents; design a routing-level or generic tool-availability solution instead
 - **CLI crash resilience (deferred)**: `try/except` wraps the whole `while True` loop, so one failed query kills the session — should wrap per-query instead
+- **Interrupts only work in CLI mode**: Discord/API don't handle `__interrupt__` — fix is the `VirtualAssistant.run()` unification (see Step 13, in progress). Same fix repairs Discord/API's malformed `config` (missing `configurable` wrapper → checkpointing broken in those modes)
+- **Dead MCP session not evicted**: `ensure_connected` reconnects a *never-connected* server, but a session that connected then died stays in `_sessions` and is never retried — needs eviction-on-failure in `call_tool`
+- **Event-driven interrupt hijack**: once Discord/API get interrupts, an unrelated message on a paused thread gets consumed as the interrupt answer (confirm reads it as a decline — safe but surprising). Escape hatch ("cancel", or timeout) not designed yet
 - **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`
@@ -546,8 +591,8 @@ mcp_health_check:
 - **Email read-only actions**: `send_emails` is the only Veronica email tool so far; a future
   `read_emails`-style tool should just be added to the same `EmailAgent` tool list (mirrors how
   `ReminderAgent` has 4 tools under one route) — no new agent/state needed
-- **Continuous inbox monitoring**: not built — would follow the `MCPHealthChecker` pattern (a
-  background poller + cache), not a graph node, since there's no user query to trigger on
+- **Continuous inbox monitoring**: not built — would be a background poller + cache (like the
+  removed `MCPHealthChecker` was), not a graph node, since there's no user query to trigger on
 
 ### Resolved this session (MCP status check + EmailAgent)
 - ~~MCP agent routing~~ — `mcp_status` and `email` routes now wired end-to-end (router → supervisor → action_handler → dedicated node/subgraph)

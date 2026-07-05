@@ -2,6 +2,8 @@
 llm/models/
 data/
 logs/
+karen.db
+dump.rdb
 __pycache__/
 *.py[cod]
 karen_venv
