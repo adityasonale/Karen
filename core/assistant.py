@@ -1,4 +1,4 @@
-from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent, EmailAgent, MemoryAgent
+from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent, EmailAgent, MemoryAgent, MusicAgent
 from orchestrator.builders import GraphBuilder
 from llm.llm_service import create_chat_model
 
@@ -31,7 +31,18 @@ class VirtualAssistant:
         email_tools = [t for t in self.container.mcp_tools if "email" in t.name.lower()]
         email = EmailAgent(llm=create_chat_model(), tools=email_tools)
 
-        return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status, email, memory).build_graph(mode=self.container.mode)
+        _MUSIC_TOOL_NAMES = {
+            "veronica__search_track",
+            "veronica__play",
+            "veronica__pause",
+            "veronica__next_track",
+            "veronica__add_to_queue",
+            "veronica__now_playing",
+        }
+        music_tools = [t for t in self.container.mcp_tools if t.name in _MUSIC_TOOL_NAMES]
+        music = MusicAgent(llm=create_chat_model(), tools=music_tools)
+
+        return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status, email, memory, music).build_graph(mode=self.container.mode)
 
     def run(self, query: str, thread_id: str = "session-001"):
         return self.graph.invoke(

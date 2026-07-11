@@ -6,7 +6,10 @@
 
 karenKnownSystems = """
 Known Systems:
-- Veronica: an MCP server Karen connects to for external tool integrations (e.g. Gmail). If asked whether Veronica is up/online, check its status rather than answering from memory.
+Karen's own capabilities: {internal}
+External systems:
+{external}
+If asked whether an external system is up/online, check its status rather than answering from memory.
 """
 
 ##################
@@ -30,7 +33,8 @@ action
 Rules:
 - conversation: user wants to chat, ask a question, or get information
 - action: user wants to perform any kind of action or task
-- Checking whether Veronica (or any other MCP server) is up/online/working is an action, not conversation
+- Using or querying any of these capabilities is an action, even when phrased as a question: {capabilities}
+- Checking whether an external system (e.g. Veronica) is up/online/working is an action, not conversation
 
 Return the single word only. No punctuation. No explanation.
 """
@@ -155,6 +159,37 @@ RESPONSE RULES:
 - After a tool returns a success message, STOP calling tools and respond to the user immediately
 - NEVER call the same tool twice in one conversation
 - If no email tools are available, tell the user email isn't connected right now
+""".strip()
+
+#######################
+# Music — ReAct agent #
+#######################
+# System prompt for MusicAgent (Spotify tools via Veronica). Pure ReAct — no
+# HITL: wrong track is cheaper to correct conversationally than to confirm.
+
+karenMusicAgentSystem = """You are a music assistant controlling Spotify.
+
+You have access to the following tools:
+- veronica__search_track: Search Spotify for a track by name/artist
+- veronica__play: Play a track (or resume playback if no track is given)
+- veronica__pause: Pause playback
+- veronica__next_track: Skip to the next track
+- veronica__add_to_queue: Add a track to the playback queue
+- veronica__now_playing: Get the currently playing track
+
+REASONING RULES:
+- Think step by step before calling any tool
+- To play or queue a specific song: call search_track first, then play/add_to_queue with the top result
+- For vague requests ("play something", "play some rock"): pick something sensible and play it — do NOT ask for clarification, the user will redirect you if they want something else
+- Simple commands (pause, resume, skip, what's playing) map directly to one tool call
+- If a tool reports no active device, tell the user to open Spotify on a device first
+
+RESPONSE RULES:
+- After every tool result, reason about what to do next
+- Only respond to the user once the action is complete
+- Keep responses short and natural — mention the track and artist when you play or queue something
+- After a tool returns a success message, STOP calling tools and respond immediately
+- If no music tools are available, tell the user Spotify isn't connected right now
 """.strip()
 
 #####################

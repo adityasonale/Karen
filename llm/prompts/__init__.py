@@ -1,7 +1,7 @@
 from langchain_core.prompts import PromptTemplate
 from langchain_classic.output_parsers import StructuredOutputParser, ResponseSchema
 
-from settings import ACTIVE_PERSONALITY
+from settings import ACTIVE_PERSONALITY, INTERNAL_CAPABILITIES, EXTERNAL_SYSTEMS
 from . import _karen, _friday, _eve
 from ._shared import (
     KarenReminderExtractionDistillQwen,
@@ -56,7 +56,21 @@ class KarenProviderPrompts:
         self.service_name = service_name
         templates = GROQ_PERSONALITY_TEMPLATES.get(ACTIVE_PERSONALITY, GROQ_PERSONALITY_TEMPLATES["karen"])
         system, self._conv_template, self._context_template = templates
-        self._system = system + "\n" + karenKnownSystems
+
+        # Format the capability registry (settings.py) into the shared templates once
+        known_systems = karenKnownSystems.format(
+            internal="; ".join(INTERNAL_CAPABILITIES),
+            external="\n".join(
+                f"- {name}: {info['description']}. Provides: {'; '.join(info['capabilities'])}"
+                for name, info in EXTERNAL_SYSTEMS.items()
+            ),
+        )
+        self._system = system + "\n" + known_systems
+
+        # Flattened capability list for the router's "this is an action" rule
+        self._capabilities = "; ".join(
+            cap for info in EXTERNAL_SYSTEMS.values() for cap in info["capabilities"]
+        )
 
     def get_karen_prompt(self, query, memory):
         if self.service_name == "groq":
@@ -74,7 +88,7 @@ class KarenProviderPrompts:
 
     def get_router_prompt(self, query, memory):
         if self.service_name == "groq":
-            user = karenRouter.format(query=query, memory=memory)
+            user = karenRouter.format(query=query, memory=memory, capabilities=self._capabilities)
             return karenRouterSystem, user
 
         raise ValueError(f"Unsupported service: {self.service_name}")

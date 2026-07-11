@@ -37,7 +37,8 @@ Karen/
 │       ├── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
 │       ├── research.py             # ResearchAgent: plan-and-execute research subgraph
 │       ├── mcp_status.py           # MCPStatusAgent: reads cached MCP server status (no live ping)
-│       ├── email.py                # EmailAgent: ReAct loop → veronica__send_emails tool → finalize
+│       ├── email.py                # EmailAgent: ReAct + HITL → veronica__send_emails tool → finalize
+│       ├── music.py                # MusicAgent: pure ReAct (no HITL) → Spotify tools via Veronica
 │       └── memory.py               # MemoryAgent: store_memory node — persists every exchange (all routes)
 │
 ├── llm/
@@ -133,9 +134,10 @@ Routes on state["route"] set by the supervisor:
   research                  → research_node (wrapper around ResearchState subgraph)
   mcp_status                → mcp_status_node (single node, no subgraph)
   email                     → email_graph
+  music                     → music_graph
 ```
 
-### reminder_graph (subgraph) — ReAct pattern
+### reminder_graph / music_graph (subgraphs) — ReAct pattern
 ```
 agent (LLM + tools) → should_continue → tools (ToolNode) → agent (loop back)
                                       → extract → END (once LLM stops calling tools)
@@ -143,6 +145,12 @@ agent (LLM + tools) → should_continue → tools (ToolNode) → agent (loop bac
 **Note:** `tools` loops back to `agent` (not straight to `extract`) so the LLM can react to
 the tool result and decide whether to call again or respond. `extract` reads the final
 `AIMessage.content` and sets `state["response"]`.
+
+`music_graph` is deliberately HITL-free (no confirm, no ask_user): wrong track is cheaper
+to correct conversationally than to gate behind approval, and vague requests ("play
+something") are handled by the prompt telling the LLM to pick sensibly rather than ask.
+HITL rule of thumb: irreversible + outward-facing → confirm gate (email); reversible +
+personal → act directly (music). See MusicAgent in `agents/agents.md`.
 
 ### email_graph (subgraph) — ReAct + human-in-the-loop
 ```
@@ -239,20 +247,28 @@ LLM server process too.
 - Groq: returns `ChatGroq(model=GROQ_MODEL)`
 - Local: raises `NotImplementedError` (local models don't support tool calling yet)
 
-### Known Systems prompt injection (`llm/prompts/_shared.py`)
-- `karenKnownSystems` — static text block describing Veronica to Karen, appended to every
-  persona's system prompt in `KarenProviderPrompts.__init__` (`llm/prompts/__init__.py`)
-- Exists because without it, Karen's conversation agent had no idea what "Veronica" was when
-  asked about it directly — this is separate from routing (see router note below)
-- Static/manual for now — if more MCP servers are added, update this blurb by hand
-
-### Router action-classification note (`llm/prompts/_shared.py`)
-- `karenRouter` has an explicit rule: "Checking whether Veronica (or any other MCP server) is
-  up/online/working is an action, not conversation"
-- Needed because the generic conversation/action rules alone classify "is Veronica up?" as
-  conversation (it reads like an information question) — this line is what fixes routing to
-  `mcp_status` / `email` instead of dead-ending in the conversation agent
-- Static rule, not dynamically generated from `config.yaml` — same tradeoff as `karenKnownSystems`
+### Capability registry (`settings.py` → prompts)
+- `INTERNAL_CAPABILITIES` (list) + `EXTERNAL_SYSTEMS` (dict: per-server `description` +
+  `capabilities`) in `settings.py` — single source of truth for what Karen can do
+- `KarenProviderPrompts.__init__` (`llm/prompts/__init__.py`) formats the registry into the
+  prompts **once at construction**; `_shared.py` holds pure templates with placeholders only
+- Feeds two prompts:
+  1. `karenKnownSystems` — appended to every persona system prompt, so the conversation
+     agent knows what Veronica *is* and what she provides (keeps the "check status live,
+     don't answer from memory" instruction)
+  2. `karenRouter`'s `{capabilities}` rule — "using or querying any of these capabilities
+     is an action, even when phrased as a question" (filled per-request in
+     `get_router_prompt`, since `.format()` needs all placeholders at once)
+- **Why the router needs this**: the conversation/action boundary depends on what Karen can
+  do, not on the sentence — "what's playing?" is grammatically a question and only an action
+  because a now_playing capability exists. Bit twice before generalising: "is Veronica up?"
+  (hand-written rule, Step 9) and "what song is playing?" (music, Step 14)
+- Write capability entries by *function* ("report what's playing"), not noun ("Spotify") —
+  the router rule is only as good as those phrases
+- Still hand-maintained (the LLM server process can't see Karen's runtime `mcp_tools`), but
+  now one structured dict instead of scattered prose — adding a server/tool is one entry
+- **Registry lives in settings + prompts are in the LLM server process** → changing either
+  requires restarting the LLM server, not just Karen
 
 ### Reminder Tool (`tools/reminder_tools.py`)
 - `@tool` decorated, works with LangChain `ToolNode`
@@ -430,6 +446,26 @@ query) when generating. Flow inside `store_node`:
   the conversation itself is the loop. Found along the way: Discord bot and API server pass
   `config={"thread_id": ...}` without the `configurable` wrapper — checkpointing in those
   modes is likely broken today; unification fixes it
+
+### Step 14 — MusicAgent + capability registry ✅ DONE
+- Veronica gained Spotify tools; Karen gained `MusicAgent` (`agents/music.py`) — pure ReAct,
+  same shape as `ReminderAgent`, routed via new `music` route
+- **Deliberately no HITL** (no confirm, no ask_user): wrong track is cheaper to correct
+  conversationally than to gate; prompt tells the LLM to pick sensibly for vague requests
+  instead of asking. HITL rule of thumb established: irreversible + outward-facing → confirm
+  gate (email); reversible + personal → act directly (music)
+- Tool filter in `core/assistant.py` is an **explicit allowlist** of the six namespaced names
+  (`veronica__search_track/play/pause/next_track/add_to_queue/now_playing`) — no shared
+  prefix, so substring matching (the email filter's approach) was not an option
+- No `{today}` in `karenMusicAgentSystem` — music has no temporal reasoning (trimmed the
+  copy-paste from the email template)
+- **Capability registry** (see its own section above): "what is the current song playing?"
+  misrouted to conversation — same bug class as "is Veronica up?" from Step 9. Instead of
+  another hand-written router rule, `settings.py` gained `INTERNAL_CAPABILITIES` +
+  `EXTERNAL_SYSTEMS`; `KarenProviderPrompts.__init__` formats them into `karenKnownSystems`
+  and the router's `{capabilities}` rule. `_shared.py` now holds pure templates only
+- Registration points for the new route: config.yaml agents list, `GraphState.route` Literal,
+  `action_handler` map, CLI print whitelist (third agent bitten by it), capability registry
 
 ---
 

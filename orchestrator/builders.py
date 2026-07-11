@@ -9,6 +9,7 @@ from .agents.research import ResearchAgent
 from .agents.mcp_status import MCPStatusAgent
 from .agents.email import EmailAgent
 from .agents.memory import MemoryAgent
+from .agents.music import MusicAgent
 from .checkpoint import get_checkpointer
 
 
@@ -22,7 +23,8 @@ class GraphBuilder:
         research: ResearchAgent,
         mcp_status: MCPStatusAgent,
         email: EmailAgent,
-        memory: MemoryAgent
+        memory: MemoryAgent,
+        music: MusicAgent
     ):
         self.router       = router
         self.supervisor   = supervisor
@@ -32,6 +34,7 @@ class GraphBuilder:
         self.mcp_status   = mcp_status
         self.email        = email
         self.memory       = memory
+        self.music        = music
 
     def build_graph(self, prod=False, mode='online'):
         checkpointer = get_checkpointer()
@@ -102,6 +105,7 @@ class GraphBuilder:
         builder.add_node("research_node", self._build_research_wrapper(self.build_research_graph(checkpointer)))
         builder.add_node("mcp_status_node", self.mcp_status.check_node)
         builder.add_node("email_graph", self.build_email_graph(checkpointer))
+        builder.add_node("music_graph",  self.build_music_graph(checkpointer))
 
         # Route at entry based on state["route"] set by the supervisor
         builder.add_conditional_edges(
@@ -112,7 +116,8 @@ class GraphBuilder:
                 "research": "research_node",
                 "general_action": "reminder_graph",
                 "mcp_status": "mcp_status_node",
-                "email": "email_graph"
+                "email": "email_graph",
+                "music": "music_graph"
             }
         )
 
@@ -120,6 +125,7 @@ class GraphBuilder:
         builder.add_edge("research_node",  END)
         builder.add_edge("mcp_status_node", END)
         builder.add_edge("email_graph", END)
+        builder.add_edge("music_graph", END)
 
         return builder.compile(checkpointer=checkpointer)
 
@@ -182,6 +188,25 @@ class GraphBuilder:
         )
 
         # confirm has no static out-edge - It returns Command(goto="tools"/"agent")
+        builder.add_edge("tools", "agent")
+        builder.add_edge("extract", END)
+        return builder.compile(checkpointer=checkpointer)
+    
+    def build_music_graph(self, checkpointer):
+        builder = StateGraph(GraphState)
+        builder.add_node("agent", self.music.agent_node)
+        builder.add_node("tools", self.music.tool_node)
+        builder.add_node("extract", self.music.extract_response)
+
+        builder.set_entry_point("agent")
+        builder.add_conditional_edges(
+            "agent",
+            self.music.should_continue,
+            {
+                "tools": "tools",
+                "end": "extract",
+            }
+        )
         builder.add_edge("tools", "agent")
         builder.add_edge("extract", END)
         return builder.compile(checkpointer=checkpointer)

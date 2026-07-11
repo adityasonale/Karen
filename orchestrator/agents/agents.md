@@ -171,3 +171,39 @@ action_handler ─────┘
   ThreadWorker inside `save_exchange_memory` (`background_worker/tasks.py`)
 - If Karen dies immediately after responding, in-flight background writes are lost —
   accepted trade-off for zero hot-path latency
+---
+
+## MusicAgent
+
+**Architecture:** Pure ReAct — structurally identical to `ReminderAgent`. Deliberately **no HITL** (neither `confirm_node` nor `ask_node`).
+
+**Purpose:** Controls Spotify playback via Veronica's music tools — play, pause, skip, queue, search, and report what's playing.
+
+**Why no HITL (design decision):** the HITL cost-benefit test — *what's the worst case of acting without asking?* For email it's an irreversible send (→ mandatory confirm gate). For music it's the wrong track playing for ten seconds; the conversation itself is the correction mechanism ("no, the other one"), which is cheaper than answering an interrupt. Same for clarifying questions: instead of `ask_user`, the prompt tells the LLM to *pick something sensible* for vague requests — a wrong pick costs less than a round-trip. If the LLM genuinely can't proceed, its plain-text question ends the run (Scenario-A style) and the memory-aware supervisor routes the follow-up back.
+
+**Nodes:**
+
+| Node | Responsibility |
+|---|---|
+| `agent_node` | Seeds system prompt + query on first turn (no `{today}` — music has no temporal reasoning); otherwise continues the loop or appends a new user turn |
+| `should_continue` | `tool_calls` present → `tools`, plain text → `end` — no `ask` case |
+| `tool_node` (`ToolNode`) | Executes the called MCP tool |
+| `extract_response` | Final `AIMessage.content` → `state["response"]` |
+
+**Tools:** filtered from `container.mcp_tools` in `core/assistant.py` by an **explicit allowlist** (not a substring match like the email filter — these six names share no prefix):
+`veronica__search_track`, `veronica__play`, `veronica__pause`, `veronica__next_track`, `veronica__add_to_queue`, `veronica__now_playing`
+
+**Flow:**
+```
+agent → should_continue → tools → agent (loop back)
+                        → end   → extract → END
+```
+Multi-step example: "play Bohemian Rhapsody" → `search_track` → LLM reads results → `play(uri)` → done. This output-dependent chaining is why it's ReAct and not extract-then-execute.
+
+**Prompts:** `karenMusicAgentSystem` (`llm/prompts/_shared.py`) — key lines: search-then-play for specific songs; "pick something sensible, do NOT ask" for vague requests; mention track + artist in the final response (that's what lands in episodic memory — makes "what was that song yesterday?" answerable).
+
+**Gotchas:**
+- Route `music` must be in `interface/cli/cli_controller.py`'s print whitelist (the recurring gotcha — this is the third agent it's bitten)
+- Routing depends on the **capability registry** (`settings.py: EXTERNAL_SYSTEMS`): "what's playing?" reads as a conversation-style question; the router only classifies it as an action because the registry lists "report what's playing" as a capability. Add future tools to the registry or their question-phrased queries will misroute
+- Same Veronica-offline crash path as EmailAgent: prompt promises tools that aren't bound → Groq 400 (deferred guardrail applies here too)
+- Tool names in the prompt use the `veronica__` namespaced form — that's what the LLM actually sees (adapter renames `{server}__{tool}`); Veronica's own logs show bare names
