@@ -48,7 +48,7 @@ class DiscordBot:
         loop = asyncio.get_event_loop()
 
         try:
-            if thread_id and self.pending_interrupts:
+            if thread_id in self.pending_interrupts:
                 invoke_input = Command(resume=query)
                 self.pending_interrupts.discard(thread_id)
             else:

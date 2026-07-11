@@ -534,7 +534,7 @@ Karen (MCP Client)          Veronica (MCP Server — separate repo)
 | `call_tool(server, tool, args)` | Calls a tool on a specific server, returns `result.content` |
 | `disconnect()` | Tears down all sessions via `AsyncExitStack.aclose()` (LIFO order) |
 | `run_coro(coro)` | Schedules any coroutine onto the client's persistent loop, blocks for result. Thread-safe. |
-| `ensure_connected(name)` | Lazy reconnect: if no active session for `name`, connect now (same `_connect_server` path as startup). No-op if already connected. Handles "server started after Karen" — a session that connected then *died* is not evicted/retried (bigger change, deferred) |
+| `ensure_connected(name)` | Lazy reconnect: if no active session for `name`, connect now (same `_connect_server` path as startup). No-op if already connected |
 | `connect_all_sync()` / `call_tool_sync()` / `list_tools_sync()` / `disconnect_sync()` / `ensure_connected_sync()` | Sync wrappers around the above, for sync callers (CLI, graph nodes, background threads) |
 
 **Persistent event loop (critical, don't remove):** MCP's SSE/stdio transports use `anyio` task
@@ -552,6 +552,14 @@ disconnect all execute on that same loop, so anyio's task groups never see a loo
 **Any new code that needs to call an MCP tool from sync code must go through `call_tool_sync()`
 (or `run_coro()` for other async MCP client calls) — never spin up a separate `asyncio.run()` or
 new event loop to talk to `MCPClient`.**
+
+**Dead session eviction:** `call_tool` now calls `await self.ensure_connected(server_name)` before
+every call (cheap — just a dict-membership check, not a live ping, so it doesn't violate the
+no-ping-before-call stance below), and evicts the session (`self._sessions.pop(server_name, None)`)
+if the call itself raises. So killing Veronica mid-conversation fails the next call once, then
+self-heals on the call after that once Veronica's back up — no Karen restart needed. Previously a
+session that connected then died stayed in `_sessions` forever, since `ensure_connected` only
+checked "is there *any* entry," not "is it still alive."
 
 ### MCPServerConfig fields
 | Field | Type | Notes |
@@ -608,11 +616,9 @@ mcp_servers:
 - **Duplicate Celery tasks**: On restart before reminder fires — harmless (is_done check). Fix: store `celery_task_id` column in DB (needs Alembic first)
 - **API mode notification**: Webhook not yet implemented
 - **Multi-turn reminder routing**: Short replies (e.g. "10 pm") may not route back to reminder agent correctly — fix: port `EmailAgent`'s `ask_node` + `ask_user` pattern to `ReminderAgent` (identical mechanics, CLI already handles the interrupts)
-- **Veronica-offline guardrail (deferred — "not clean architecture, later")**: if Veronica is down, `EmailAgent`'s LLM has `send_emails` in its prompt but not in its bound tools → Groq 400 `tool_use_failed` → crash. Per-agent health checks were rejected as leaking infrastructure into agents; design a routing-level or generic tool-availability solution instead
+- **Veronica-genuinely-offline guardrail (deferred — "not clean architecture, later")**: if Veronica is down at startup, `EmailAgent`'s `tools` list is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's an LLM-judgment instruction, not a hard guarantee. (Note: this is distinct from the *name-mismatch* bug that produced the same-looking Groq 400 error — that one's fixed, see Resolved section.) Per-agent health checks were rejected as leaking infrastructure into agents; design a routing-level or generic tool-availability solution instead
 - **CLI crash resilience (deferred)**: `try/except` wraps the whole `while True` loop, so one failed query kills the session — should wrap per-query instead
-- **Interrupts only work in CLI mode**: Discord/API don't handle `__interrupt__` — fix is the `VirtualAssistant.run()` unification (see Step 13, in progress). Same fix repairs Discord/API's malformed `config` (missing `configurable` wrapper → checkpointing broken in those modes)
-- **Dead MCP session not evicted**: `ensure_connected` reconnects a *never-connected* server, but a session that connected then died stays in `_sessions` and is never retried — needs eviction-on-failure in `call_tool`
-- **Event-driven interrupt hijack**: once Discord/API get interrupts, an unrelated message on a paused thread gets consumed as the interrupt answer (confirm reads it as a decline — safe but surprising). Escape hatch ("cancel", or timeout) not designed yet
+- **Event-driven interrupt hijack**: an unrelated message on a paused Discord/API thread gets consumed as the interrupt answer (confirm reads it as a decline — safe but surprising). Escape hatch ("cancel", or timeout) not designed yet
 - **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`
