@@ -190,7 +190,7 @@ freshest check, and failures are handled at call time. See `agents/mcp_status.py
 | `context` | str | Full hybrid search results |
 | `content` | str | RAG content injected into LLM (empty if max score < threshold) |
 | `response` | str | Final LLM response (printed by CLI) |
-| `route` | Literal["conversation","action","reminder","research","general_action","mcp_status","email"] | Router/supervisor decision |
+| `route` | Literal["conversation","action","reminder","research","general_action","mcp_status","email","music"] | Router/supervisor decision |
 | `score_info` | List[Tuple[float, str]] | (cosine_similarity, text) pairs from semantic leg |
 | `thread_id` | str | Session ID for checkpointing |
 | `memory` | List[Tuple[str, str]] | Historical conversation |
@@ -337,7 +337,7 @@ query) when generating. Flow inside `store_node`:
 - Action responses (reminders etc.) always printed by CLI
 - Graph config: `{"configurable": {"thread_id": "session-001"}}`
 - **Gotcha:** the print-fallback is a hardcoded route whitelist, not "everything non-conversation":
-  `route in ("reminder", "action", "research", "general_action", "mcp_status", "email")` — any
+  `route in ("reminder", "action", "research", "general_action", "mcp_status", "email", "music")` — any
   new action-side route added to `GraphState.route` must also be added here, or its response
   will silently never be shown (bit twice already: `mcp_status` then `email`)
 
@@ -598,6 +598,8 @@ mcp_servers:
 ### Veronica tools registered so far
 - `send_emails(to, subject, body, cc="")` → Gmail send, registered as `veronica__send_emails`
 - `ping` → used by `MCPStatusAgent`'s live on-demand status check
+- Spotify: `search_track`, `play`, `pause`, `next_track`, `add_to_queue`, `now_playing` →
+  MusicAgent (all namespaced `veronica__*`)
 
 ---
 
@@ -617,11 +619,14 @@ mcp_servers:
 - **`state["reminder"]`**: legacy field, unused — can be removed
 - **Deploy time**: ~30 min due to VM rebuilding Docker image — fix is GCR image registry (deferred)
 - **Celery for reminders**: currently using threading fallback scheduler; migrate to full Celery ETA scheduling with Redis when Redis is set up locally
-- **`karenKnownSystems` / router's Veronica rule**: both static/hand-written in `_shared.py` — if
-  more MCP servers are added, these need manual updates, not automatic from `config.yaml`
+- **Capability registry is hand-maintained**: `settings.py` `EXTERNAL_SYSTEMS` replaced the
+  scattered hand-written prompt text (Step 14), but adding tools to Veronica without updating
+  the registry reintroduces the question-phrasing misroute for those tools ("what's playing?"
+  class). Full automation blocked by the two-process split (LLM server can't see Karen's
+  runtime `mcp_tools`)
 - **`EmailAgent` tool discovery**: filtered from `container.mcp_tools` by `"email" in t.name.lower()`
   in `core/assistant.py` — a substring match, not an explicit allowlist; fine while Veronica only has
-  one email tool, worth revisiting if tool names get more varied
+  one email tool, worth migrating to the MusicAgent-style allowlist if tool names get more varied
 - **`EmailAgent` model**: uses `create_chat_model()` default (same as `ResearchAgent`), not the
   `qwen/qwen3.6-27b` override `ReminderAgent` uses — intentional choice not yet revisited
 - **Email read-only actions**: `send_emails` is the only Veronica email tool so far; a future
