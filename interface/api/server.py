@@ -2,7 +2,6 @@
 import asyncio
 from fastapi import FastAPI, HTTPException, Security
 from fastapi.security import APIKeyHeader
-from langgraph.types import Command
 from pydantic import BaseModel
 import uvicorn
 
@@ -26,12 +25,8 @@ class ChatResponse(BaseModel):
 
 class APIInterface:
     def __init__(self, container):
-        self.graph = container.assistant.graph
+        self.assistant = container.assistant
         self.app = self._create_app()
-
-        # thread_ids currently paused on an interrupt, waiting for the next
-        # request on that thread_id to be treated as the answer
-        self.pending_interrupts: set[str] = set()
 
     def verify_api_key(self, api_key: str = Security(api_key_header)):
         if not KAREN_API_ACCESS_KEY:
@@ -45,28 +40,18 @@ class APIInterface:
         @app.post("/chat", response_model=ChatResponse)
         async def chat(request: ChatRequest, api_key: str = Security(api_key_header)):
             self.verify_api_key(api_key)
-            config = {"configurable": {"thread_id": request.thread_id, "recursion_limit": 10}}
             try:
-                if request.thread_id in self.pending_interrupts:
-                    invoke_input = Command(resume=request.query)
-                    self.pending_interrupts.discard(request.thread_id)
-                else:
-                    invoke_input = {"query": request.query}
-
                 loop = asyncio.get_event_loop()
                 result = await loop.run_in_executor(
                     None,
-                    lambda: self.graph.invoke(invoke_input, config=config)
+                    lambda: self.assistant.run(request.query, thread_id=request.thread_id)
                 )
 
-                if result.get("__interrupt__"):
-                    question = result["__interrupt__"][0].value.get("question", "Approve this action? (yes/no)")
-                    self.pending_interrupts.add(request.thread_id)
-                    return ChatResponse(thread_id=request.thread_id, pending=True, question=question)
-
                 return ChatResponse(
-                    response=result.get("response", ""),
+                    response=result["response"],
                     thread_id=request.thread_id,
+                    pending=result["pending"],
+                    question=result["question"],
                 )
             except Exception as e:
                 raise HTTPException(status_code=500, detail=str(e))

@@ -1,3 +1,5 @@
+from langgraph.types import Command
+
 from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent, EmailAgent, MemoryAgent, MusicAgent
 from orchestrator.builders import GraphBuilder
 from llm.llm_service import create_chat_model
@@ -44,8 +46,24 @@ class VirtualAssistant:
 
         return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status, email, memory, music).build_graph(mode=self.container.mode)
 
-    def run(self, query: str, thread_id: str = "session-001"):
-        return self.graph.invoke(
-            {"query": query},
-            config={"configurable": {"thread_id": thread_id, "recursion_limit": 10}}
-        )
+    def run(self, query: str, thread_id: str = "session-001") -> dict:
+        """
+        Single entrypoint for every interface (CLI/Discord/API). Handles the
+        invoke-vs-resume decision and interrupt detection here, once, so
+        interfaces never need to know about Command, config, or checkpointing —
+        they just pass text in and get {pending, question, response, route} back.
+        """
+        config = {"configurable": {"thread_id": thread_id, "recursion_limit": 10}}
+
+        state = self.graph.get_state(config)
+        if state.next:
+            # Thread is paused on an interrupt — this query is the answer to it
+            result = self.graph.invoke(Command(resume=query), config=config)
+        else:
+            result = self.graph.invoke({"query": query}, config=config)
+
+        if result.get("__interrupt__"):
+            question = result["__interrupt__"][0].value.get("question", "Approve this action? (yes/no)")
+            return {"pending": True, "question": question, "response": "", "route": result.get("route", "conversation")}
+
+        return {"pending": False, "question": None, "response": result.get("response", ""), "route": result.get("route", "conversation")}

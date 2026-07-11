@@ -2,7 +2,6 @@ import asyncio
 import discord
 import json
 import redis
-from langgraph.types import Command
 from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN, CELERY_BROKER_URL
 from utils.logger import get_logger
 
@@ -10,11 +9,9 @@ logger = get_logger(__name__)
 
 class DiscordBot:
     def __init__(self, container):
-        self.graph = container.assistant.graph
+        self.assistant = container.assistant
         self.client = discord.Client(intents=discord.Intents.default())
         self.allowed_users = set(map(int, json.loads(ALLOWED_USERS)))
-
-        self.pending_interrupts: set[str] = set()
 
         # Register event handlers
         self.client.event(self.on_ready)
@@ -42,31 +39,22 @@ class DiscordBot:
             logger.info("Exiting Discord chat mode.")
             await self.client.close()
             return
-        
+
         thread_id = "session-002"
-        config = {"configurable": {"thread_id": thread_id, "recursion_limit": 10}}
         loop = asyncio.get_event_loop()
 
         try:
-            if thread_id in self.pending_interrupts:
-                invoke_input = Command(resume=query)
-                self.pending_interrupts.discard(thread_id)
-            else:
-                invoke_input = {"query": query}
-
             result = await loop.run_in_executor(
-                None, lambda: self.graph.invoke(invoke_input, config=config)
+                None, lambda: self.assistant.run(query, thread_id=thread_id)
             )
 
-            if result.get("__interrupt__"):
-                question = result["__interrupt__"][0].value.get("question", "Approve this action? (yes/no)")
-                self.pending_interrupts.add(thread_id)
-                await message.channel.send(question)
+            if result["pending"]:
+                await message.channel.send(result["question"])
                 return
 
             logger.info("User: %s", query)
-            logger.info("Karen: %s", result['response'])
-            await message.channel.send(result['response'])
+            logger.info("Karen: %s", result["response"])
+            await message.channel.send(result["response"])
 
         except Exception as e:
             logger.error("Error handling Discord message: %s", e, exc_info=True)

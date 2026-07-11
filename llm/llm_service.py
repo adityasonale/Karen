@@ -1,3 +1,5 @@
+import time
+
 from langchain_core.language_models import BaseChatModel
 from settings import LLM_SERVICE, GROQ_MODEL, GROQ_API_KEY
 from llm.providers.base import BaseLLMService
@@ -16,6 +18,31 @@ def create_chat_model(model:str = None) -> BaseChatModel:
 
     else:
         raise ValueError(f"Unknown LLM service: '{LLM_SERVICE}'")
+
+
+def invoke_with_tools(llm: BaseChatModel, messages: list, retries: int = 3, delay: int = 1):
+    """
+    Invoke a tool-bound chat model with retry/backoff on transient failures.
+    Counterpart to get_llm_response() (llm_client.py) for the direct in-process
+    invocation path ReAct agents use — see create_chat_model() above for why
+    tool-calling bypasses the llm_server HTTP layer entirely.
+    """
+    for attempt in range(retries):
+        try:
+            return llm.invoke(messages)
+        except Exception as e:
+            error_str = str(e)
+            is_retryable = (
+                "tool_use_failed" in error_str or
+                "503"             in error_str or
+                "over capacity"   in error_str
+            )
+            if is_retryable and attempt < retries - 1:
+                wait = delay * (2 ** attempt)
+                logger.warning("Retrying tool-calling LLM invoke (%d/%d) in %ds", attempt + 1, retries, wait)
+                time.sleep(wait)
+                continue
+            raise
 
 def create_llm_service() -> BaseLLMService:
     if LLM_SERVICE == "groq":

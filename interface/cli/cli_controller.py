@@ -1,7 +1,6 @@
 import os
 import shutil
 from utils.logger import get_logger
-from langgraph.types import Command
 
 logger = get_logger(__name__)
 
@@ -10,14 +9,12 @@ class CLIInterface:
         self.config = container.config
         self.speaker = container.speaker
         self.is_awake = True
-        
-        # CLI builds its own graph (no mode parameter needed)
-        self.graph = container.assistant.graph
+        self.assistant = container.assistant
 
     def _cleanup_session(self):
         """Delete all contents of the session store directory."""
         session_store_dir = "session_store"  # adjust path if needed
-        
+
         try:
             if not os.path.exists(session_store_dir):
                 return
@@ -58,27 +55,22 @@ class CLIInterface:
                     break
 
                 if self.is_awake:
-                    config={"configurable": {"thread_id": "session-001", "recursion_limit": 10}}
-                    result = self.graph.invoke(
-                        input={"query": query},
-                        config=config,
-                    )
+                    result = self.assistant.run(query, thread_id="session-001")
 
-                    # Human-in-the-loop: graph paused on interrupt() — show the
-                    # question, resume with the user's answer. Loop, because the
-                    # resumed run may pause again (e.g. user edits, LLM retries).
-                    while result.get("__interrupt__"):
-                        payload = result["__interrupt__"][0].value
-                        print(f"Karen: {payload.get('question', 'Approve this action? (yes/no)')}")
+                    # Human-in-the-loop: assistant.run() paused on an interrupt —
+                    # show the question, resume with the user's answer. Loop,
+                    # because the resumed run may pause again (e.g. LLM asks twice).
+                    while result["pending"]:
+                        print(f"Karen: {result['question']}")
                         answer = input("User: ")
-                        result = self.graph.invoke(Command(resume=answer), config=config)
+                        result = self.assistant.run(answer, thread_id="session-001")
 
-                    response = result.get("response")
-                    route = result.get("route", "conversation")
+                    response = result["response"]
+                    route = result["route"]
                     # Conversation responses are printed by Speaker.speak().
                     # Action responses (reminders etc.) never go through speak_node,
                     # so the CLI must print them directly.
-                    if response and (not self.speaker or route in ("reminder", "action", "research", "general_action", "mcp_status", "email", "music")):
+                    if response and (not self.speaker or route != "conversation"):
                         print(f"Karen: {response}")
 
         except KeyboardInterrupt:
