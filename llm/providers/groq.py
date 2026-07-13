@@ -12,7 +12,14 @@ class Groq:
         super().__init__()
         self.api_key = GROQ_API_KEY
 
-    def speech_to_text(self, audio_bytes: bytes, options: dict):
+    def speech_to_text(
+        self,
+        audio_bytes: bytes,
+        options: dict = None,
+        filename: str = "audio.wav",
+        content_type: str = "audio/wav",
+    ):
+        options = options or {}
         if not audio_bytes:
             return {
                 "success": False,
@@ -27,8 +34,11 @@ class Groq:
             "prompt": options.get("prompt", "")
         }
 
+        # Default filename/content_type is WAV to match speech_recognition's
+        # AudioData.get_wav_data() — pass different values for other sources
+        # (e.g. a browser upload sending webm).
         files = {
-            "file": ("audio.webm", audio_bytes, "audio/webm")
+            "file": (filename, audio_bytes, content_type)
         }
 
         data = {

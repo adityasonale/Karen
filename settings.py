@@ -86,6 +86,12 @@ VOICE = {
     engine: engine_config,   # e.g. VOICE["pocket"]["wav_file_path"]
 }
 
+# "sr" (SpeechRecognition/Google, free) or "groq" (whisper-large-v3, more accurate)
+STT_SERVICE = cfg.get("stt_service", "sr")
+
+# "voice" (mic via Listen()) or "text" (typed input(), for testing)
+INPUT_MODE = cfg.get("input_mode", "voice")
+
 VERONICA_API_KEY = os.environ.get("VERONICA_API_KEY")
 
 # ---------------------------------------------------------------------------

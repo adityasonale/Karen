@@ -1,5 +1,7 @@
 import os
 import shutil
+from modules.speech_recognition_module import Listen
+from settings import INPUT_MODE
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -10,6 +12,11 @@ class CLIInterface:
         self.speaker = container.speaker
         self.is_awake = True
         self.assistant = container.assistant
+
+    def _get_input(self) -> str:
+        if INPUT_MODE == "text":
+            return input("User: ")
+        return Listen()
 
     def _cleanup_session(self):
         """Delete all contents of the session store directory."""
@@ -36,7 +43,7 @@ class CLIInterface:
 
         try:
             while True:
-                query = input("User: ")
+                query = self._get_input()
 
                 if query == "":
                     continue
@@ -62,7 +69,9 @@ class CLIInterface:
                     # because the resumed run may pause again (e.g. LLM asks twice).
                     while result["pending"]:
                         print(f"Karen: {result['question']}")
-                        answer = input("User: ")
+                        answer = self._get_input()
+                        if not answer:
+                            continue
                         result = self.assistant.run(answer, thread_id="session-001")
 
                     response = result["response"]

@@ -108,7 +108,11 @@ personas:
       voice_index: 1
       rate: 180
 
-speak: false
+speak: true
+
+stt_service: "sr"  # "sr" (free, SpeechRecognition/Google) or "groq" (whisper-large-v3, more accurate)
+
+input_mode: "voice"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 
 mcp_servers:
   - name: veronica
