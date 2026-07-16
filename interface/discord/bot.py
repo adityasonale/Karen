@@ -58,7 +58,7 @@ class DiscordBot:
 
         except Exception as e:
             logger.error("Error handling Discord message: %s", e, exc_info=True)
-            await message.channel.send("Oops! Something went wrong.")
+            await message.channel.send("That one slipped past me, Boss — go ahead and try again.")
 
     def run(self):
         self.client.run(DISCORD_BOT_TOKEN)

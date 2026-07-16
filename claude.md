@@ -31,6 +31,7 @@ Karen/
 │   └── agents/
 │       ├── __init__.py             # Exports all agents
 │       ├── agents.md               # Per-agent architecture reference (nodes, state fields, gotchas)
+│       ├── base.py                 # AgentBase: shared should_continue/extract_response/retry for ReAct agents
 │       ├── router.py               # RouterAgent: binary LLM call → "conversation" or "action"
 │       ├── supervisor.py           # SupervisorAgent: memory-aware action classifier (agents from config.yaml)
 │       ├── conversation.py         # ConversationAgent: hybrid RAG + memory + LLM + speak/return
@@ -44,7 +45,7 @@ Karen/
 ├── llm/
 │   ├── llm_client.py               # HTTP client → calls llm_server
 │   ├── llm_server.py               # FastAPI server exposing /llm endpoint
-│   ├── llm_service.py              # Factory: GroqService / LocalService + create_chat_model()
+│   ├── llm_service.py              # Factory: GroqService / LocalService + create_chat_model() + invoke_with_tools()
 │   ├── local/
 │   │   ├── chains.py               # LangChain RunnableSequence chains
 │   │   └── custom_llm.py           # Custom HuggingFace LLM wrapper
@@ -56,7 +57,7 @@ Karen/
 │   │   └── _eve.py                 # Affectionate, expressive persona
 │   └── providers/
 │       ├── base.py                 # BaseLLMService abstract class
-│       ├── groq.py                 # Groq API client (chat + whisper STT)
+│       ├── groq.py                 # Groq API client (chat + whisper-large-v3 STT, WAV by default)
 │       ├── groq_service.py         # BaseLLMService impl for Groq (handles tool request_type)
 │       └── local_service.py        # BaseLLMService impl for local models
 │
@@ -71,7 +72,7 @@ Karen/
 │   └── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
 ├── modules/
 │   ├── response_module.py          # Speaker (TTS) — prints + speaks
-│   └── speech_recognition_module.py
+│   └── speech_recognition_module.py # Listen(): mic capture + STT_SERVICE-selected transcription ("sr" or "groq")
 ├── tools/
 │   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
 │   ├── interaction_tools.py        # ask_user (@tool, dummy — intercepted by ask_node, never executes)
@@ -167,9 +168,9 @@ tools → agent (loop back)
   ToolMessage result. Keeps clarification **inside the run** — no router re-classification of
   short replies (the bug the reminder agent still has)
 - `confirm`/`ask` have **no static out-edges** — they route via `Command(goto=...)`
-- Both interrupts surface through `graph.invoke()` returning `__interrupt__`; the CLI resume
-  loop (`while result.get("__interrupt__")` → `invoke(Command(resume=answer))`) handles any
-  number of pauses, from any agent — written once, reusable by future HITL agents
+- Both interrupts surface through `graph.invoke()` returning `__interrupt__`; `VirtualAssistant.run()`
+  detects and resumes this (see "Interface unification" below) — every interface (CLI/Discord/API)
+  gets this for free, no interface-specific interrupt handling needed for any future HITL agent
 
 ### mcp_status_node — single node, no ReAct loop
 `MCPStatusAgent.check_node` pings the MCP server's `ping` tool **live, on demand** when the
@@ -329,17 +330,26 @@ query) when generating. Flow inside `store_node`:
   Qdrant is single-process)
 
 ### CLI (`interface/cli/cli_controller.py`)
-- Captures graph result: `result = self.graph.invoke(...)`
-- **Interrupt resume loop**: `while result.get("__interrupt__")` → print the interrupt's
-  `question` → `input()` → `graph.invoke(Command(resume=answer), config)` — the human lives in
-  this loop, not inside the graph; a run only returns control by reaching END or interrupting
+- Talks only to `VirtualAssistant.run()` — no `graph.invoke()`, `Command`, or `config` in this
+  file at all anymore (see "Interface unification" below)
+- **Interrupt resume loop**: `while result["pending"]` → print `result["question"]` → get the
+  next input → `assistant.run(answer, thread_id)` — the human lives in this loop, not inside
+  the graph; `run()` internally figures out invoke-vs-resume, CLI just keeps calling it
+- **Per-query try/except**: the `try` wraps only one iteration's query handling, not the whole
+  `while True` loop — a tool error is caught, logged, a "that one slipped past me, Boss" message
+  printed, and the loop continues to the next query. `KeyboardInterrupt` is a `BaseException`
+  (not `Exception`), so it isn't caught here and still exits cleanly via the outer `try` (fixed
+  a real bug: previously any exception anywhere in a query silently ended the whole CLI session,
+  requiring a manual restart)
 - Conversation responses printed by `Speaker.speak()` — CLI stays silent
 - Action responses (reminders etc.) always printed by CLI
-- Graph config: `{"configurable": {"thread_id": "session-001"}}`
-- **Gotcha:** the print-fallback is a hardcoded route whitelist, not "everything non-conversation":
-  `route in ("reminder", "action", "research", "general_action", "mcp_status", "email", "music")` — any
-  new action-side route added to `GraphState.route` must also be added here, or its response
-  will silently never be shown (bit twice already: `mcp_status` then `email`)
+- **Print check is `route != "conversation"`**, not a route whitelist — previously a hardcoded
+  tuple that had to be updated every time a new agent/route was added (bit `mcp_status`, `email`,
+  and `music` in turn); now any new route is handled automatically with zero CLI changes
+- **Input source**: `_get_input()` returns `Listen()` (mic) or `input()` (typed), switched by
+  `settings.INPUT_MODE` (`config.yaml: input_mode`) — `"voice"` default, `"text"` for testing.
+  Used for both the main query loop and the interrupt-answer prompt, so voice mode stays
+  consistent through a HITL confirm/ask exchange too
 
 ---
 
@@ -422,7 +432,7 @@ query) when generating. Flow inside `store_node`:
   MCP section for the ecosystem rationale; `MCPStatusAgent` now pings live on demand
   (constructor takes `mcp_client`, not `health_checker`)
 
-### Step 13 — Routing context + lazy reconnect ✅ DONE / interface unification ⏳ IN PROGRESS
+### Step 13 — Routing context + lazy reconnect ✅ DONE
 - **Lazy MCP reconnect**: `MCPClient.ensure_connected(_sync)` — `MCPStatusAgent` ensures a
   session before pinging, so "Veronica started after Karen" now reports online instead of
   being stuck offline until a Karen restart. Reconnect-on-demand chosen over a background
@@ -438,14 +448,8 @@ query) when generating. Flow inside `store_node`:
 - **Email prompt**: ask_user answers may be literal text OR a description ("write a short
   professional leave application") — LLM instructed to compose from descriptions, not paste
   them verbatim
-- **⏳ Interrupt support across all interfaces** (`VirtualAssistant.run()` unification):
-  planned — move the resume logic into `assistant.run()` using
-  `graph.get_state(config).next` to detect a paused thread (message → `Command(resume=...)`
-  if paused, else new run; return `pending: True` + the question when interrupted).
-  CLI/Discord/API then share one code path. Event-driven interfaces can't loop like the CLI —
-  the conversation itself is the loop. Found along the way: Discord bot and API server pass
-  `config={"thread_id": ...}` without the `configurable` wrapper — checkpointing in those
-  modes is likely broken today; unification fixes it
+- Found along the way: Discord bot and API server passed `config={"thread_id": ...}` without
+  the `configurable` wrapper — checkpointing in those modes was broken. Fixed properly in Step 15.
 
 ### Step 14 — MusicAgent + capability registry ✅ DONE
 - Veronica gained Spotify tools; Karen gained `MusicAgent` (`agents/music.py`) — pure ReAct,
@@ -466,6 +470,89 @@ query) when generating. Flow inside `store_node`:
   and the router's `{capabilities}` rule. `_shared.py` now holds pure templates only
 - Registration points for the new route: config.yaml agents list, `GraphState.route` Literal,
   `action_handler` map, CLI print whitelist (third agent bitten by it), capability registry
+
+### Step 15 — Interface unification (`VirtualAssistant.run()`) ✅ DONE
+- **The problem**: CLI, Discord, and API each reimplemented "invoke vs resume, detect
+  `__interrupt__`, build `config`" independently. Discord/API additionally tracked their own
+  `pending_interrupts: set[thread_id]` by hand, and both had the malformed `config` bug above.
+- **The fix**: `VirtualAssistant.run(query, thread_id) -> dict` is now the single entrypoint
+  every interface calls. It uses `graph.get_state(config).next` to detect whether a thread is
+  currently paused on an interrupt — LangGraph already tracks this, so the three separately
+  hand-rolled `pending_interrupts` trackers were redundant. Returns a stable contract:
+  `{pending, question, response, route}`.
+  ```python
+  state = self.graph.get_state(config)
+  if state.next:
+      result = self.graph.invoke(Command(resume=query), config=config)
+  else:
+      result = self.graph.invoke({"query": query}, config=config)
+  ```
+- **Interfaces became thin adapters** — no `Command`, `config`, or `pending_interrupts` in
+  `cli_controller.py`, `bot.py`, or `server.py` anymore. Each just calls `assistant.run(...)`
+  and branches on `result["pending"]`. A new interface (web chat, Slack, etc.) needs zero
+  LangGraph knowledge to add, and a new HITL agent needs zero interface changes to support.
+- **CLI print check** became `route != "conversation"` instead of a route whitelist (see CLI
+  section above) — same "close the class of bug, not just this instance" reasoning.
+- **Found and fixed along the way**: Discord's `pending_interrupts` check used
+  `if thread_id and self.pending_interrupts:` (checks "is the set non-empty at all", not "is
+  *this* thread_id in it") — harmless today only because `thread_id` is a single hardcoded
+  value for everyone; would have misfired under per-user thread_ids. Fixed to
+  `if thread_id in self.pending_interrupts:` — moot now since this step removed the set
+  entirely, but the bug class (truthy-check vs membership-check) is worth remembering.
+
+### Step 16 — Shared ReAct plumbing (`AgentBase`) ✅ DONE
+- `ReminderAgent`, `MusicAgent`, `EmailAgent` had byte-for-byte identical `should_continue`,
+  `extract_response`, and `_invoke_with_retry` — new `orchestrator/agents/base.py: AgentBase`
+  holds all three; each agent now subclasses it and keeps only its own `agent_node`
+  (`EmailAgent` also overrides `should_continue` for its extra `ask` branch)
+- `_invoke_with_retry`'s actual retry loop moved one layer further, into
+  `llm/llm_service.py: invoke_with_tools()` — mirrors `get_llm_response()`'s role (the
+  HTTP-mediated invocation path) but for the direct in-process tool-calling path. `AgentBase`'s
+  method is now a one-line pass-through. Rationale: `create_chat_model()` (construction) and
+  `_invoke_with_retry()` (invocation) of the same object were split across two unrelated
+  packages (`llm/` vs `orchestrator/agents/`) for no good reason
+  - **Not** routed through `llm_server`/`get_llm_response()` itself — tool-calling needs the
+    full `BaseChatModel` interface (`bind_tools`, message history, `.tool_calls`), a
+    fundamentally different shape than that function's flat string-in/string-out contract, and
+    would add a network hop per ReAct turn for no benefit (`llm_server` exists to isolate heavy
+    local-model loading, which doesn't apply to Groq)
+  - Retry log lost the per-agent class-name tag (`[EmailAgent] Retrying...` → generic
+    `"Retrying tool-calling LLM invoke..."`) as the cost of being a standalone function
+
+### Step 17 — Voice input ✅ DONE
+- `modules/speech_recognition_module.py: Listen()` — was written early but never wired to
+  anything; now the CLI's actual input source (`INPUT_MODE` setting, see CLI section)
+- **STT engine switch**: `config.yaml: stt_service` — `"sr"` (free, `speech_recognition`'s
+  `recognize_google`) or `"groq"` (`whisper-large-v3`, meaningfully more accurate, reuses the
+  existing `GROQ_API_KEY`). Audio *capture* (mic energy-threshold auto-start, silence
+  auto-stop) is identical either way; only the final transcription call differs
+- **Bug found along the way**: `Groq.speech_to_text()` (`llm/providers/groq.py`) hardcoded
+  `("audio.webm", audio_bytes, "audio/webm")` for the upload — but `speech_recognition`'s
+  `AudioData.get_wav_data()` produces WAV, not webm. Was unused until now, so no callers broke;
+  fixed by defaulting `filename`/`content_type` to WAV (still overridable for other sources)
+- **Debugging note, not a design decision**: hit repeated `UnknownValueError` (recognizer heard
+  audio but couldn't transcribe it) even with `recognize.adjust_for_ambient_noise()` added.
+  Diagnosed by saving `audio.get_wav_data()` to `session_store/debug_audio.wav` and listening
+  to it — confirmed capture was clean, meaning the free `recognize_google` engine itself was
+  the weak link, not the mic/environment. Switching `stt_service: "groq"` was the actual fix
+- No wake-word / no button by design — mic auto-starts on speech via energy threshold, no
+  gating beyond the existing `wakeup_commands`/`sleep_commands` (which already work unchanged
+  on transcribed text, since the graph only ever sees a plain query string regardless of source)
+
+### Step 18 — Error resilience + info-disclosure fixes ✅ DONE
+- **CLI crash resilience**: the `try/except` wrapped the *entire* `while True` loop — one
+  uncaught exception (e.g. a tool error) ended the whole CLI session, requiring a manual
+  restart. Moved to wrap only the per-query body (see CLI section above)
+- **API error detail leak**: `/chat`'s except block did `raise HTTPException(..., detail=str(e))`
+  — sent the raw exception text straight back to the caller, potentially leaking tool names,
+  arguments, file paths. Fixed to log the full exception + traceback server-side
+  (`logger.error(..., exc_info=True)`) and return a generic `"Something went wrong processing
+  your request."` instead — full detail stays in `logs/karen.log`, nothing internal leaves
+  the process. Discord/API's own crash resilience (per-message/per-request try/except) already
+  existed before this session — only CLI lacked the structural isolation, since it's a single
+  blocking loop with no framework underneath giving it that for free
+- Error messages standardized to match Karen's voice ("That one slipped past me, Boss — go
+  ahead and try again.") across CLI and Discord instead of a generic string
 
 ---
 
@@ -617,8 +704,8 @@ mcp_servers:
 - **API mode notification**: Webhook not yet implemented
 - **Multi-turn reminder routing**: Short replies (e.g. "10 pm") may not route back to reminder agent correctly — fix: port `EmailAgent`'s `ask_node` + `ask_user` pattern to `ReminderAgent` (identical mechanics, CLI already handles the interrupts)
 - **Veronica-genuinely-offline guardrail (deferred — "not clean architecture, later")**: if Veronica is down at startup, `EmailAgent`'s `tools` list is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's an LLM-judgment instruction, not a hard guarantee. (Note: this is distinct from the *name-mismatch* bug that produced the same-looking Groq 400 error — that one's fixed, see Resolved section.) Per-agent health checks were rejected as leaking infrastructure into agents; design a routing-level or generic tool-availability solution instead
-- **CLI crash resilience (deferred)**: `try/except` wraps the whole `while True` loop, so one failed query kills the session — should wrap per-query instead
 - **Event-driven interrupt hijack**: an unrelated message on a paused Discord/API thread gets consumed as the interrupt answer (confirm reads it as a decline — safe but surprising). Escape hatch ("cancel", or timeout) not designed yet
+- **Production checkpointer still `InMemorySaver`**: discussed switching to a Redis-backed checkpointer (Redis is already running for Celery, so no new infra needed) — not yet implemented. Real cost: a Karen restart (including every CI/CD auto-redeploy) silently drops any in-flight interrupt (e.g. a pending email confirmation) or ReAct loop; the user's next reply just starts a fresh query instead of resuming. Long-term memory (Qdrant) is unaffected — this is purely in-flight graph state
 - **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`
@@ -641,8 +728,17 @@ mcp_servers:
 - **Continuous inbox monitoring**: not built — would be a background poller + cache (like the
   removed `MCPHealthChecker` was), not a graph node, since there's no user query to trigger on
 
-### Resolved this session (MCP status check + EmailAgent)
+### Resolved — MCP status check + EmailAgent (early session)
 - ~~MCP agent routing~~ — `mcp_status` and `email` routes now wired end-to-end (router → supervisor → action_handler → dedicated node/subgraph)
 - ~~MCP tools not bound to LLM~~ — `EmailAgent` binds `container.mcp_tools` (filtered) via `llm.bind_tools()`
 - ~~`action_handler` only routes to `reminder_graph`~~ — now also routes `research`, `mcp_status`, `email`
 - ~~Veronica not yet built~~ — connected via SSE at `http://localhost:8200/sse`, exposes `ping` and `send_emails`
+
+### Resolved — interface unification, agent cleanup, voice, resilience (this session)
+- ~~Interrupts only work in CLI mode~~ — `VirtualAssistant.run()` unification (Step 15); Discord/API get interrupt support for free
+- ~~Malformed `config` in Discord/API~~ — both now use `{"configurable": {...}}` via `assistant.run()`, not hand-rolled
+- ~~Duplicated ReAct plumbing~~ — `AgentBase` (Step 16)
+- ~~Voice input never wired~~ — `Listen()` now the CLI's actual input source (Step 17)
+- ~~`Groq.speech_to_text()` hardcoded webm~~ — defaults to WAV, matching `speech_recognition`'s actual output
+- ~~CLI crash on any tool error~~ — per-query try/except (Step 18)
+- ~~API leaked raw exception text to callers~~ — generic message + server-side logging (Step 18)

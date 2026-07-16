@@ -2,6 +2,20 @@
 
 ---
 
+## AgentBase (`base.py`)
+
+**Not an agent itself** — shared base class for the ReAct agents (`ReminderAgent`, `MusicAgent`,
+`EmailAgent`). Holds `should_continue`, `extract_response`, and `_invoke_with_retry` (a thin
+pass-through to `llm/llm_service.py: invoke_with_tools()`), since these three were byte-for-byte
+identical across all three agents. Each subclass keeps only its own `agent_node` (the
+prompt-seeding logic differs per agent); `EmailAgent` also overrides `should_continue` for its
+extra `ask` branch.
+
+To add a new ReAct agent: subclass `AgentBase`, write `agent_node`, done — `should_continue`/
+`extract_response`/retry come for free unless you need to override them.
+
+---
+
 ## ResearchAgent
 
 **Architecture:** Plan-and-Execute (hybrid — deterministic execution, LLM-driven early exit)
@@ -112,12 +126,12 @@ tools → agent (loop back)
 **Prompts:** `karenEmailAgentSystem` (`llm/prompts/_shared.py`) — tells the LLM to call `ask_user` for missing info instead of inventing values, and that `to` must be a real email address. Tool docstrings and tool *return values* are LLM-facing prompt text too — write them as instructions.
 
 **Gotchas:**
-- Tool name is `send_emails` (plural) on Veronica's side → namespaced as `veronica__send_emails` by the MCP adapter — easy to typo as `send_email`
+- Tool name is `send_emails` (plural) on Veronica's side → namespaced as `veronica__send_emails` by the MCP adapter. The prompt must use this exact namespaced name — it originally said just `send_emails`, which the LLM sometimes followed instead of the correct schema name (models usually follow the real tool schema over prompt prose, but not always), producing `tool_use_failed: attempted to call tool 'send_emails' which was not in request.tools`. Fixed by correcting the prompt string; still hardcoded, so it'll go stale again if Veronica's server name in `config.yaml` ever changes
 - `should_continue` checks `tool_calls[0]["name"]` — `tool_calls` is a **list of dicts**; comparing the list itself to a string silently never matches (bit us: ask_user calls fell through to `confirm`, which rendered `To: ?` from `{"question": ...}` args)
 - The interrupted node **re-runs from the top** on resume — everything before `interrupt()` must be side-effect-free
 - Every `tool_call` must eventually get a `ToolMessage` with the matching `tool_call_id`, or the next Groq call 400s — that's why decline paths inject a refusal ToolMessage instead of just looping back
 - Interrupt Q&A never reaches episodic/semantic memory (`store_memory` runs once at END, reads only `query`/`response`) — the final LLM reply should summarize what was sent so memory captures the content
-- If Veronica is offline at startup, the tools list is empty but the prompt still mentions `send_emails` → the LLM eventually calls the unbound tool → Groq 400 `tool_use_failed` → crash. Guardrail deferred (per-agent health checks rejected as unclean; needs a routing-level design)
+- If Veronica is genuinely offline at startup, `tools` is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's LLM judgment, not a hard guarantee. Guardrail deferred (per-agent health checks rejected as unclean; needs a routing-level design). This is distinct from the name-mismatch bug above — that one's a code fix, already resolved; this one's an availability edge case, still open
 - Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
 - Future email features (reading inbox) should be added as more tools on this same agent, not a new agent — mirrors `ReminderAgent`'s 4-tools-one-route pattern
 - Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem, not a ReAct agent (no query to trigger a graph invocation)

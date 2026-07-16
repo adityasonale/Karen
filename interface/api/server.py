@@ -54,7 +54,8 @@ class APIInterface:
                     question=result["question"],
                 )
             except Exception as e:
-                raise HTTPException(status_code=500, detail=str(e))
+                logger.error("Error handling /chat request (thread_id=%s): %s", request.thread_id, e, exc_info=True)
+                raise HTTPException(status_code=500, detail="Something went wrong processing your request.")
 
         @app.get("/health")
         async def health():

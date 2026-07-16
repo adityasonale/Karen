@@ -43,50 +43,57 @@ class CLIInterface:
 
         try:
             while True:
-                query = self._get_input()
+                # Per-query try/except: a tool error or unexpected exception
+                # anywhere in handling this one query is caught here and the
+                # loop continues — it must not kill the whole CLI session.
+                # KeyboardInterrupt is a BaseException, not Exception, so it
+                # isn't caught here and still exits the loop via the outer try.
+                try:
+                    query = self._get_input()
 
-                if query == "":
-                    continue
+                    if query == "":
+                        continue
 
-                elif query.lower() in self.config['wakeup_commands']:
-                    self.is_awake = True
-                    self.speaker.speak("Now awake!")
-                    continue
+                    elif query.lower() in self.config['wakeup_commands']:
+                        self.is_awake = True
+                        self.speaker.speak("Now awake!")
+                        continue
 
-                elif query.lower() in self.config['sleep_commands']:
-                    self.is_awake = False
-                    self.speaker.speak("Going to sleep")
+                    elif query.lower() in self.config['sleep_commands']:
+                        self.is_awake = False
+                        self.speaker.speak("Going to sleep")
 
-                elif self.is_awake and query.lower() in ['exit', 'quit']:
-                    logger.info("Exiting Karen.")
-                    break
+                    elif self.is_awake and query.lower() in ['exit', 'quit']:
+                        logger.info("Exiting Karen.")
+                        break
 
-                if self.is_awake:
-                    result = self.assistant.run(query, thread_id="session-001")
+                    if self.is_awake:
+                        result = self.assistant.run(query, thread_id="session-001")
 
-                    # Human-in-the-loop: assistant.run() paused on an interrupt —
-                    # show the question, resume with the user's answer. Loop,
-                    # because the resumed run may pause again (e.g. LLM asks twice).
-                    while result["pending"]:
-                        print(f"Karen: {result['question']}")
-                        answer = self._get_input()
-                        if not answer:
-                            continue
-                        result = self.assistant.run(answer, thread_id="session-001")
+                        # Human-in-the-loop: assistant.run() paused on an interrupt —
+                        # show the question, resume with the user's answer. Loop,
+                        # because the resumed run may pause again (e.g. LLM asks twice).
+                        while result["pending"]:
+                            print(f"Karen: {result['question']}")
+                            answer = self._get_input()
+                            if not answer:
+                                continue
+                            result = self.assistant.run(answer, thread_id="session-001")
 
-                    response = result["response"]
-                    route = result["route"]
-                    # Conversation responses are printed by Speaker.speak().
-                    # Action responses (reminders etc.) never go through speak_node,
-                    # so the CLI must print them directly.
-                    if response and (not self.speaker or route != "conversation"):
-                        print(f"Karen: {response}")
+                        response = result["response"]
+                        route = result["route"]
+                        # Conversation responses are printed by Speaker.speak().
+                        # Action responses (reminders etc.) never go through speak_node,
+                        # so the CLI must print them directly.
+                        if response and (not self.speaker or route != "conversation"):
+                            print(f"Karen: {response}")
+
+                except Exception as e:
+                    logger.error("Error handling query: %s", e, exc_info=True)
+                    print("Karen: Tool call failed Boss.")
 
         except KeyboardInterrupt:
             logger.info("Interrupted by user.")
-
-        except Exception as e:
-            logger.error("Unhandled error in CLI loop: %s", e, exc_info=True)
 
         finally:
             self._cleanup_session()  # Runs once — on break, exception, or Ctrl+C
