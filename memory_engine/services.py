@@ -2,7 +2,7 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
-from settings import SHORT_TERM_MEM
+from settings import SHORT_TERM_MEM, LONG_TERM_MEM
 
 from .storage import QdrantVectorStore
 from embedding_engine.services import EmbeddingServices
@@ -47,16 +47,26 @@ class MemoryEngine:
 
     # ── Long-term ───────────────────────────────────────────────────────────
 
-    def query_long_term(self, query_text, k=5, memory_type="all"):
+    def query_long_term(self, query_text,
+                        semantic_k=LONG_TERM_MEM.get("semantic_k", 5),
+                        episodic_k=LONG_TERM_MEM.get("episodic_k", 5),
+                        min_score=LONG_TERM_MEM.get("min_score", 0.35),
+                        memory_type="all"):
         try:
             embedding = self.embedding_service.get_embeddings(query_text)
             results = []
-            if memory_type in ("episodic", "all"):
-                results.extend(self.episodic_store.search(embedding, k=k))
             if memory_type in ("semantic", "all"):
-                results.extend(self.semantic_store.search(embedding, k=k))
-            results.sort(key=lambda x: x['score'], reverse=True)
-            return results[:k]
+                for r in self.semantic_store.search(embedding, k=semantic_k):
+                    r["source"] = "semantic"
+                    results.append(r)
+            if memory_type in ("episodic", "all"):
+                for r in self.episodic_store.search(embedding, k=episodic_k):
+                    r["source"] = "episodic"
+                    results.append(r)
+            
+            # relevance floor — drop weak hits instead of padding the prompt with noise
+            results = [r for r in results if r.get("score", 0) >= min_score]
+            return results
         except Exception as e:
             print(f"[MemoryEngine] Error querying long-term memory: {e}")
             return []

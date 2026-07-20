@@ -43,15 +43,25 @@ class ConversationAgent:
             if short_term:
                 memory_parts.append(f"Recent conversation:\n{short_term}")
 
-        long_term_results = self.memory_engine.query_long_term(state['query'], k=3)
+        long_term_results = self.memory_engine.query_long_term(state['query'])
         if long_term_results:
-            long_term_texts = [
-                r['metadata'].get('text', '')
+            # Semantic (durable facts) and episodic (past exchanges) are labelled
+            # distinctly so the LLM can tell "what's true about the user" from
+            # "what was said once". Content lives under different metadata keys.
+            facts = [
+                r['metadata']['fact']
                 for r in long_term_results
-                if r['metadata'].get('text')
+                if r.get('source') == 'semantic' and r['metadata'].get('fact')
             ]
-            if long_term_texts:
-                memory_parts.append("Relevant past context:\n" + "\n".join(long_term_texts))
+            past = [
+                r['metadata']['text']
+                for r in long_term_results
+                if r.get('source') == 'episodic' and r['metadata'].get('text')
+            ]
+            if facts:
+                memory_parts.append("Known facts about the user:\n" + "\n".join(facts))
+            if past:
+                memory_parts.append("Relevant past conversation:\n" + "\n".join(past))
 
         memory_content = "\n\n".join(memory_parts)
 

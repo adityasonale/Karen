@@ -53,6 +53,7 @@ LOCAL_MODEL = cfg["local_model"]
 ##################################
 
 SHORT_TERM_MEM = cfg['short_term_memory']
+LONG_TERM_MEM = cfg['long_term_memory']
 
 ###################
 # Celery SETTINGS #
