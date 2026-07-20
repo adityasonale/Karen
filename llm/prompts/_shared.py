@@ -44,7 +44,11 @@ Return the single word only. No punctuation. No explanation.
 ##################
 # Picks the specific agent for an action route. Agent list comes from config.yaml.
 
-karenSupervisorSystem = "You are an action classifier. Return only the agent name, nothing else."
+karenSupervisorSystem = (
+    "You are an action planner. You break the user's request into an ordered list of "
+    "steps, each naming one agent and the specific sub-task it should handle. "
+    "Return ONLY a JSON array of {\"agent\", \"task\"} objects."
+)
 
 karenSupervisor = """
 User query:
@@ -53,11 +57,29 @@ User query:
 Recent conversation:
 {memory}
 
-The user wants to perform an action. Classify which agent should handle it.
+The user wants to perform one or more actions. Break the request into steps. Each step
+names one agent and the specific part of the request that agent should handle.
+
 Available agents:
 {agents}
 
-Return ONLY the agent name. No punctuation. No explanation.
+Rules:
+- Return ONLY a JSON array of objects, each with "agent" and "task", in run order.
+- "agent" must be exactly one of the agent names listed above.
+- "task" is the slice of the user's request for that agent — phrased on its own so the
+  agent needs no other context. Split the request so each agent only gets its own part.
+- Use the Recent conversation to resolve references (e.g. "it", "that", "again") and route
+  follow-ups to the same agent that handled the earlier request.
+- Most requests need exactly one step, e.g.
+  [{{"agent": "music", "task": "play some jazz"}}]
+- If the request clearly contains several distinct tasks, use one step per task, e.g.
+  [{{"agent": "reminder", "task": "remind me to go for a run at 5:40pm"}},
+   {{"agent": "research", "task": "tell me about Guts from Berserk"}}]
+- Steps run in order and each step receives earlier steps' outputs. Put producers before
+  consumers, and phrase a later step's task assuming the earlier output is available
+  (e.g. "email the research findings to X" after a research step).
+
+Return only the JSON array.
 """
 
 #####################################

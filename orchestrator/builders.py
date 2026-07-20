@@ -54,16 +54,27 @@ class GraphBuilder:
         builder.set_entry_point("router")
         builder.add_edge("router", "supervisor")
 
+        def supervisor_branch(state):
+            route = state.get("route", "conversation")
+            if route == "conversation":
+                return "conversation"
+            if route == "complete":
+                return "complete"
+            return "action"
+
         builder.add_conditional_edges(
             "supervisor",
-            lambda state: "conversation" if state.get("route", "conversation") == "conversation" else "action",
+            supervisor_branch,
             {
-                "conversation":   "conversation_graph",
-                "action":         "action_handler",
+                "conversation": "conversation_graph",
+                "complete":     "store_memory",
+                "action":       "action_handler",
             }
         )
 
-        builder.add_edge("action_handler",    "store_memory")
+        # Loop: after an agent runs, control returns to the supervisor, which
+        # dispatches the next planned agent or routes to "complete" → store_memory.
+        builder.add_edge("action_handler",     "supervisor")
         builder.add_edge("conversation_graph", "store_memory")
         builder.add_edge("store_memory", END)
 

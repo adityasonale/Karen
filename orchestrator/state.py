@@ -9,12 +9,18 @@ class GraphState(TypedDict, total=False):
     context: str
     content: str
     response: str
-    route: Literal["conversation", "action", "reminder", "research", "general_action", "mcp_status", "email", "music"]
+    route: Literal["conversation", "action", "reminder", "research", "general_action", "mcp_status", "email", "music", "complete"]
     score_info: List[Tuple[float, str]]
     thread_id: str
     memory: List[Tuple[str, str]]
     reminder: dict
     messages: Annotated[list[BaseMessage], add_messages]
+    
+    plan: List[dict]          # remaining steps: [{"agent": str, "task": str}, ...]
+    agent_results: List[str]
+    loop_count: int
+    original_query: str       # the full user request, preserved while per-agent
+                              # sub-tasks temporarily overwrite `query` during the loop
 
 class ResearchState(TypedDict):
     # ---- Required at initialisation ----

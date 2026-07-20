@@ -53,7 +53,11 @@ class VirtualAssistant:
         interfaces never need to know about Command, config, or checkpointing —
         they just pass text in and get {pending, question, response, route} back.
         """
-        config = {"configurable": {"thread_id": thread_id, "recursion_limit": 10}}
+        # recursion_limit is read at the config top level (not under
+        # "configurable"). Raised from the old 10 because the supervisor loop
+        # adds a supervisor+action_handler round-trip per planned agent; the
+        # real bound on planned steps is _MAX_STEPS in SupervisorAgent.
+        config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 25}
 
         state = self.graph.get_state(config)
         if state.next:

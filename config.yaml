@@ -36,8 +36,8 @@ deepseek_r1:
   temperature: 0.7
 
 minilm:
-  # model_path: D:\vs code\python\models\LLMs\all-MiniLM-L6-v2
-  model_path: /Users/adityasonale/Batcave/models/embedding/all-MiniLM-L6-v2
+  model_path: D:\vs code\python\models\LLMs\all-MiniLM-L6-v2
+  # model_path: /Users/adityasonale/Batcave/models/embedding/all-MiniLM-L6-v2
   embedding_dim: 384
 
 similarity_threshold: 0.3
@@ -64,8 +64,8 @@ hybrid_search:
 
 reranker:
   enabled: true
-  # model: D:\vs code\python\models\cross-encoder\ms-marco-MiniLM-L6-v2
-  model: /Users/adityasonale/Batcave/models/embedding/ms-marco-MiniLM-L6-v2
+  model: D:\vs code\python\models\cross-encoder\ms-marco-MiniLM-L6-v2
+  # model: /Users/adityasonale/Batcave/models/embedding/ms-marco-MiniLM-L6-v2
 
 debug: true
 # Available llm services: "local", "groq"

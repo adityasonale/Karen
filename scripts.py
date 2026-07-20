@@ -1,12 +1,14 @@
 """
 Test functions for inspecting Karen's internals.
 
-Run from the project root (Karen must not be running — the file-based
-Qdrant store allows only one process at a time):
+Run from the project root. The memory commands read the file-based Qdrant
+store, so Karen must NOT be running for those (single-process). The reminders
+command reads SQLite (data/karen.db) and is safe to run any time:
 
     python scripts.py episodic      # print episodic memory
     python scripts.py semantic      # print semantic memory
-    python scripts.py memory        # print both
+    python scripts.py memory        # print both memory stores
+    python scripts.py reminders     # print reminders from the database
 """
 
 import sys
@@ -71,11 +73,51 @@ def print_semantic_memory(client: QdrantClient = None):
     print()
 
 
+def print_reminders():
+    """Print every reminder in the database (SQLite), newest due first."""
+    from datetime import timezone
+    from dateutil.tz import tzlocal
+    from database.database import SessionLocal
+    from database.models import Reminder
+
+    db = SessionLocal()
+    try:
+        reminders = db.query(Reminder).order_by(Reminder.due_at.desc()).all()
+        print("=" * 60)
+        print(f"REMINDERS — {len(reminders)} total")
+        print("=" * 60)
+
+        for r in reminders:
+            if r.is_deleted:
+                status = "deleted"
+            elif r.is_done:
+                status = "done"
+            else:
+                status = "pending"
+
+            # due_at is stored as UTC; show it converted to local time too.
+            local = ""
+            if r.due_at is not None:
+                aware = r.due_at.replace(tzinfo=timezone.utc) if r.due_at.tzinfo is None else r.due_at
+                local = aware.astimezone(tzlocal()).strftime("%Y-%m-%d %I:%M %p")
+
+            print(f"\n[{r.id}] {r.title}  ({status})")
+            if r.description:
+                print(f"    {r.description}")
+            print(f"    due: {r.due_at} UTC  ->  {local} local")
+        print()
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else "memory"
-    client = _get_client()
 
-    if target in ("episodic", "memory"):
-        print_episodic_memory(client)
-    if target in ("semantic", "memory"):
-        print_semantic_memory(client)
+    if target == "reminders":
+        print_reminders()
+    else:
+        client = _get_client()
+        if target in ("episodic", "memory"):
+            print_episodic_memory(client)
+        if target in ("semantic", "memory"):
+            print_semantic_memory(client)
