@@ -53,11 +53,13 @@ supervisor → search → supervisor → ... → synthesize
 
 **State Diagram:**
 ```mermaid
+%%{init: {'state': {'nodeSpacing': 100, 'rankSpacing': 100}}}%%
 stateDiagram-v2
+    direction LR
     [*] --> Supervisor
-    Supervisor --> Search: decision == "search"
-    Search --> Supervisor: notes appended, iteration++
-    Supervisor --> Synthesize: decision == "synthesize"
+    Supervisor --> Search: search
+    Search --> Supervisor: notes++
+    Supervisor --> Synthesize: synthesize
     Synthesize --> [*]
 ```
 
@@ -95,10 +97,12 @@ check_node → END
 
 **State Diagram:**
 ```mermaid
+%%{init: {'state': {'nodeSpacing': 100, 'rankSpacing': 100}}}%%
 stateDiagram-v2
+    direction LR
     [*] --> CheckNode
-    CheckNode --> Online: ping succeeds
-    CheckNode --> Offline: ping raises (no session / dead / hung)
+    CheckNode --> Online: ping ok
+    CheckNode --> Offline: ping raises
     Online --> [*]
     Offline --> [*]
 ```
@@ -145,17 +149,20 @@ tools → agent (loop back)
 
 **State Diagram:**
 ```mermaid
+%%{init: {'state': {'nodeSpacing': 120, 'rankSpacing': 120}}}%%
 stateDiagram-v2
+    direction LR
     [*] --> Agent
-    Agent --> Ask: should_continue == "ask" (ask_user tool_call)
-    Agent --> Confirm: should_continue == "tools" (send_emails tool_call)
-    Agent --> Extract: should_continue == "end" (plain text)
-    Ask --> Agent: interrupt() answered, Command(goto="agent")
-    Confirm --> Tools: approved, Command(goto="tools")
-    Confirm --> Agent: declined, Command(goto="agent")
-    Tools --> Agent: tool result appended
+    Agent --> Ask: ask_user call
+    Agent --> Confirm: send tool_call
+    Agent --> Extract: plain text
+    Ask --> Agent: answered
+    Confirm --> Tools: approved
+    Confirm --> Agent: declined
+    Tools --> Agent: result
     Extract --> [*]
 ```
+(full detail on each transition is in the Flow/Nodes text above — the diagram is deliberately terse to avoid overlapping edge labels)
 
 **Prompts:** `karenEmailAgentSystem` (`llm/prompts/_shared.py`) — tells the LLM to call `ask_user` for missing info instead of inventing values, and that `to` must be a real email address. Tool docstrings and tool *return values* are LLM-facing prompt text too — write them as instructions.
 
@@ -208,14 +215,15 @@ action_handler ─────┘
 
 **State Diagram:**
 ```mermaid
+%%{init: {'state': {'nodeSpacing': 100, 'rankSpacing': 100}}}%%
 stateDiagram-v2
-    [*] --> ShortTermWrite: add_to_short_term_memory (inline)
+    direction LR
+    [*] --> ShortTermWrite
     ShortTermWrite --> TrivialGuard
-    TrivialGuard --> [*]: route == "conversation" and query < 4 words (skip long-term)
+    TrivialGuard --> [*]: skip (short query, conversation route)
     TrivialGuard --> DispatchLongTerm: otherwise
-    DispatchLongTerm --> [*]: thread_worker.dispatch(save_exchange_memory) — fire-and-forget
-    DispatchLongTerm --> Episodic: (background, on ThreadWorker)
-    Episodic --> Semantic: episodic write succeeds
+    DispatchLongTerm --> Episodic: (background thread)
+    Episodic --> Semantic: on success
     Semantic --> [*]
 ```
 
@@ -263,11 +271,13 @@ Multi-step example: "play Bohemian Rhapsody" → `search_track` → LLM reads re
 
 **State Diagram:**
 ```mermaid
+%%{init: {'state': {'nodeSpacing': 100, 'rankSpacing': 100}}}%%
 stateDiagram-v2
+    direction LR
     [*] --> Agent
-    Agent --> Tools: tool_calls present
-    Agent --> Extract: plain text (no tool_calls)
-    Tools --> Agent: tool result appended
+    Agent --> Tools: tool_calls
+    Agent --> Extract: plain text
+    Tools --> Agent: result
     Extract --> [*]
 ```
 
