@@ -51,6 +51,16 @@ To add a new ReAct agent: subclass `AgentBase`, write `agent_node`, done — `sh
 supervisor → search → supervisor → ... → synthesize
 ```
 
+**State Diagram:**
+```mermaid
+stateDiagram-v2
+    [*] --> Supervisor
+    Supervisor --> Search: decision == "search"
+    Search --> Supervisor: notes appended, iteration++
+    Supervisor --> Synthesize: decision == "synthesize"
+    Synthesize --> [*]
+```
+
 **Prompts:** `karenResearchPlannerSystem`, `KarenResearchIterationSystem`, `KarenResearchSynthesize`
 
 **Gotchas:**
@@ -81,6 +91,16 @@ supervisor → search → supervisor → ... → synthesize
 **Flow:**
 ```
 check_node → END
+```
+
+**State Diagram:**
+```mermaid
+stateDiagram-v2
+    [*] --> CheckNode
+    CheckNode --> Online: ping succeeds
+    CheckNode --> Offline: ping raises (no session / dead / hung)
+    Online --> [*]
+    Offline --> [*]
 ```
 
 **Gotchas:**
@@ -122,6 +142,20 @@ agent → should_continue ─ "ask"   → ask     — interrupt(), resume → ag
 tools → agent (loop back)
 ```
 `ask` and `confirm` have no static out-edges — they route via `Command(goto=...)`.
+
+**State Diagram:**
+```mermaid
+stateDiagram-v2
+    [*] --> Agent
+    Agent --> Ask: should_continue == "ask" (ask_user tool_call)
+    Agent --> Confirm: should_continue == "tools" (send_emails tool_call)
+    Agent --> Extract: should_continue == "end" (plain text)
+    Ask --> Agent: interrupt() answered, Command(goto="agent")
+    Confirm --> Tools: approved, Command(goto="tools")
+    Confirm --> Agent: declined, Command(goto="agent")
+    Tools --> Agent: tool result appended
+    Extract --> [*]
+```
 
 **Prompts:** `karenEmailAgentSystem` (`llm/prompts/_shared.py`) — tells the LLM to call `ask_user` for missing info instead of inventing values, and that `to` must be a real email address. Tool docstrings and tool *return values* are LLM-facing prompt text too — write them as instructions.
 
@@ -172,6 +206,19 @@ conversation_graph ─┐
 action_handler ─────┘
 ```
 
+**State Diagram:**
+```mermaid
+stateDiagram-v2
+    [*] --> ShortTermWrite: add_to_short_term_memory (inline)
+    ShortTermWrite --> TrivialGuard
+    TrivialGuard --> [*]: route == "conversation" and query < 4 words (skip long-term)
+    TrivialGuard --> DispatchLongTerm: otherwise
+    DispatchLongTerm --> [*]: thread_worker.dispatch(save_exchange_memory) — fire-and-forget
+    DispatchLongTerm --> Episodic: (background, on ThreadWorker)
+    Episodic --> Semantic: episodic write succeeds
+    Semantic --> [*]
+```
+
 **Gotchas:**
 - **All main-graph branches must end at `store_memory`, not `END`** — a new top-level node
   edged straight to `END` silently bypasses memory
@@ -213,6 +260,16 @@ agent → should_continue → tools → agent (loop back)
                         → end   → extract → END
 ```
 Multi-step example: "play Bohemian Rhapsody" → `search_track` → LLM reads results → `play(uri)` → done. This output-dependent chaining is why it's ReAct and not extract-then-execute.
+
+**State Diagram:**
+```mermaid
+stateDiagram-v2
+    [*] --> Agent
+    Agent --> Tools: tool_calls present
+    Agent --> Extract: plain text (no tool_calls)
+    Tools --> Agent: tool result appended
+    Extract --> [*]
+```
 
 **Prompts:** `karenMusicAgentSystem` (`llm/prompts/_shared.py`) — key lines: search-then-play for specific songs; "pick something sensible, do NOT ask" for vague requests; mention track + artist in the final response (that's what lands in episodic memory — makes "what was that song yesterday?" answerable).
 
