@@ -22,6 +22,9 @@ class GraphState(TypedDict, total=False):
     original_query: str       # the full user request, preserved while per-agent
                               # sub-tasks temporarily overwrite `query` during the loop
 
+    untrusted_context: bool   # True if any agent result so far came from an
+                              # untrusted source (e.g. web research)
+
 class ResearchState(TypedDict):
     # ---- Required at initialisation ----
     query:          str

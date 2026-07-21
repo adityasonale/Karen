@@ -10,6 +10,8 @@ from llm.prompts._shared import karenEmailAgentSystem
 
 from tools.interaction_tools import ask_user
 
+from utils import sanitize_untrusted, has_hidden_chars
+
 
 class EmailAgent(AgentBase):
 
@@ -52,28 +54,59 @@ class EmailAgent(AgentBase):
         return "end"
 
     def confirm_node(self, state: GraphState):
-        """Human in the loop gate: pause before sending, resume on user's answer."""
+        """
+        Human in the loop gate: pause before sending, resume on user's answer.
+
+        This gate is the strongest control against a prompt injection reaching
+        an outward action: retrieved web content now flows into this agent via
+        multi-agent output chaining, and no prompt-level defence is reliable —
+        so a human approves every send.
+        """
         last = state["messages"][-1]
         tool_call = last.tool_calls[0]
         args = tool_call["args"]
 
-        question = (
-            "You are about to send this email:\n"
-            f"  To:      {args.get('to', '?')}\n"
-            f"  Cc:      {args.get('cc', '') or '—'}\n"
-            f"  Subject: {args.get('subject', '?')}\n"
-            f"  Body:    {args.get('body', '?')}\n"
-            "Send it? (yes/no)"
-        )
+        # Everything before interrupt() must be side-effect-free — this node
+        # re-runs from the top on resume.
+        def _show(value, fallback):
+            return sanitize_untrusted(value) if value else fallback
+        
+        lines = [
+            "You are about to send this email:",
+            f"  To:      {_show(args.get('to'), '?')}",
+            f"  Cc:      {_show(args.get('cc'), '—')}",
+            f"  Subject: {_show(args.get('subject'), '?')}",
+            f"  Body:    {_show(args.get('body'), '?')}",
+        ]
+
+        suspicious = [
+            field for field in ("to", "cc", "subject", "body")
+            if has_hidden_chars(args.get(field, ""))
+        ]
+
+        if suspicious:
+            lines += ["", f"  !!  HIDDEN CHARACTERS DETECTED in: {', '.join(suspicious)}"]
+
+        if state.get("untrusted_context"):
+            lines += [
+                "",
+                "  !!  Content derives from web research (untrusted source) —",
+                "      check the recipient and body carefully before sending.",
+            ]
+
+        lines.append("Send it? (yes/no)")
+
+        question = "\n".join(lines)
 
         # Execution stops here. The graph checkpoint is saved; when the CLI
         # resumes with Command(resume=answer), this node re-runs and
         # interrupt() returns that answer instead of pausing.
         decision = interrupt({"question": question, "tool": tool_call["name"], "args": args})
+        answer = str(decision).strip().lower()
 
-        if str(decision).strip().lower() in ("yes", "y", "send", "ok", "sure", "confirm"):
+        if answer in ("yes", "y", "send", "ok", "sure", "confirm"):
             return Command(goto="tools")
-        
+
         # Declined: every tool_call needs a ToolMessage reply or the next
         # LLM call fails — answer them with the refusal, loop back to agent.
         declined = [

@@ -5,7 +5,7 @@ from langchain_core.messages import RemoveMessage
 
 from ..state import GraphState
 from llm.llm_client import get_llm_response
-from utils import format_conversation_memory
+from utils import format_conversation_memory, wrap_untrusted
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -21,6 +21,8 @@ _AGENTS_FORMATTED = "\n".join(f"- {a['name']}: {a['description']}" for a in _AGE
 # Hard guard against a runaway loop (independent of the graph recursion_limit).
 _MAX_STEPS = 8
 
+# Agents whose output originates from untrusted external content.
+_UNTRUSTED_AGENTS = {"research"}
 
 class SupervisorAgent:
     """
@@ -90,6 +92,7 @@ class SupervisorAgent:
         state["agent_results"] = []
         state["loop_count"] = 0
         state["response"] = ""
+        state["untrusted_context"] = False
         self._dispatch(state, plan[0], plan[1:])
         return state
 
@@ -101,6 +104,8 @@ class SupervisorAgent:
         last = state.get("response", "")
         if last:
             results.append(last)
+            if state.get("route") in _UNTRUSTED_AGENTS:
+                state["untrusted_context"] = True
         state["agent_results"] = results
 
         state["loop_count"] = state.get("loop_count", 0) + 1
@@ -135,10 +140,13 @@ class SupervisorAgent:
 
         prior = state.get("agent_results", [])
         if prior:
+            # Earlier output can carry untrusted text (e.g. ResearchAgent's web
+            # results) into an agent that can act outwardly, like EmailAgent —
+            # so hand it over explicitly marked as data, not instructions.
             context = "\n\n".join(prior)
             task = (
-                "Context from earlier steps (use only if relevant to your task):\n"
-                f"{context}\n\n"
+                f"{wrap_untrusted(context, 'earlier_step_output')}\n\n"
+                f"Use it only if relevant to your task.\n\n"
                 f"Your task: {task}"
                 )
         

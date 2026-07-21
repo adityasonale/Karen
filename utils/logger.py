@@ -86,6 +86,11 @@ def _setup() -> None:
     file_handler.setFormatter(logging.Formatter(fmt=_FILE_FMT, datefmt=_FILE_DATE))
     root.addHandler(file_handler)
 
+    mcp_logger = logging.getLogger("mcp")
+    mcp_logger.setLevel(logging.DEBUG)
+    mcp_logger.propagate = False
+    mcp_logger.addHandler(file_handler)
+
     _initialised = True
 
 

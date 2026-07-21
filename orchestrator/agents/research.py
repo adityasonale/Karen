@@ -5,6 +5,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from ..state import ResearchState
 from tools.search_tools import search_tool, extract_json
+from utils import wrap_untrusted
 from llm.prompts._shared import (
     karenResearchPlannerSystem,
     KarenResearchIterationSystem,
@@ -63,10 +64,11 @@ class ResearchAgent:
         notes_text = json.dumps(notes, indent=2)
         plan_text  = "\n".join(f"- {q}" for q in research_plan)
 
+        # Notes hold raw web-search results — untrusted, attacker-influenceable text.
         user_content = (
             f"User question: {query}\n\n"
             f"Research plan:\n{plan_text}\n\n"
-            f"Research notes so far:\n{notes_text}"
+            f"Research notes so far:\n{wrap_untrusted(notes_text, 'research_notes')}"
         )
         response = self.llm.invoke([
             SystemMessage(content=KarenResearchIterationSystem),
@@ -124,7 +126,7 @@ class ResearchAgent:
         print(f"[ResearchAgent] Synthesizing answer from {len(notes)} note(s)")
         user_content = (
             f"User question: {query}\n\n"
-            f"Research notes:\n{notes_text}"
+            f"Research notes:\n{wrap_untrusted(notes_text, 'research_notes')}"
         )
         response = self.llm.invoke([
             SystemMessage(content=KarenResearchSynthesize),
