@@ -30,19 +30,8 @@ class VirtualAssistant:
         mcp_status = MCPStatusAgent(mcp_client=self.container.mcp_client)
         memory = MemoryAgent(self.container.memory_engine, self.container.thread_worker)
 
-        email_tools = [t for t in self.container.mcp_tools if "email" in t.name.lower()]
-        email = EmailAgent(llm=create_chat_model(), tools=email_tools)
-
-        _MUSIC_TOOL_NAMES = {
-            "veronica__search_track",
-            "veronica__play",
-            "veronica__pause",
-            "veronica__next_track",
-            "veronica__add_to_queue",
-            "veronica__now_playing",
-        }
-        music_tools = [t for t in self.container.mcp_tools if t.name in _MUSIC_TOOL_NAMES]
-        music = MusicAgent(llm=create_chat_model(), tools=music_tools)
+        email = EmailAgent(llm=create_chat_model(), mcp_tool_registry=self.container.mcp_tool_registry)
+        music = MusicAgent(llm=create_chat_model(), mcp_tool_registry=self.container.mcp_tool_registry)
 
         return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status, email, memory, music).build_graph(mode=self.container.mode)
 

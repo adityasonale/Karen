@@ -22,6 +22,16 @@ class MCPServerConfig:
     url: str = ""
     api_key: str = ""
 
+class MCPToolRegistry:
+    def __init__(self, tools: list):
+        self._tools = tools
+
+    def get(self) -> list:
+        return list(self._tools)
+
+    def update(self, tools: list) -> None:
+        self._tools = tools
+
 class MCPClient:
     """
     MCP transports (SSE/stdio) use anyio task groups bound to the event

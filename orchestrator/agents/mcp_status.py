@@ -22,6 +22,12 @@ class MCPStatusAgent:
         try:
             self.mcp_client.ensure_connected_sync(self.default_server)
             self.mcp_client.call_tool_sync(self.default_server, "ping", {})
+
+            # Reload tools into registry so agents rebind on next call
+            from mcp_client import build_langchain_tools
+            tools = self.mcp_client.run_coro(build_langchain_tools(self.mcp_client))
+            self.mcp_tool_registry.update(tools)
+            
             return {"response": f"{self.default_server.capitalize()} is online and responding, Boss."}
         except Exception as e:
             logger.warning("Live status check for '%s' failed: %s", self.default_server, e)

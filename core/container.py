@@ -2,9 +2,11 @@
 import os
 import redis
 from qdrant_client import QdrantClient
+import threading
 
 from database.database import init_db
 from document_services.document_loader import DocumentLoader
+from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
 from memory_engine.services import MemoryEngine
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
@@ -101,7 +103,8 @@ class AppContainer:
         self.assistant = None  # call build() after init
 
         self.mcp_client = None
-        self.mcp_tools: list = []
+        self.mcp_tool_registry = None
+        self.mcp_tools= MCPToolRegistry([])
 
     def _reschedule_pending_reminders(self):
         """
@@ -142,7 +145,6 @@ class AppContainer:
         return self
     
     def init_mcp(self) -> None:
-        from mcp_client import MCPClient, MCPServerConfig, build_langchain_tools
         from settings import VERONICA_API_KEY
 
         server_configs_raw = self.config.get("mcp_servers", [])
@@ -159,5 +161,6 @@ class AppContainer:
                     logger.warning("VERONICA_API_KEY is not set — connecting to Veronica without auth")
         self.mcp_client = MCPClient(configs)
         self.mcp_client.connect_all_sync()
-        self.mcp_tools = self.mcp_client.run_coro(build_langchain_tools(self.mcp_client))
-        logger.info(f"MCP: {len(self.mcp_tools)} tool(s) loaded")
+        mcp_tools = self.mcp_client.run_coro(build_langchain_tools(self.mcp_client))
+        self.mcp_tool_registry = MCPToolRegistry(mcp_tools)
+

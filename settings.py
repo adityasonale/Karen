@@ -115,3 +115,16 @@ EXTERNAL_SYSTEMS = {
         ],
     },
 }
+
+##################
+# Veronica Tools #
+##################
+
+_MUSIC_TOOL_NAMES = {
+    "veronica__search_track",
+    "veronica__play",
+    "veronica__pause",
+    "veronica__next_track",
+    "veronica__add_to_queue",
+    "veronica__now_playing",
+}
