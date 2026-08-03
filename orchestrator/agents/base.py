@@ -23,3 +23,6 @@ class AgentBase:
 
     def _invoke_with_retry(self, messages, retries=3, delay=1):
         return invoke_with_tools(self.llm, messages, retries, delay)
+
+    def _clean_response(self, response: AIMessage) -> str:
+        return AIMessage(content=response.content, tool_calls=response.tool_calls)

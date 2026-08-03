@@ -40,4 +40,4 @@ class ReminderAgent(AgentBase):
                 # Mid ReAct loop — ToolMessage or AIMessage with tool_calls
                 # don't append query, just continue the loop
                 response = self._invoke_with_retry(messages)
-                return {"messages": [response]}
+                return {"messages": [self._clean_response(response)]}

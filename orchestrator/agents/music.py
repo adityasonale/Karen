@@ -22,13 +22,13 @@ class MusicAgent(AgentBase):
                 HumanMessage(content=state["query"]),
             ]
             response = self._invoke_with_retry(seeded)
-            return {"messages": seeded + [response]}
+            return {"messages": seeded + [self._clean_response(response)]}
         else:
             last = messages[-1]
             if isinstance(last, AIMessage) and not last.tool_calls:
                 new_human = HumanMessage(content=state["query"])
                 response = self._invoke_with_retry(messages + [new_human])
-                return {"messages": [new_human, response]}
+                return {"messages": messages + [new_human, self._clean_response(response)]}
             else:
                 response = self._invoke_with_retry(messages)
-                return {"messages": [response]}
+                return {"messages": [self._clean_response(response)]}
