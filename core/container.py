@@ -145,7 +145,6 @@ class AppContainer:
         return self
     
     def init_mcp(self) -> None:
-        from settings import VERONICA_API_KEY
 
         server_configs_raw = self.config.get("mcp_servers", [])
         if not server_configs_raw:
