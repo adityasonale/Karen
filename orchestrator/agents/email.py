@@ -31,6 +31,9 @@ class EmailAgent(AgentBase):
             self.tool_node = ToolNode(tools)
         return tools
 
+    def tools_node(self, state: GraphState) -> dict:
+        return self.tool_node.invoke(state)
+
     def agent_node(self, state: GraphState) -> dict:
         if self.tools is None:
             self._bind_tools()

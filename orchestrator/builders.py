@@ -183,7 +183,7 @@ class GraphBuilder:
         builder = StateGraph(GraphState)
         builder.add_node("agent", self.email.agent_node)
         builder.add_node("confirm", self.email.confirm_node)
-        builder.add_node("tools", self.email.tool_node)
+        builder.add_node("tools", self.email.tools_node)
         builder.add_node("extract", self.email.extract_response)
         builder.add_node("ask", self.email.ask_node)
         
@@ -206,7 +206,7 @@ class GraphBuilder:
     def build_music_graph(self, checkpointer):
         builder = StateGraph(GraphState)
         builder.add_node("agent", self.music.agent_node)
-        builder.add_node("tools", self.music.tool_node)
+        builder.add_node("tools", self.music.tools_node)
         builder.add_node("extract", self.music.extract_response)
 
         builder.set_entry_point("agent")

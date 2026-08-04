@@ -11,8 +11,9 @@ class MCPStatusAgent:
     server health — monitoring is an infrastructure concern, not a client's.
     """
 
-    def __init__(self, mcp_client, default_server: str = "veronica"):
+    def __init__(self, mcp_client, mcp_tool_registry, default_server: str = "veronica"):
         self.mcp_client = mcp_client
+        self.mcp_tool_registry = mcp_tool_registry
         self.default_server = default_server
 
     def check_node(self, state: GraphState) -> dict:

@@ -27,7 +27,7 @@ class VirtualAssistant:
         # Agents
         reminder = ReminderAgent(llm=create_chat_model(model="qwen/qwen3.6-27b"))
         research = ResearchAgent(llm=create_chat_model())
-        mcp_status = MCPStatusAgent(mcp_client=self.container.mcp_client)
+        mcp_status = MCPStatusAgent(mcp_client=self.container.mcp_client, mcp_tool_registry=self.container.mcp_tool_registry)
         memory = MemoryAgent(self.container.memory_engine, self.container.thread_worker)
 
         email = EmailAgent(llm=create_chat_model(), mcp_tool_registry=self.container.mcp_tool_registry)
