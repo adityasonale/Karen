@@ -1,41 +1,129 @@
 from datetime import datetime, date, timedelta
 import psutil
 
-from modules.response_module import Speaker
 
-
-def Time() -> str:
-    speaker = Speaker()
+def get_time() -> str:
     str_time = datetime.now().strftime("%H:%M:%S")
-    speaker.speak(f"Sir, the time is {str_time}")
-    return f"Sir, the time is {str_time}"
+    return str_time
 
-
-def Date() -> str:
-    speaker = Speaker()
+def get_date() -> str:
     today = date.today().strftime("%B %d, %Y")
-    speaker.speak(today)
     return today
 
 
-def BatteryLevel() -> str:
-    speaker = Speaker()
+def get_battery_level() -> str:
     battery = psutil.sensors_battery()
     sec_left = battery.secsleft
     time_left = timedelta(seconds=sec_left)
-    time_obj = str(time_left)[8:]
 
-    percent_msg = f"Current battery percentage is {battery.percent}%."
-    time_msg = f"Battery left for {time_obj[:2]} hours and {time_obj[3:5]} minutes."
+    results = {
+        "battery": battery.percent,
+        "power_plugged": battery.power_plugged,
+        "time_left": time_left
+    }
 
-    speaker.speak(percent_msg)
-    speaker.speak(time_msg)
+def get_cpu_usage(interval: float = 1.0) -> dict:
+    """
+    Collect CPU usage statistics.
+    Args:
+        interval: Time (in seconds) over which CPU usage is measured.
+    Returns:
+        Dictionary containing CPU statistics.
+    """
 
-    if battery.percent <= 33 and not battery.power_plugged:
-        plug_msg = "Requesting you to please plug in."
-        speaker.speak(plug_msg)
-        return f"{percent_msg} {time_msg} {plug_msg}"
-    else:
-        plugged_msg = "Power is plugged in."
-        speaker.speak(plugged_msg)
-        return f"{percent_msg} {time_msg} {plugged_msg}"
+    return {
+        "usage_percent": psutil.cpu_percent(interval=interval),
+        "per_core_usage": psutil.cpu_percent(interval=None, percpu=True),
+        "logical_cores": psutil.cpu_count(logical=True),
+        "physical_cores": psutil.cpu_count(logical=False),
+    }
+
+def get_memory_usage() -> dict:
+    """
+    Collect system memory statistics.
+    Returns:
+        Dictionary containing RAM and swap memory information.
+    """
+
+    memory = psutil.virtual_memory()
+    swap = psutil.swap_memory()
+
+    return {
+        "total": memory.total,
+        "available": memory.available,
+        "used": memory.used,
+        "free": memory.free,
+        "percent": memory.percent,
+        "cached": getattr(memory, "cached", None),
+        "buffers": getattr(memory, "buffers", None),
+
+        "swap": {
+            "total": swap.total,
+            "used": swap.used,
+            "free": swap.free,
+            "percent": swap.percent,
+        }
+    }
+
+def get_network_usage() -> dict:
+
+    """
+    Collect network I/O statistics.
+    """
+
+    net = psutil.net_io_counters()
+
+    return {
+        "bytes_sent": net.bytes_sent,
+        "bytes_received": net.bytes_recv,
+        "packets_sent": net.packets_sent,
+        "packets_received": net.packets_recv,
+        "errors_in": net.errin,
+        "errors_out": net.errout,
+        "dropped_in": net.dropin,
+        "dropped_out": net.dropout,
+    }
+
+def get_processes(limit: int = 10) -> list[dict]:
+
+    """
+    Return the top processes sorted by CPU usage.
+    """
+
+    processes = []
+    for proc in psutil.process_iter(
+        [
+            "pid",
+            "name",
+            "username",
+            "cpu_percent",
+            "memory_percent",
+            "status",
+        ]
+    ):
+
+        try:
+            processes.append(proc.info)
+        except (
+            psutil.NoSuchProcess,
+            psutil.AccessDenied,
+            psutil.ZombieProcess,
+        ):
+            continue
+
+    processes.sort(
+        key=lambda p: p["cpu_percent"],
+        reverse=True,
+    )
+
+    return processes[:limit]
+
+class MonitoringService:
+    def collect_system_metrics(self):
+        return {
+            "cpu": get_cpu_usage(),
+            "memory": get_memory_usage(),
+            "network": get_network_usage(),
+            "battery": get_battery_level(),
+            "processes": get_processes(),
+        }
