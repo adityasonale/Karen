@@ -150,7 +150,7 @@ karenReminderExtractionSystem = """
 You are a reminder extraction assistant.
 Extract reminder details from the user's message and return a valid JSON object with exactly these keys: "title", "description", "date", "time".
 - title: 3-6 words summarizing the reminder
-- description: relevant context or purpose
+- description: relevant context or purpose, such that the assistant can speak naturally about it.
 - date: in clear format like "Sept 10" or "May 17, 2026"
 - time: in clear format like "10 am" or "5:30 pm"
 If a field is not mentioned, leave it as an empty string.

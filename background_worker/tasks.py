@@ -72,7 +72,7 @@ def fire_reminder(self, reminder_id: int):
             try:
                 from modules.response_module import Speaker
                 speaker = Speaker()
-                speaker.speak(f"Reminder: {reminder.title}. {reminder.description}")
+                speaker.speak(f"Reminder: {reminder.description}")
             except Exception as e:
                 logger.error("TTS failed for reminder %d: %s", reminder_id, e)
 
