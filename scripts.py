@@ -13,6 +13,7 @@ command reads SQLite (data/karen.db) and is safe to run any time:
 
 import sys
 
+from notifications.notification_services import NotificationService
 from qdrant_client import QdrantClient
 
 QDRANT_PATH = "data/qdrant_db"
@@ -115,6 +116,13 @@ if __name__ == "__main__":
 
     if target == "reminders":
         print_reminders()
+    elif target == "notifications":
+        NotificationService().notify(
+            title="System Initialization",
+            message="The system has been initialized successfully.",
+            severity="info",
+            channels=["email"]
+        )
     else:
         client = _get_client()
         if target in ("episodic", "memory"):
