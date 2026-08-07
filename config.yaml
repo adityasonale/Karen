@@ -122,4 +122,4 @@ input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for t
 mcp_servers:
   - name: veronica
     transport: sse
-    url: "http://localhost:8200/sse"
+    url: "http://localhost:8200/mcp/sse"
