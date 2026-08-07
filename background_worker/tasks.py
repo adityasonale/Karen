@@ -75,6 +75,14 @@ def fire_reminder(self, reminder_id: int):
         if mode == "online":
             try:
                 from modules.response_module import Speaker
+                from notifications.notification_services import NotificationService
+                notification_service = NotificationService()
+                notification_service.notify(
+                    title=f"Reminder: {reminder.title}",
+                    message=reminder.description,
+                    severity="info",
+                    channels=["discord"]
+                )
                 speaker = Speaker()
                 speaker.speak(f"Reminder: {reminder.description}")
             except Exception as e:

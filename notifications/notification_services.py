@@ -1,18 +1,18 @@
 from notifications.models import Notification
 from notifications.discord_notification import DiscordNotificationChannel
 
-class NotificationManager:
+class NotificationService:
     def __init__(self):
         self.channels = {
             "discord": DiscordNotificationChannel(),
         }
 
-    def notify(self, title, message, channels):
+    def notify(self, title, message, severity, channels):
 
         notification = Notification(
             title=title,
             message=message,
-            severity="info"
+            severity=severity
         )
 
         for channel in channels:

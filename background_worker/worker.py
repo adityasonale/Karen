@@ -26,6 +26,8 @@ celery.conf.update(
     broker_connection_retry_on_startup=True,
 )
 
+celery.conf.beat_schedule_filename = str(os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime", "beat","celerybeat-schedule"))
+
 celery.conf.beat_schedule = {
     "cpu-monitor": {
         "task": "background_worker.tasks.collect_cpu_metrics",

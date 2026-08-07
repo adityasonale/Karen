@@ -15,3 +15,6 @@ infra/.terraform/
 infra/.terraform.lock.hcl
 infra/terraform.tfstate
 infra/terraform.tfstate.backup
+
+# Celery beat schedule file
+background_worker/runtime/beat/*
