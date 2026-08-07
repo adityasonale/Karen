@@ -1,9 +1,13 @@
 import json
 import redis
-from llm.llm_client import get_llm_response
+
 from background_worker.worker import celery
+from celery import shared_task
+from llm.llm_client import get_llm_response
 from settings import CELERY_BROKER_URL
+from system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
 from utils.logger import get_logger
+
 
 logger = get_logger(__name__)
 
@@ -102,3 +106,36 @@ def fire_reminder(self, reminder_id: int):
         raise self.retry(exc=e, countdown=60)
     finally:
         db.close()
+
+@shared_task
+def collect_cpu_metrics():
+    cpu_metric = monitoring_service().collect_cpu_metrics()
+    evaluator = CPUHealthEvaluator()
+    issue = evaluator.evaluate(cpu_metric)
+    return issue
+
+@shared_task
+def collect_memory_metrics():
+    memory_usage = monitoring_service().collect_memory_metrics()
+    evaluator = MemoryHealthEvaluator()
+    issue = evaluator.evaluate(memory_usage)
+    return issue
+
+@shared_task
+def collect_network_metrics():
+    network_usage = monitoring_service().collect_network_metrics()
+    evaluator = NetworkHealthEvaluator()
+    issue = evaluator.evaluate(network_usage)
+    return issue
+
+@shared_task
+def collect_battery_metrics():
+    battery_level = monitoring_service().collect_battery_metrics()
+    evaluator = BatteryEvaluator()
+    issue = evaluator.evaluate(battery_level)
+    return issue
+
+@shared_task
+def collect_process_metrics():
+    processes = monitoring_service().collect_process_metrics()
+    return processes

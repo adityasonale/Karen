@@ -66,7 +66,6 @@ def get_memory_usage() -> dict:
     }
 
 def get_network_usage() -> dict:
-
     """
     Collect network I/O statistics.
     """
@@ -85,7 +84,6 @@ def get_network_usage() -> dict:
     }
 
 def get_processes(limit: int = 10) -> list[dict]:
-
     """
     Return the top processes sorted by CPU usage.
     """
