@@ -5,7 +5,7 @@ from background_worker.worker import celery
 from celery import shared_task
 from llm.llm_client import get_llm_response
 from settings import CELERY_BROKER_URL
-from system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
+from background_worker.system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
 from utils.logger import get_logger
 
 

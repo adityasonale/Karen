@@ -36,6 +36,7 @@ LLM_SERVER_URL = os.getenv("LLM_SERVER_URL", "http://localhost:8100")
 
 DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 ALLOWED_USERS = os.getenv("ALLOWED_CHANNEL_ID")
+DISCORD_WEBHOOK_URL = os.getenv("DISCORD_URL")
 
 #################
 # GROQ SETTINGS #
