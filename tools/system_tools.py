@@ -115,13 +115,3 @@ def get_processes(limit: int = 10) -> list[dict]:
     )
 
     return processes[:limit]
-
-class MonitoringService:
-    def collect_system_metrics(self):
-        return {
-            "cpu": get_cpu_usage(),
-            "memory": get_memory_usage(),
-            "network": get_network_usage(),
-            "battery": get_battery_level(),
-            "processes": get_processes(),
-        }
