@@ -9,7 +9,7 @@ class GraphState(TypedDict, total=False):
     context: str
     content: str
     response: str
-    route: Literal["conversation", "action", "reminder", "research", "general_action", "mcp_status", "email", "music", "complete"]
+    route: Literal["conversation", "action", "reminder", "research", "general_action", "mcp_status", "email", "music", "code", "complete"]
     score_info: List[Tuple[float, str]]
     thread_id: str
     memory: List[Tuple[str, str]]

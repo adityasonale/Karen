@@ -1,0 +1,32 @@
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langgraph.prebuilt import ToolNode
+from ..state import GraphState
+from .base import AgentBase
+from tools.system_tools import FileSystemTools, CodingTools
+from llm.prompts._shared import KarenCodingAgentSystem
+
+from settings import WORKSPACE_PATH
+
+class CodingAgent(AgentBase):
+    def __init__(self, llm: BaseChatModel):
+        self.file_system = FileSystemTools(workspace=WORKSPACE_PATH)
+        self.coding = CodingTools(workspace=WORKSPACE_PATH)
+        self.tools = [self.file_system.list_files, self.file_system.read_file, self.file_system.write_file, self.file_system.search_files, self.coding.run_tests]
+        self.llm = llm.bind_tools(tools=self.tools)
+        self.tool_node = ToolNode(self.tools)
+
+    def agent_node(self, state: GraphState):
+        print("--1")
+        messages = state.get("messages", [])
+
+        if not messages:
+            seed = [
+                SystemMessage(content=KarenCodingAgentSystem),
+                HumanMessage(content=state["query"]),
+            ]
+            response = self._invoke_with_retry(seed)
+            print(--2)
+            print(response)
+            return {"messages": seed + [self._clean_response(response)]}
+        print("--3")

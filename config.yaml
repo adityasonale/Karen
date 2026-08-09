@@ -36,8 +36,8 @@ deepseek_r1:
   temperature: 0.7
 
 minilm:
-  model_path: D:\vs code\python\models\LLMs\all-MiniLM-L6-v2
-  # model_path: /Users/adityasonale/Batcave/models/embedding/all-MiniLM-L6-v2
+  # model_path: D:\vs code\python\models\LLMs\all-MiniLM-L6-v2
+  model_path: /Users/adityasonale/Batcave/models/embedding/all-MiniLM-L6-v2
   embedding_dim: 384
 
 similarity_threshold: 0.3
@@ -55,6 +55,8 @@ agents:
     description: user wants to send or read email
   - name: music
     description: user wants to play, pause, skip, queue, or ask about music / Spotify
+  - name: code
+    description: user wants to write, modify, debug, test, analyze, or work with code or files in the coding workspace
 
 hybrid_search:
   k: 5                  # final docs returned to the LLM
@@ -64,8 +66,8 @@ hybrid_search:
 
 reranker:
   enabled: true
-  model: D:\vs code\python\models\cross-encoder\ms-marco-MiniLM-L6-v2
-  # model: /Users/adityasonale/Batcave/models/embedding/ms-marco-MiniLM-L6-v2
+  # model: D:\vs code\python\models\cross-encoder\ms-marco-MiniLM-L6-v2
+  model: /Users/adityasonale/Batcave/models/embedding/ms-marco-MiniLM-L6-v2
 
 debug: true
 # Available llm services: "local", "groq"

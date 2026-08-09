@@ -10,6 +10,7 @@ from .agents.mcp_status import MCPStatusAgent
 from .agents.email import EmailAgent
 from .agents.memory import MemoryAgent
 from .agents.music import MusicAgent
+from .agents.coding import CodingAgent
 from .checkpoint import get_checkpointer
 
 
@@ -24,7 +25,8 @@ class GraphBuilder:
         mcp_status: MCPStatusAgent,
         email: EmailAgent,
         memory: MemoryAgent,
-        music: MusicAgent
+        music: MusicAgent,
+        code: CodingAgent
     ):
         self.router       = router
         self.supervisor   = supervisor
@@ -35,6 +37,7 @@ class GraphBuilder:
         self.email        = email
         self.memory       = memory
         self.music        = music
+        self.code         = code
 
     def build_graph(self, prod=False, mode='online'):
         checkpointer = get_checkpointer()
@@ -117,6 +120,7 @@ class GraphBuilder:
         builder.add_node("mcp_status_node", self.mcp_status.check_node)
         builder.add_node("email_graph", self.build_email_graph(checkpointer))
         builder.add_node("music_graph",  self.build_music_graph(checkpointer))
+        builder.add_node("code_graph", self.build_coding_graph(checkpointer))
 
         # Route at entry based on state["route"] set by the supervisor
         builder.add_conditional_edges(
@@ -128,7 +132,8 @@ class GraphBuilder:
                 "general_action": "reminder_graph",
                 "mcp_status": "mcp_status_node",
                 "email": "email_graph",
-                "music": "music_graph"
+                "music": "music_graph",
+                "code": "code_graph"
             }
         )
 
@@ -137,6 +142,7 @@ class GraphBuilder:
         builder.add_edge("mcp_status_node", END)
         builder.add_edge("email_graph", END)
         builder.add_edge("music_graph", END)
+        builder.add_edge("code_graph", END)
 
         return builder.compile(checkpointer=checkpointer)
 
@@ -238,3 +244,20 @@ class GraphBuilder:
             return {"response": result.get("answer", "I couldn't find an answer to that.")}
 
         return research_wrapper_node
+
+    def build_coding_graph(self, checkpointer):
+        builder = StateGraph(GraphState)
+        builder.add_node("agent", self.code.agent_node)
+        builder.add_node("tools", self.code.tool_node)
+        builder.set_entry_point("agent")
+        builder.add_conditional_edges(
+            "agent", 
+            self.code.should_continue,
+            {
+                "tools": "tools",
+                "end": END
+            }
+        )
+
+        builder.add_edge("tools", "agent")
+        return builder.compile(checkpointer=checkpointer)
