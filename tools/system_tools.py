@@ -142,7 +142,9 @@ class FileSystemTools:
 
         if not target.is_dir():
             raise NotADirectoryError(f"Not a directory: {path}")
-
+        print("No error in list_files")
+        for item in target.iterdir():
+            print(item.relative_to(self.workspace))
         return [
             str(item.relative_to(self.workspace))
             for item in target.iterdir()
@@ -157,7 +159,8 @@ class FileSystemTools:
 
         if not target.is_file():
             raise IsADirectoryError(f"Not a file: {path}")
-
+        print("No error in read_file")
+        print(target.read_text(encoding="utf-8"))
         return target.read_text(encoding="utf-8")
 
     def write_file(self, path: str, content: str) -> str:
@@ -195,6 +198,8 @@ class FileSystemTools:
                         "content": line.strip(),
                     })
 
+        if not results:
+            return "No match found in the searched files."
         return results
 
 class CodingTools:

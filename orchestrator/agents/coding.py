@@ -14,10 +14,9 @@ class CodingAgent(AgentBase):
         self.coding = CodingTools(workspace=WORKSPACE_PATH)
         self.tools = [self.file_system.list_files, self.file_system.read_file, self.file_system.write_file, self.file_system.search_files, self.coding.run_tests]
         self.llm = llm.bind_tools(tools=self.tools)
-        self.tool_node = ToolNode(self.tools)
+        self.tool_node = ToolNode(self.tools, handle_tool_errors=True)
 
     def agent_node(self, state: GraphState):
-        print("--1")
         messages = state.get("messages", [])
 
         if not messages:
@@ -26,7 +25,15 @@ class CodingAgent(AgentBase):
                 HumanMessage(content=state["query"]),
             ]
             response = self._invoke_with_retry(seed)
-            print(--2)
-            print(response)
             return {"messages": seed + [self._clean_response(response)]}
-        print("--3")
+        
+        # Re-invoke with existing message history (includes tool results)
+        response = self._invoke_with_retry(messages)
+        cleaned = self._clean_response(response)
+
+        if not cleaned.tool_calls:
+            return {
+            "messages": [cleaned],
+            "response": cleaned.content,
+        }
+        return {"messages": [cleaned]}
