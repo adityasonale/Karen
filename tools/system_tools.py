@@ -1,6 +1,7 @@
 from datetime import datetime, date, timedelta
 import psutil
 import subprocess
+from sandbox.manager import SandboxManager
 
 
 def get_time() -> str:
@@ -142,9 +143,7 @@ class FileSystemTools:
 
         if not target.is_dir():
             raise NotADirectoryError(f"Not a directory: {path}")
-        print("No error in list_files")
-        for item in target.iterdir():
-            print(item.relative_to(self.workspace))
+        
         return [
             str(item.relative_to(self.workspace))
             for item in target.iterdir()
@@ -159,8 +158,6 @@ class FileSystemTools:
 
         if not target.is_file():
             raise IsADirectoryError(f"Not a file: {path}")
-        print("No error in read_file")
-        print(target.read_text(encoding="utf-8"))
         return target.read_text(encoding="utf-8")
 
     def write_file(self, path: str, content: str) -> str:
@@ -203,8 +200,9 @@ class FileSystemTools:
         return results
 
 class CodingTools:
-    def __init__(self, workspace: str):
-        self.workspace = Path(workspace).resolve()
+    def __init__(self, sandbox_manager: SandboxManager):
+        # self.workspace = Path(workspace).resolve()
+        self.sandbox = sandbox_manager
 
     def run_tests(self) -> dict:
         """
@@ -215,13 +213,14 @@ class CodingTools:
             standard output, and standard error.
 
         """
-        result = subprocess.run(
-            ["pytest"],
-            cwd=self.workspace,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
+        # result = subprocess.run(
+        #     ["pytest"],
+        #     cwd=self.workspace,
+        #     capture_output=True,
+        #     text=True,
+        #     timeout=120,
+        # )
+        result = self.sandbox.exec(["pytest"], timeout=120)
 
         return {
             "success": result.returncode == 0,

@@ -14,9 +14,11 @@ class SandboxManager:
         if not self.workspace.exists():
             raise FileNotFoundError(f"Workspace '{self.workspace}' does not exist.")
 
-        command = [
-            "sbx", "create", "--name", self.name, "--workspace", str(self.workspace)
-        ]
+        command = ["sbx", "create", "--name", self.name, "shell",
+
+        str(self.workspace),
+
+    ]
 
         subprocess.run(command, check=True)
 
