@@ -1,6 +1,6 @@
 from langgraph.graph import StateGraph, END, START
 
-from .state import GraphState, ResearchState
+from .state import GraphState, ResearchAgentState
 from .agents.router import RouterAgent
 from .agents.supervisor import SupervisorAgent
 from .agents.conversation import ConversationAgent
@@ -166,7 +166,7 @@ class GraphBuilder:
         return builder.compile(checkpointer=checkpointer)
 
     def build_research_graph(self, checkpointer):
-        builder = StateGraph(ResearchState)
+        builder = StateGraph(ResearchAgentState)
         builder.add_node("supervisor", self.research.supervisor_node)
         builder.add_node("search",     self.research.search_node)
         builder.add_node("synthesize", self.research.synthesize_node)
@@ -230,7 +230,7 @@ class GraphBuilder:
 
     def _build_research_wrapper(self, research_graph):
         """
-        Bridges GraphState → ResearchState → GraphState.
+        Bridges GraphState → ResearchAgentState → GraphState.
         Invokes the compiled research subgraph and writes the answer
         back into state["response"] for the CLI / API layer to consume.
         """

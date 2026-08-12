@@ -25,7 +25,7 @@ class GraphState(TypedDict, total=False):
     untrusted_context: bool   # True if any agent result so far came from an
                               # untrusted source (e.g. web research)
 
-class ResearchState(TypedDict):
+class ResearchAgentState(TypedDict):
     # ---- Required at initialisation ----
     query:          str
     iteration:      int

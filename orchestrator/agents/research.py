@@ -3,7 +3,7 @@ import json
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from ..state import ResearchState
+from ..state import ResearchAgentState
 from tools.search_tools import search_tool, extract_json
 from utils import wrap_untrusted
 from llm.prompts._shared import (
@@ -19,7 +19,7 @@ class ResearchAgent:
         self.llm = llm
         self.max_iterations = 3
 
-    def supervisor_node(self, state: ResearchState) -> dict:
+    def supervisor_node(self, state: ResearchAgentState) -> dict:
         """
         Three-branch state machine:
         1. Max iterations reached  → synthesize
@@ -99,7 +99,7 @@ class ResearchAgent:
         print(f"[ResearchAgent] Plan exhausted → synthesize")
         return {"decision": "synthesize"}
 
-    def search_node(self, state: ResearchState) -> dict:
+    def search_node(self, state: ResearchAgentState) -> dict:
         """Runs the search tool and appends results to notes."""
         search_query  = state.get("search_query") or state["query"]
         iteration     = state.get("iteration", 0)
@@ -117,7 +117,7 @@ class ResearchAgent:
             "iteration": iteration + 1,
         }
 
-    def synthesize_node(self, state: ResearchState) -> dict:
+    def synthesize_node(self, state: ResearchAgentState) -> dict:
         """Synthesizes all research notes into a final answer."""
         query      = state["query"]
         notes      = state.get("notes") or []
@@ -140,6 +140,6 @@ class ResearchAgent:
 
         return {"answer": answer}
 
-    def route(self, state: ResearchState) -> str:
+    def route(self, state: ResearchAgentState) -> str:
         """Routes to 'search' or 'synthesize' based on state['decision']."""
         return state.get("decision", "synthesize")
