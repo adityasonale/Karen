@@ -7,3 +7,4 @@ from .mcp_status import MCPStatusAgent
 from .email import EmailAgent
 from .memory import MemoryAgent
 from .music import MusicAgent
+from .coding import CodingAgent
