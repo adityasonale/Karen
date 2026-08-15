@@ -332,7 +332,6 @@ Available tools
 * list_files: List files and directories.
 * read_file: Read files.
 * search_files: Search the codebase.
-* write_file: Write or modify files.
 * apply_patch: Modify existing files using search/replace.
 * run_tests: Run the project's tests.
 

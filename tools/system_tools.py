@@ -200,9 +200,51 @@ class FileSystemTools:
         return results
 
 class CodingTools:
-    def __init__(self, sandbox_manager: SandboxManager):
-        # self.workspace = Path(workspace).resolve()
+    def __init__(self, sandbox_manager: SandboxManager, workspace: str):
         self.sandbox = sandbox_manager
+        self.workspace = Path(workspace).resolve()
+        self.file_snapshots: dict[str, list[str]] = {}
+
+    def _safe_path(self, path: str) -> Path:
+            """Resolve a path and ensure it stays inside the workspace."""
+            target = (self.workspace / path).resolve()
+    
+            if target != self.workspace and self.workspace not in target.parents:
+                raise PermissionError("Access outside workspace is not allowed")
+    
+            return target
+
+    def write_file(self, path: str, content: str) -> str:
+            """Write content to a file inside the workspace."""
+            target = self._safe_path(path)
+
+            # 1. Snapshot before overwrite
+            try:
+                old_content = target.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                old_content = ""
+
+            # 2. Store snapshot in state
+            if path not in self.file_snapshots:
+                self.file_snapshots[path] = []
+            self.file_snapshots[path].append(old_content)
+
+            # 3. Write new content
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+
+            # 4. Return diff instead of success message
+            diff = self._compute_diff(old_content, content, path)
+            return diff if diff else f"No changes detected in {path}."
+
+    def _compute_diff(self, old: str, new: str, path: str) -> str:
+        lines = difflib.unified_diff(
+            old.splitlines(keepends=True),
+            new.splitlines(keepends=True),
+            fromfile=f"a/{path}",
+            tofile=f"b/{path}",
+        )
+        return "".join(lines)
 
     def apply_patch(self, path: str, patch: str) -> str:
         """

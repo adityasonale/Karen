@@ -15,11 +15,11 @@ class CodingAgent(AgentBase):
         self.sandbox = SandboxManager(name="karen-project", workspace=WORKSPACE_PATH)
         if not self.sandbox.exists():
             self.sandbox.create()
-        self.coding = CodingTools(self.sandbox)
+        self.coding = CodingTools(self.sandbox, workspace=WORKSPACE_PATH)
         self.tools = [
             self.file_system.list_files, 
             self.file_system.read_file, 
-            self.file_system.write_file, 
+            # self.file_system.write_file,
             self.file_system.search_files, 
             self.coding.run_tests,
             self.coding.apply_patch
