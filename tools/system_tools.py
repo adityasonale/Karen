@@ -204,6 +204,53 @@ class CodingTools:
         # self.workspace = Path(workspace).resolve()
         self.sandbox = sandbox_manager
 
+    def apply_patch(self, path: str, patch: str) -> str:
+        """
+        Apply a unified diff patch to a file.
+        
+        Args:
+            path: Path to the file to patch (relative to workspace)
+            patch: Unified diff patch string
+        
+        Returns:
+            Success or error message
+        """
+        file_path = Path(self.workspace) / path
+
+        # content = file_path.read_text()
+        # search = search.replace("\\n", "\n")
+        # replace = replace.replace("\\n", "\n")
+        
+        if not file_path.exists():
+            return f"Error: File {path} does not exist"
+        
+        # Dry run first to validate the patch
+        dry_run = subprocess.run(
+            ["patch", "--dry-run", str(file_path)],
+            input=patch.encode(),
+            capture_output=True
+        )
+        
+        if dry_run.returncode != 0:
+            return f"Patch validation failed: {dry_run.stderr.decode()}"
+        
+        # Apply the patch
+        result = subprocess.run(
+            ["patch", str(file_path)],
+            input=patch.encode(),
+            capture_output=True
+        )
+        
+        if result.returncode != 0:
+            return f"Patch failed: {result.stderr.decode()}"
+        
+        # Clean up .orig file that patch creates
+        orig_file = file_path.with_suffix(file_path.suffix + ".orig")
+        if orig_file.exists():
+            orig_file.unlink()
+        
+        return f"Patch applied successfully to {path}"
+
     def run_tests(self) -> dict:
         """
         Run the project's test suite using pytest.

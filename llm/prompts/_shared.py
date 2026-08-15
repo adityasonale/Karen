@@ -333,6 +333,7 @@ Available tools
 * read_file: Read files.
 * search_files: Search the codebase.
 * write_file: Write or modify files.
+* apply_patch: Modify existing files using search/replace.
 * run_tests: Run the project's tests.
 
 Use the tools to inspect the existing code before making changes.
