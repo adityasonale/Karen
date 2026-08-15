@@ -46,8 +46,8 @@ class MCPClient:
 
     def __init__(self, server_configs: list[MCPServerConfig]):
         self._configs = server_configs
-        self._sessions: dict[str, ClientSession] = {}
-        self._exit_stack = AsyncExitStack()
+        self._sessions: dict[str, ClientSession] = {} # stores active sessions by server name
+        self._exit_stack = AsyncExitStack() # manages multiple async resources (sessions, transports) in one place
         self._loop: asyncio.AbstractEventLoop | None = None
         self._loop_thread: threading.Thread | None = None
 
