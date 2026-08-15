@@ -1,5 +1,4 @@
 from langgraph.graph import StateGraph, END, START
-
 from .state import GraphState, ResearchAgentState
 from .agents.router import RouterAgent
 from .agents.supervisor import SupervisorAgent
@@ -12,6 +11,8 @@ from .agents.memory import MemoryAgent
 from .agents.music import MusicAgent
 from .agents.coding import CodingAgent
 from .checkpoint import get_checkpointer
+
+from .wrappers import ResearchAgentWrapper
 
 
 class GraphBuilder:
@@ -116,7 +117,7 @@ class GraphBuilder:
     def build_action_handler_graph(self, checkpointer):
         builder = StateGraph(GraphState)
         builder.add_node("reminder_graph", self.build_reminder_graph(checkpointer))
-        builder.add_node("research_node", self._build_research_wrapper(self.build_research_graph(checkpointer)))
+        builder.add_node("research_node", ResearchAgentWrapper(self.build_research_graph(checkpointer)))
         builder.add_node("mcp_status_node", self.mcp_status.check_node)
         builder.add_node("email_graph", self.build_email_graph(checkpointer))
         builder.add_node("music_graph",  self.build_music_graph(checkpointer))
