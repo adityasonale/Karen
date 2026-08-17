@@ -1,5 +1,7 @@
 from datetime import datetime, date, timedelta
+import os
 import psutil
+from pathlib import Path
 import subprocess
 from sandbox.manager import SandboxManager
 
@@ -118,8 +120,6 @@ def get_processes(limit: int = 10) -> list[dict]:
 
     return processes[:limit]
 
-from pathlib import Path
-
 
 class FileSystemTools:
     def __init__(self, workspace: str):
@@ -198,122 +198,3 @@ class FileSystemTools:
         if not results:
             return "No match found in the searched files."
         return results
-
-class CodingTools:
-    def __init__(self, sandbox_manager: SandboxManager, workspace: str):
-        self.sandbox = sandbox_manager
-        self.workspace = Path(workspace).resolve()
-        self.file_snapshots: dict[str, list[str]] = {}
-
-    def _safe_path(self, path: str) -> Path:
-            """Resolve a path and ensure it stays inside the workspace."""
-            target = (self.workspace / path).resolve()
-    
-            if target != self.workspace and self.workspace not in target.parents:
-                raise PermissionError("Access outside workspace is not allowed")
-    
-            return target
-
-    def write_file(self, path: str, content: str) -> str:
-            """Write content to a file inside the workspace."""
-            target = self._safe_path(path)
-
-            # 1. Snapshot before overwrite
-            try:
-                old_content = target.read_text(encoding="utf-8")
-            except FileNotFoundError:
-                old_content = ""
-
-            # 2. Store snapshot in state
-            if path not in self.file_snapshots:
-                self.file_snapshots[path] = []
-            self.file_snapshots[path].append(old_content)
-
-            # 3. Write new content
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
-
-            # 4. Return diff instead of success message
-            diff = self._compute_diff(old_content, content, path)
-            return diff if diff else f"No changes detected in {path}."
-
-    def _compute_diff(self, old: str, new: str, path: str) -> str:
-        lines = difflib.unified_diff(
-            old.splitlines(keepends=True),
-            new.splitlines(keepends=True),
-            fromfile=f"a/{path}",
-            tofile=f"b/{path}",
-        )
-        return "".join(lines)
-
-    def apply_patch(self, path: str, patch: str) -> str:
-        """
-        Apply a unified diff patch to a file.
-        
-        Args:
-            path: Path to the file to patch (relative to workspace)
-            patch: Unified diff patch string
-        
-        Returns:
-            Success or error message
-        """
-        file_path = Path(self.workspace) / path
-
-        # content = file_path.read_text()
-        # search = search.replace("\\n", "\n")
-        # replace = replace.replace("\\n", "\n")
-        
-        if not file_path.exists():
-            return f"Error: File {path} does not exist"
-        
-        # Dry run first to validate the patch
-        dry_run = subprocess.run(
-            ["patch", "--dry-run", str(file_path)],
-            input=patch.encode(),
-            capture_output=True
-        )
-        
-        if dry_run.returncode != 0:
-            return f"Patch validation failed: {dry_run.stderr.decode()}"
-        
-        # Apply the patch
-        result = subprocess.run(
-            ["patch", str(file_path)],
-            input=patch.encode(),
-            capture_output=True
-        )
-        
-        if result.returncode != 0:
-            return f"Patch failed: {result.stderr.decode()}"
-        
-        # Clean up .orig file that patch creates
-        orig_file = file_path.with_suffix(file_path.suffix + ".orig")
-        if orig_file.exists():
-            orig_file.unlink()
-        
-        return f"Patch applied successfully to {path}"
-
-    def run_tests(self) -> dict:
-        """
-        Run the project's test suite using pytest.
-
-        Returns:
-            A dictionary containing the test result, return code,
-            standard output, and standard error.
-
-        """
-        # result = subprocess.run(
-        #     ["pytest"],
-        #     cwd=self.workspace,
-        #     capture_output=True,
-        #     text=True,
-        #     timeout=120,
-        # )
-        result = self.sandbox.exec(["pytest"], timeout=120)
-
-        return {
-            "success": result.returncode == 0,
-            "return_code": result.returncode,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-        }

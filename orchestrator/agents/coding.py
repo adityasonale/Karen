@@ -1,9 +1,11 @@
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_core.tools import StructuredTool
 from langgraph.prebuilt import ToolNode
 from ..state import GraphState
 from .base import AgentBase
-from tools.system_tools import FileSystemTools, CodingTools
+from tools.system_tools import FileSystemTools
+from tools.coding_tools import CodingTools
 from llm.prompts._shared import KarenCodingAgentSystem
 from sandbox.manager import SandboxManager
 
@@ -17,12 +19,41 @@ class CodingAgent(AgentBase):
             self.sandbox.create()
         self.coding = CodingTools(self.sandbox, workspace=WORKSPACE_PATH)
         self.tools = [
-            self.file_system.list_files, 
-            self.file_system.read_file, 
-            # self.file_system.write_file,
-            self.file_system.search_files, 
-            self.coding.run_tests,
-            self.coding.apply_patch
+            StructuredTool.from_function(
+                func=self.file_system.read_file,
+                name="read_file",
+                description="Read a text file from the workspace given its relative path.",
+            ),
+            StructuredTool.from_function(
+                func=self.file_system.search_files,
+                name="search_files",
+                description="Search for a pattern across files in the workspace.",
+            ),
+            StructuredTool.from_function(
+                func=self.coding.write_plan,
+                name="write_plan",
+                description="Write the agent's plan to plan.md before making any changes.",
+            ),
+            StructuredTool.from_function(
+                func=self.coding.delete_plan,
+                name="delete_plan",
+                description="Delete plan.md after all changes are successfully applied.",
+            ),
+            StructuredTool.from_function(
+                func=self.coding.crawl_workspace,
+                name="crawl_workspace",
+                description="Crawl the workspace and regenerate AGENT.md with the current file tree.",
+            ),
+            StructuredTool.from_function(
+                func=self.coding.run_tests,
+                name="run_tests",
+                description="Run the project's tests and return the results.",
+            ),
+            StructuredTool.from_function(
+                func=self.coding.apply_patch,
+                name="apply_patch",
+                description="Modify an existing file using search/replace patches.",
+            ),
         ]
         self.llm = llm.bind_tools(tools=self.tools)
         self.tool_node = ToolNode(self.tools, handle_tool_errors=True)
@@ -31,6 +62,7 @@ class CodingAgent(AgentBase):
         messages = state.get("messages", [])
 
         if not messages:
+            self.coding.crawl_workspace(WORKSPACE_PATH)
             seed = [
                 SystemMessage(content=KarenCodingAgentSystem),
                 HumanMessage(content=state["query"]),
