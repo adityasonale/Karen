@@ -2,6 +2,8 @@ from datetime import datetime, date, timedelta
 import psutil
 import subprocess
 
+from langchain_core.tools import tool
+
 
 def get_time() -> str:
     str_time = datetime.now().strftime("%H:%M:%S")
@@ -12,16 +14,56 @@ def get_date() -> str:
     return today
 
 
-def get_battery_level() -> str:
+def get_battery_level() -> dict:
+    """
+    Battery metrics: {"battery": percent, "power_plugged": bool, "time_left": timedelta | None}.
+    Empty dict when the machine has no battery (BatteryEvaluator then treats it as full).
+    """
     battery = psutil.sensors_battery()
-    sec_left = battery.secsleft
-    time_left = timedelta(seconds=sec_left)
+    if battery is None:
+        return {}
 
-    results = {
+    # psutil reports "unlimited"/"unknown" as negative sentinels
+    time_left = timedelta(seconds=battery.secsleft) if battery.secsleft >= 0 else None
+
+    return {
         "battery": battery.percent,
         "power_plugged": battery.power_plugged,
-        "time_left": time_left
+        "time_left": time_left,
     }
+
+
+# ---------------------------------------------------------------------------
+# Tools for SystemAgent. Docstrings and return values are read by the LLM.
+# ---------------------------------------------------------------------------
+
+@tool
+def current_time() -> str:
+    """Get the current local time."""
+    return datetime.now().strftime("%I:%M %p").lstrip("0")
+
+
+@tool
+def current_date() -> str:
+    """Get today's date, including the day of the week."""
+    return date.today().strftime("%A, %B %d, %Y")
+
+
+@tool
+def battery_status() -> str:
+    """Get this device's battery level, whether it is charging, and the estimated time left."""
+    metrics = get_battery_level()
+    if not metrics:
+        return "This device has no battery (it runs on mains power)."
+    status = "charging" if metrics["power_plugged"] else "on battery"
+    text = f"Battery at {metrics['battery']:.0f}%, {status}"
+    if metrics["time_left"] and not metrics["power_plugged"]:
+        hours, rem = divmod(int(metrics["time_left"].total_seconds()), 3600)
+        text += f", about {hours}h {rem // 60}m left"
+    return text + "."
+
+
+SYSTEM_TOOLS = [current_time, current_date, battery_status]
 
 def get_cpu_usage(interval: float = 1.0) -> dict:
     """

@@ -82,6 +82,20 @@ Rules:
 Return only the JSON array.
 """
 
+########################
+# System — ReAct agent #
+########################
+# System prompt for SystemAgent (current time, date, battery status).
+
+karenSystemAgentSystem = """You are Karen's system assistant. You answer questions about the current
+time, today's date, and this device's battery.
+
+Rules:
+- Call the tool that answers the question; never guess the time, date or battery level
+- Call each tool at most once, then answer the user in one short sentence using the result
+- If the question is not about time, date or battery, say plainly that you can't check that
+""".strip()
+
 ##########################
 # Reminder — ReAct agent #
 ##########################

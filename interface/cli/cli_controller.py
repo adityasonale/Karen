@@ -82,11 +82,14 @@ class CLIInterface:
 
                         response = result["response"]
                         route = result["route"]
-                        # Conversation responses are printed by Speaker.speak().
-                        # Action responses (reminders etc.) never go through speak_node,
-                        # so the CLI must print them directly.
-                        if response and (not self.speaker or route != "conversation"):
-                            print(f"Karen: {response}")
+                        # The graph only returns text; speaking is this interface's job.
+                        # Conversation replies are spoken (Speaker.speak also prints);
+                        # action results are printed.
+                        if response:
+                            if self.speaker and route == "conversation":
+                                self.speaker.speak(response)
+                            else:
+                                print(f"Karen: {response}")
 
                 except Exception as e:
                     logger.error("Error handling query: %s", e, exc_info=True)

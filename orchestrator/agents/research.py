@@ -21,6 +21,7 @@ from llm.prompts._shared import (
 class ResearchAgent(ActionAgent):
     name = "research"
     description = "user wants to research a topic, look up information, or get facts from the web"
+    capability = "Research — look up information on the web"
     # Output is built from web results — later plan steps receive it marked as data.
     untrusted_output = True
 

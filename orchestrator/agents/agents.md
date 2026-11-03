@@ -293,3 +293,9 @@ stateDiagram-v2
 
 Implement `ActionAgent` (`base.py`) and add the class to `ACTION_AGENTS` in `registry.py` —
 that's the whole registration. See "Adding an action agent" in the project `claude.md`.
+
+## SystemAgent (`system.py`)
+Pure ReAct (same shape as `ReminderAgent`, built by `AgentBase.build_react_graph`), no HITL.
+Tools from `tools/system_tools.py`: `current_time`, `current_date`, `battery_status`
+(`battery_status` reports "no battery" on desktops). Replaced the old `general_action` route,
+which sent system requests to the reminder agent.

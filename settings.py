@@ -87,23 +87,5 @@ INPUT_MODE = cfg.get("input_mode", "voice")
 
 VERONICA_API_KEY = os.environ.get("VERONICA_API_KEY")
 
-# ---------------------------------------------------------------------------
-# Capability registry — one source of truth for what Karen can do.
-# Feeds karenKnownSystems (conversation persona) and the router's action rules.
-# Update here when Veronica gains/loses tools; prompts pick it up automatically.
-# ---------------------------------------------------------------------------
-INTERNAL_CAPABILITIES = [
-    "Reminders — create, list, update, delete scheduled reminders",
-    "Research — look up information on the web",
-    "System — time, date, battery level",
-]
-
-EXTERNAL_SYSTEMS = {
-    "Veronica": {
-        "description": "an MCP server Karen connects to for external tool integrations",
-        "capabilities": [
-            "Gmail — send emails",
-            "Spotify — play, pause, skip, queue music, and report what's playing",
-        ],
-    },
-}
+# What Karen can do is no longer listed here: it is built live from the action
+# agents (ActionAgent.capability) and the MCP tools — see core/capabilities.py.

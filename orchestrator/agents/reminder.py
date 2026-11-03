@@ -14,9 +14,7 @@ from llm.prompts._shared import karenReminderAgentSystem
 class ReminderAgent(AgentBase):
     name = "reminder"
     description = "user wants to set a reminder or schedule something"
-    # Kept from the original routing: system actions not covered by other agents
-    # also land here, though this agent only has reminder tools.
-    extra_routes = {"general_action": "user wants to perform a system action not covered by other agents"}
+    capability = "Reminders — create, list, update, delete scheduled reminders"
 
     @classmethod
     def from_container(cls, container):

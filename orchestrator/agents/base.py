@@ -17,6 +17,10 @@ class ActionAgent:
       may pick that should run this same agent.
     - untrusted_output: True if the agent's response carries external content
       (e.g. web results); later steps then receive it marked as data.
+    - capability: optional user-facing phrase for what Karen can do through this
+      agent, shown in the persona's "Known Systems" (see core/capabilities.py).
+      Agents whose abilities come from MCP tools (email, music) leave it empty —
+      those are listed from the live tools instead.
     - from_container(): gathers the agent's own dependencies.
     - build(checkpointer): returns the LangGraph node — a compiled subgraph or
       a plain callable.
@@ -26,6 +30,7 @@ class ActionAgent:
     description: str = ""
     extra_routes: dict[str, str] = {}
     untrusted_output: bool = False
+    capability: str = ""
 
     @classmethod
     def from_container(cls, container) -> "ActionAgent":

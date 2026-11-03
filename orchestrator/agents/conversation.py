@@ -8,10 +8,10 @@ logger = get_logger(__name__)
 
 
 class ConversationAgent:
-    def __init__(self, retriever, memory_engine, speaker, similarity_threshold):
+    def __init__(self, retriever, memory_engine, capabilities, similarity_threshold):
         self.retriever = retriever
         self.memory_engine = memory_engine
-        self.speaker = speaker
+        self.capabilities = capabilities  # core.capabilities.CapabilityCatalog
         self.similarity_threshold = similarity_threshold
 
     def similarity_search_node(self, state: GraphState) -> GraphState:
@@ -73,18 +73,12 @@ class ConversationAgent:
                 state["query"],
                 memory=memory_content,
                 content=wrap_untrusted(state["content"], "documents"),
+                known_systems=self.capabilities.known_systems(),
             )
         else:
             logger.debug("Using conversation chain (score %.2f < threshold %.2f)", max_score, self.similarity_threshold)
-            response = converse(state["query"], memory=memory_content)
+            response = converse(state["query"], memory=memory_content, known_systems=self.capabilities.known_systems())
 
         state["response"] = preprocess_response(response)
 
-        return state
-
-    def speak_node(self, state: GraphState) -> GraphState:
-        self.speaker.speak(state['response'])
-        return state
-
-    def return_response_node(self, state: GraphState) -> GraphState:
         return state

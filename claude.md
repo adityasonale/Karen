@@ -19,6 +19,7 @@ Karen/
 │
 ├── core/
 │   ├── assistant.py                # VirtualAssistant: builds and runs the LangGraph
+│   ├── capabilities.py             # CapabilityCatalog: what Karen can do, live (agents + MCP tools)
 │   └── container.py                # AppContainer: DI container, init_db(), sets KAREN_MODE in Redis
 │
 ├── orchestrator/
@@ -33,9 +34,11 @@ Karen/
 │       ├── agents.md               # Per-agent architecture reference (nodes, state fields, gotchas)
 │       ├── base.py                 # AgentBase: shared should_continue/extract_response/retry for ReAct agents
 │       ├── router.py               # RouterAgent: binary LLM call → "conversation" or "action"
-│       ├── supervisor.py           # SupervisorAgent: memory-aware action classifier (agents from config.yaml)
-│       ├── conversation.py         # ConversationAgent: hybrid RAG + memory + LLM + speak/return
+│       ├── registry.py             # ACTION_AGENTS — the one place action agents are registered
+│       ├── supervisor.py           # SupervisorAgent: memory-aware action planner (agents from registry.py)
+│       ├── conversation.py         # ConversationAgent: hybrid RAG + memory + LLM (returns text only)
 │       ├── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
+│       ├── system.py               # SystemAgent: ReAct → current_time / current_date / battery_status
 │       ├── research.py             # ResearchAgent: plan-and-execute research subgraph
 │       ├── mcp_status.py           # MCPStatusAgent: reads cached MCP server status (no live ping)
 │       ├── email.py                # EmailAgent: ReAct + HITL → veronica__send_emails tool → finalize
@@ -67,7 +70,7 @@ Karen/
 ├── tools/
 │   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
 │   ├── interaction_tools.py        # ask_user (@tool, dummy — intercepted by ask_node, never executes)
-│   ├── system_tools.py             # Time, Date, BatteryLevel
+│   ├── system_tools.py             # SystemAgent tools (current_time/date, battery_status) + monitoring metrics
 │   └── browser_tools.py            # Google, Youtube, StackOverflow
 ├── mcp_client/
 │   ├── __init__.py                 # Exports MCPClient, MCPServerConfig, build_langchain_tools
@@ -114,15 +117,16 @@ User Query
 
 ### conversation_graph (subgraph)
 ```
-similarity_search → generate_response → speak_response (online mode)
-                                      → return_response (api mode)
+similarity_search → generate_response        (same in every mode — returns text only;
+                                               the CLI speaks it, see CLI section)
 ```
 `similarity_search` runs hybrid retrieval (BM25 + Qdrant via RRF) — see Hybrid RAG section.
 
 ### action_handler (subgraph) — generated from the registry
 ```
 Routes on state["route"] set by the supervisor; one node per registered agent:
-  reminder / general_action → reminder_graph
+  reminder                  → reminder_graph
+  system                    → system_graph
   research                  → research_graph (ResearchAgentWrapper around its own-state subgraph)
   mcp_status                → mcp_status_graph (single node, no subgraph)
   email                     → email_graph
@@ -136,7 +140,8 @@ class implements `ActionAgent` (`agents/base.py`):
 | Member | Purpose |
 |---|---|
 | `name`, `description` | What the supervisor sees; `name` is also the route and node name (`<name>_graph`) |
-| `extra_routes` | More `{route: description}` the supervisor may pick that run this agent (`general_action` → reminder) |
+| `extra_routes` | More `{route: description}` the supervisor may pick that run this agent (none use it today) |
+| `capability` | Optional user-facing phrase for "Known Systems" (reminder, research, system); MCP-backed agents leave it empty |
 | `untrusted_output` | `True` if its response carries external content (research) — later plan steps get it marked as data |
 | `from_container(container)` | Gathers its own dependencies (LLM, MCP registry/client) |
 | `build(checkpointer)` | Returns its LangGraph node: a compiled subgraph or a callable |
@@ -270,27 +275,29 @@ now a plain `invoke` (name kept so the agents didn't change).
   `LLM_SERVER_API_KEY` (one of llm-server's `API_KEYS`) lives only in `.env` — missing → `RuntimeError`
 - Run llm-server on **8100** (`uvicorn main:app --port 8100`): Karen's API mode uses 8000
 
-### Capability registry (`settings.py` → prompts)
-- `INTERNAL_CAPABILITIES` (list) + `EXTERNAL_SYSTEMS` (dict: per-server `description` +
-  `capabilities`) in `settings.py` — single source of truth for what Karen can do
-- `KarenPrompts.__init__` (`llm/prompts/__init__.py`) formats the registry into the
-  prompts **once at construction**; `_shared.py` holds pure templates with placeholders only
+### Capabilities — built live (`core/capabilities.py: CapabilityCatalog`)
+- **Not hand-maintained anymore** (Step 21). Karen's own capabilities come from the action agents'
+  `capability` phrases (registry); external ones come from the **live MCP tool registry**, grouped
+  by server (`<server>__<tool>` names, first sentence of each tool's description). Configured
+  servers with no tools loaded are reported as "not connected right now"
+- Rendered **per call**, so it follows `MCPToolRegistry.update()` when `MCPStatusAgent` reconnects
+  Veronica — no restart needed. Injected into `RouterAgent` and `ConversationAgent`; passed to
+  `KarenPrompts` as arguments (no global state)
 - Feeds two prompts:
   1. `karenKnownSystems` — appended to every persona system prompt, so the conversation
      agent knows what Veronica *is* and what she provides (keeps the "check status live,
      don't answer from memory" instruction)
   2. `karenRouter`'s `{capabilities}` rule — "using or querying any of these capabilities
-     is an action, even when phrased as a question" (filled per-request in
-     `KarenPrompts.router`, since `.format()` needs all placeholders at once)
+     is an action, even when phrased as a question" — `action_capabilities()`, the external
+     tools only (Karen's own abilities are routed by the supervisor's agent list)
 - **Why the router needs this**: the conversation/action boundary depends on what Karen can
   do, not on the sentence — "what's playing?" is grammatically a question and only an action
   because a now_playing capability exists. Bit twice before generalising: "is Veronica up?"
   (hand-written rule, Step 9) and "what song is playing?" (music, Step 14)
-- Write capability entries by *function* ("report what's playing"), not noun ("Spotify") —
-  the router rule is only as good as those phrases
-- Still hand-maintained, but one structured dict instead of scattered prose — adding a
-  server/tool is one entry. Prompts now live in Karen's own process (Step 19), so the old
-  blocker to generating it from runtime `mcp_tools` is gone; restarting Karen picks up changes
+- The router rule is now only as good as **Veronica's tool descriptions** — write them by
+  *function* ("Report the track currently playing"), not noun ("Spotify")
+- Behaviour change vs the static list: with Veronica down, conversation says it's not
+  connected instead of advertising Gmail/Spotify, and the router gets no external tools
 
 ### Reminder Tool (`tools/reminder_tools.py`)
 - `@tool` decorated, works with LangChain `ToolNode`
@@ -362,7 +369,8 @@ query) when generating. Flow inside `store_node`:
   (not `Exception`), so it isn't caught here and still exits cleanly via the outer `try` (fixed
   a real bug: previously any exception anywhere in a query silently ended the whole CLI session,
   requiring a manual restart)
-- Conversation responses printed by `Speaker.speak()` — CLI stays silent
+- **The CLI does the speaking** (Step 21): the graph only returns text. Conversation replies →
+  `Speaker.speak()` (which also prints); action responses → printed. Without a speaker, printed
 - Action responses (reminders etc.) always printed by CLI
 - **Print check is `route != "conversation"`**, not a route whitelist — previously a hardcoded
   tuple that had to be updated every time a new agent/route was added (bit `mcp_status`, `email`,
@@ -617,6 +625,22 @@ query) when generating. Flow inside `store_node`:
   renames; registering a throwaway agent in `ACTION_AGENTS` alone wired it end to end
   (supervisor prompt, node, route, a full turn), and duplicate route names are rejected
 
+### Step 21 — Live capabilities, SystemAgent, speaking out of the graph ✅ DONE
+- **Capabilities generated** (`core/capabilities.py`): from agents' `capability` + live MCP tools;
+  `INTERNAL_CAPABILITIES` / `EXTERNAL_SYSTEMS` removed from `settings.py`. See Capabilities section
+- **`general_action` replaced by `SystemAgent`** (`agents/system.py`): it used to send system
+  requests to the reminder agent, which had no system tools. Now a ReAct agent with
+  `current_time`, `current_date`, `battery_status` (`tools/system_tools.py`). Also fixed
+  `get_battery_level()`, which built its dict but never returned it — the system monitor's
+  `BatteryEvaluator` was getting `None`; it now returns `{}` on machines without a battery
+- **Speaking moved to the CLI**: `speak_node` / `return_response_node` and the online/api
+  conversation-graph split are gone; `build_graph()` no longer takes `mode`;
+  `ConversationAgent` no longer takes a speaker. Same speak/print behaviour as before
+- Verified offline (stubbed LLM, no servers): graph diff is exactly the intended one; catalog
+  renders online/offline and follows registry updates; system tools return real readings on
+  the Mac; a stubbed turn ran supervisor → system_graph → `battery_status` executed → reply;
+  CLI speaks conversation, prints actions. Not yet tested against the real model
+
 ## Infrastructure & DevOps
 
 ### Docker
@@ -781,11 +805,6 @@ mcp_servers:
 - **`state["reminder"]`**: legacy field, unused — can be removed
 - **Deploy time**: ~30 min due to VM rebuilding Docker image — fix is GCR image registry (deferred)
 - **Celery for reminders**: currently using threading fallback scheduler; migrate to full Celery ETA scheduling with Redis when Redis is set up locally
-- **Capability registry is hand-maintained**: `settings.py` `EXTERNAL_SYSTEMS` replaced the
-  scattered hand-written prompt text (Step 14), but adding tools to Veronica without updating
-  the registry reintroduces the question-phrasing misroute for those tools ("what's playing?"
-  class). No longer blocked by a process split (prompts are in Karen since Step 19) —
-  could be generated from runtime `mcp_tools`
 - **`EmailAgent` tool discovery**: filtered from the MCP tool registry by `"email" in t.name.lower()`
   in `EmailAgent._bind_tools` — a substring match, not an explicit allowlist; fine while Veronica only has
   one email tool, worth migrating to the MusicAgent-style allowlist if tool names get more varied

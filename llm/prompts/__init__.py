@@ -1,4 +1,4 @@
-from settings import ACTIVE_PERSONALITY, INTERNAL_CAPABILITIES, EXTERNAL_SYSTEMS
+from settings import ACTIVE_PERSONALITY
 from . import _karen, _friday, _eve
 from ._shared import (
     karenMemoryExtractionSystem,
@@ -7,7 +7,6 @@ from ._shared import (
     karenRouter,
     karenSupervisorSystem,
     karenSupervisor,
-    karenKnownSystems,
 )
 
 # (system_prompt, user_conversation_template, user_context_template)
@@ -25,37 +24,27 @@ class KarenPrompts:
     their own system prompts in _shared.py.
 
     Prompts live here, in Karen — llm-server is prompt-agnostic and only sees
-    the finished messages.
+    the finished messages. What Karen can do (`known_systems`, `capabilities`)
+    is passed in per call from core.capabilities.CapabilityCatalog, so it always
+    matches the live MCP tools.
     """
 
     def __init__(self):
-        system, self._conv_template, self._context_template = PERSONALITY_TEMPLATES.get(
+        self._persona, self._conv_template, self._context_template = PERSONALITY_TEMPLATES.get(
             ACTIVE_PERSONALITY, PERSONALITY_TEMPLATES["karen"]
         )
 
-        # Format the capability registry (settings.py) into the shared templates once
-        known_systems = karenKnownSystems.format(
-            internal="; ".join(INTERNAL_CAPABILITIES),
-            external="\n".join(
-                f"- {name}: {info['description']}. Provides: {'; '.join(info['capabilities'])}"
-                for name, info in EXTERNAL_SYSTEMS.items()
-            ),
-        )
-        self._system = system + "\n" + known_systems
+    def conversation(self, query: str, memory: str, known_systems: str) -> tuple[str, str]:
+        return self._persona + "\n" + known_systems, self._conv_template.format(query=query, memory=memory)
 
-        # Flattened capability list for the router's "this is an action" rule
-        self._capabilities = "; ".join(
-            cap for info in EXTERNAL_SYSTEMS.values() for cap in info["capabilities"]
+    def conversation_with_content(self, query: str, memory: str, content: str, known_systems: str) -> tuple[str, str]:
+        return (
+            self._persona + "\n" + known_systems,
+            self._context_template.format(query=query, memory=memory, content=content),
         )
 
-    def conversation(self, query: str, memory: str) -> tuple[str, str]:
-        return self._system, self._conv_template.format(query=query, memory=memory)
-
-    def conversation_with_content(self, query: str, memory: str, content: str) -> tuple[str, str]:
-        return self._system, self._context_template.format(query=query, memory=memory, content=content)
-
-    def router(self, query: str, memory: str) -> tuple[str, str]:
-        return karenRouterSystem, karenRouter.format(query=query, memory=memory, capabilities=self._capabilities)
+    def router(self, query: str, memory: str, capabilities: str) -> tuple[str, str]:
+        return karenRouterSystem, karenRouter.format(query=query, memory=memory, capabilities=capabilities or "none")
 
     def supervisor(self, query: str, agents: str, memory: str = "") -> tuple[str, str]:
         return karenSupervisorSystem, karenSupervisor.format(query=query, agents=agents, memory=memory)

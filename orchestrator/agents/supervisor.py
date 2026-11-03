@@ -184,7 +184,7 @@ class SupervisorAgent:
                 plan.append({"agent": agent, "task": task})
 
         if not plan:
-            fallback = self._agent_names[0] if self._agent_names else "general_action"
+            fallback = self._agent_names[0]
             logger.warning("[Supervisor] no valid agents parsed from %r — falling back to %s", raw, fallback)
             plan = [{"agent": fallback, "task": original_query}]
 

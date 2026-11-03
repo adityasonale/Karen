@@ -3,6 +3,7 @@ from langgraph.types import Command
 from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, MemoryAgent
 from orchestrator.agents.registry import ACTION_AGENTS
 from orchestrator.builders import GraphBuilder
+from core.capabilities import CapabilityCatalog
 
 
 class VirtualAssistant:
@@ -13,14 +14,21 @@ class VirtualAssistant:
         self.graph = self._build_graph()
 
     def _build_graph(self):
+        # What Karen can do, rendered live from the agents + MCP tools (core/capabilities.py)
+        capabilities = CapabilityCatalog(
+            mcp_tool_registry=self.container.mcp_tool_registry,
+            mcp_servers=[s["name"] for s in self.container.config.get("mcp_servers") or []],
+        )
+
         router = RouterAgent(
             memory_engine=self.container.memory_engine,
+            capabilities=capabilities,
         )
         supervisor = SupervisorAgent(memory_engine=self.container.memory_engine)
         conversation = ConversationAgent(
             retriever=self.container.retriever,
             memory_engine=self.container.memory_engine,
-            speaker=self.container.speaker,
+            capabilities=capabilities,
             similarity_threshold=self.container.config['similarity_threshold'],
         )
 
@@ -29,7 +37,7 @@ class VirtualAssistant:
         # Action agents: each builds itself from the container (see agents/registry.py)
         actions = [agent.from_container(self.container) for agent in ACTION_AGENTS]
 
-        return GraphBuilder(router, supervisor, conversation, memory, actions).build_graph(mode=self.container.mode)
+        return GraphBuilder(router, supervisor, conversation, memory, actions).build_graph()
 
     def run(self, query: str, thread_id: str = "session-001") -> dict:
         """

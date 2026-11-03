@@ -4,8 +4,9 @@ from utils import format_conversation_memory
 
 
 class RouterAgent:
-    def __init__(self, memory_engine):
+    def __init__(self, memory_engine, capabilities):
         self.memory_engine = memory_engine
+        self.capabilities = capabilities  # core.capabilities.CapabilityCatalog
 
     def router_node(self, state: GraphState) -> GraphState:
         query = state["query"]
@@ -17,7 +18,7 @@ class RouterAgent:
                 last['user_query'], last['assistant_response']
             )
 
-        response = classify_route(query, memory_formatted)
+        response = classify_route(query, memory_formatted, self.capabilities.action_capabilities())
 
         route = response.strip().lower()
         if route not in ("conversation", "action"):

@@ -23,7 +23,7 @@ class GraphBuilder:
         self.memory       = memory
         self.actions      = actions
 
-    def build_graph(self, prod=False, mode='online'):
+    def build_graph(self):
         checkpointer = get_checkpointer()
 
         builder = StateGraph(GraphState)
@@ -33,10 +33,7 @@ class GraphBuilder:
         builder.add_node("action_handler", self.build_action_handler_graph(checkpointer))
         builder.add_node("store_memory", self.memory.store_node)
 
-        if mode == 'online':
-            builder.add_node("conversation_graph", self.build_online_graph(checkpointer))
-        else:
-            builder.add_node("conversation_graph", self.build_api_graph(checkpointer))
+        builder.add_node("conversation_graph", self.build_conversation_graph(checkpointer))
 
         builder.set_entry_point("router")
         builder.add_edge("router", "supervisor")
@@ -68,29 +65,17 @@ class GraphBuilder:
         return builder.compile(checkpointer=checkpointer)
 
     # ------------------------------------------------------------------
-    # Conversation subgraphs
+    # Conversation subgraph — the same in every mode. The graph only produces
+    # state["response"]; speaking it is the interface's job (CLIInterface).
     # ------------------------------------------------------------------
 
-    def build_base_graph(self):
+    def build_conversation_graph(self, checkpointer):
         builder = StateGraph(GraphState)
         builder.add_node("similarity_search", self.conversation.similarity_search_node)
         builder.add_node("generate_response", self.conversation.llm_chain_node)
         builder.set_entry_point("similarity_search")
         builder.add_edge("similarity_search", "generate_response")
-        return builder
-
-    def build_online_graph(self, checkpointer):
-        builder = self.build_base_graph()
-        builder.add_node("speak_response", self.conversation.speak_node)
-        builder.add_edge("generate_response", "speak_response")
-        builder.set_finish_point("speak_response")
-        return builder.compile(checkpointer=checkpointer)
-
-    def build_api_graph(self, checkpointer):
-        builder = self.build_base_graph()
-        builder.add_node("return_response", self.conversation.return_response_node)
-        builder.add_edge("generate_response", "return_response")
-        builder.set_finish_point("return_response")
+        builder.set_finish_point("generate_response")
         return builder.compile(checkpointer=checkpointer)
 
     # ------------------------------------------------------------------

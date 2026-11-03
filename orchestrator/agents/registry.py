@@ -15,10 +15,12 @@ from .mcp_status import MCPStatusAgent
 from .music import MusicAgent
 from .reminder import ReminderAgent
 from .research import ResearchAgent
+from .system import SystemAgent
 
 ACTION_AGENTS: list[type[ActionAgent]] = [
     ReminderAgent,
     ResearchAgent,
+    SystemAgent,
     MCPStatusAgent,
     EmailAgent,
     MusicAgent,
