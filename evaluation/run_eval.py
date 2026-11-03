@@ -6,16 +6,15 @@ Run from the project root:
 """
 
 import os
-import yaml
 from evaluation.evaluator import run_evaluation
+from settings import CONFIG
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 
 def main():
-    with open("config.yaml", "r") as f:
-        config = yaml.safe_load(f)
+    config = CONFIG
 
     logger.info("Starting RAGAS evaluation...")
     result = run_evaluation(config)

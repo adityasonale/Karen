@@ -18,3 +18,5 @@ infra/terraform.tfstate.backup
 
 # Celery beat schedule file
 background_worker/runtime/beat/*
+# Per-machine config overrides (see config.local.example.yaml)
+config.local.yaml

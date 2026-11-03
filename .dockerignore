@@ -12,3 +12,5 @@ __pycache__/
 llm/models
 
 karen-v3-venv/
+# Per-machine config overrides
+config.local.yaml

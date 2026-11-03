@@ -4,8 +4,39 @@ import yaml
 
 load_dotenv()
 
-with open("config.yaml", "r") as f:
-    cfg = yaml.safe_load(f)
+CONFIG_PATH = "config.yaml"               # shared defaults, committed
+LOCAL_CONFIG_PATH = "config.local.yaml"   # this machine's overrides, gitignored
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    """Recursively merge `override` into `base`: nested dicts merge, anything else replaces."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def load_config() -> dict:
+    """
+    config.yaml, with config.local.yaml (if present) deep-merged on top.
+
+    Put machine-specific values — model paths, ports — in config.local.yaml
+    (see config.local.example.yaml) instead of editing config.yaml.
+    """
+    with open(CONFIG_PATH, "r") as f:
+        config = yaml.safe_load(f) or {}
+    if os.path.exists(LOCAL_CONFIG_PATH):
+        with open(LOCAL_CONFIG_PATH, "r") as f:
+            config = _deep_merge(config, yaml.safe_load(f) or {})
+    return config
+
+
+# The one loaded config. Everything reads this rather than opening config.yaml.
+CONFIG = load_config()
+cfg = CONFIG
 
 KAREN_API_ACCESS_KEY = os.getenv("KAREN_API_ACCESS_KEY")
 

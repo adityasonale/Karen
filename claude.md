@@ -12,7 +12,8 @@ Every LLM call goes to **llm-server** (`~/projects/llm-server`, separate repo) o
 Karen/
 ├── main.py                         # Entry point (--mode online/chat/api)
 ├── settings.py                     # Global config constants (KAREN_MODE set at runtime)
-├── config.yaml                     # Runtime config (paths, thresholds, llm, celery)
+├── config.yaml                     # Shared runtime config (thresholds, llm, celery) — portable defaults
+├── config.local.yaml               # This machine's overrides, gitignored (see config.local.example.yaml)
 ├── utils/
 │   ├── __init__.py                 # Shared utilities (cosine_similarity, preprocess_response, etc.)
 │   └── logger.py                   # Centralised logging — get_logger(__name__)
@@ -238,6 +239,17 @@ thinking off vs a long think with it on. A role with no entry → model default.
 **Retries** are ChatOpenAI's own (`max_retries`, default 2): connection errors, 429 and 5xx,
 including llm-server's 503 when the local model is busy. `AgentBase._invoke_with_retry` is
 now a plain `invoke` (name kept so the agents didn't change).
+
+### Config (`settings.py: load_config()`)
+- `settings.CONFIG` is the one loaded config: `config.yaml` with **`config.local.yaml`**
+  (gitignored, per machine) deep-merged on top — nested dicts merge, anything else replaces.
+  `main.py` and `evaluation/run_eval.py` use `settings.CONFIG`; nothing else opens `config.yaml`
+- `config.yaml` holds portable defaults: model paths are Hugging Face IDs
+  (`sentence-transformers/all-MiniLM-L6-v2`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), downloaded
+  on first use. Machines with copies on disk point at them in `config.local.yaml`
+  (`config.local.example.yaml` has the Mac and Windows paths). Don't edit paths in `config.yaml`
+- Env vars still win where `settings.py` reads one (`MINILM_MODEL_PATH`, `LLM_SERVER_URL`, …)
+- `config.local.yaml` is also in `.dockerignore`; the container uses defaults + compose env vars
 
 ### Logging (`utils/logger.py`)
 - `get_logger(__name__)` — call at the top of every module

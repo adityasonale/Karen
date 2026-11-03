@@ -1,0 +1,22 @@
+# Per-machine overrides for config.yaml.
+#
+# Copy to config.local.yaml (gitignored) and keep only what differs on this
+# machine. It is deep-merged over config.yaml at startup: nested keys merge,
+# anything else replaces. Env vars still win where settings.py reads one
+# (e.g. MINILM_MODEL_PATH, LLM_SERVER_URL).
+
+# macOS (Batcave)
+minilm:
+  model_path: /Users/adityasonale/Batcave/models/embedding/all-MiniLM-L6-v2
+reranker:
+  model: /Users/adityasonale/Batcave/models/embedding/ms-marco-MiniLM-L6-v2
+
+# Windows
+# minilm:
+#   model_path: D:\vs code\python\models\LLMs\all-MiniLM-L6-v2
+# reranker:
+#   model: D:\vs code\python\models\cross-encoder\ms-marco-MiniLM-L6-v2
+
+# Anything else can be overridden the same way, e.g.:
+# llm:
+#   base_url: "http://192.168.1.20:8100/v1"

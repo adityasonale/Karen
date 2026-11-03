@@ -1,16 +1,13 @@
 import argparse
-import yaml
 from core.container import AppContainer
+from settings import CONFIG
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 def main(mode):
     logger.info("Initializing system... Please hold on.")
-    with open("config.yaml", "r") as file:
-        config = yaml.safe_load(file)
-
-    container = AppContainer(config, mode=mode)
+    container = AppContainer(CONFIG, mode=mode)
     container.init_mcp()
     container.build()
 
