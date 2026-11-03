@@ -3,7 +3,12 @@ import json
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from langgraph.graph import StateGraph, END
+
+from llm.client import create_chat_model
 from ..state import ResearchAgentState
+from .base import ActionAgent
+from ..wrappers import ResearchAgentWrapper
 from tools.search_tools import search_tool, extract_json
 from utils import wrap_untrusted
 from llm.prompts._shared import (
@@ -13,7 +18,27 @@ from llm.prompts._shared import (
 )
 
 
-class ResearchAgent:
+class ResearchAgent(ActionAgent):
+    name = "research"
+    description = "user wants to research a topic, look up information, or get facts from the web"
+    # Output is built from web results — later plan steps receive it marked as data.
+    untrusted_output = True
+
+    @classmethod
+    def from_container(cls, container):
+        return cls(llm=create_chat_model())
+
+    def build(self, checkpointer):
+        """Plan-and-execute loop on its own state, bridged from GraphState by ResearchAgentWrapper."""
+        builder = StateGraph(ResearchAgentState)
+        builder.add_node("supervisor", self.supervisor_node)
+        builder.add_node("search", self.search_node)
+        builder.add_node("synthesize", self.synthesize_node)
+        builder.set_entry_point("supervisor")
+        builder.add_conditional_edges("supervisor", self.route, {"search": "search", "synthesize": "synthesize"})
+        builder.add_edge("search", "supervisor")  # loop back for next iteration
+        builder.add_edge("synthesize", END)
+        return ResearchAgentWrapper(builder.compile(checkpointer=checkpointer))
 
     def __init__(self, llm: BaseChatModel):
         self.llm = llm

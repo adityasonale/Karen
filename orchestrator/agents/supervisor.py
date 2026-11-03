@@ -1,28 +1,19 @@
 import json
-import yaml
 
 from langchain_core.messages import RemoveMessage
 
 from ..state import GraphState
+from .registry import agent_routes, supervisor_agent_list, untrusted_routes
 from llm.completions import plan_actions
 from utils import format_conversation_memory, strip_code_fences, wrap_untrusted
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-with open("config.yaml", "r") as f:
-    _config = yaml.safe_load(f)
-
-# Build agents list once at startup from config
-_AGENTS = _config.get("agents", [])
-_AGENT_NAMES = [a["name"] for a in _AGENTS]
-_AGENTS_FORMATTED = "\n".join(f"- {a['name']}: {a['description']}" for a in _AGENTS)
 
 # Hard guard against a runaway loop (independent of the graph recursion_limit).
 _MAX_STEPS = 8
 
-# Agents whose output originates from untrusted external content.
-_UNTRUSTED_AGENTS = {"research"}
 
 class SupervisorAgent:
     """
@@ -47,6 +38,11 @@ class SupervisorAgent:
 
     def __init__(self, memory_engine):
         self.memory_engine = memory_engine
+        # Agent list comes from the registry (orchestrator/agents/registry.py)
+        self._agent_names = list(agent_routes())
+        self._agents_formatted = supervisor_agent_list()
+        # Routes whose output originates from untrusted external content
+        self._untrusted_routes = untrusted_routes()
 
     def supervisor_node(self, state: GraphState) -> GraphState:
         route = state.get("route", "conversation")
@@ -61,7 +57,7 @@ class SupervisorAgent:
             return self._plan(state)
 
         # Re-entry: route holds a specific agent name we set last pass.
-        if route in _AGENT_NAMES:
+        if route in self._agent_names:
             return self._step(state)
 
         # Anything else (e.g. a stale "complete") — nothing to do.
@@ -77,7 +73,7 @@ class SupervisorAgent:
                 for m in self.memory_engine.query_short_term_memory(k=3)
             )
 
-        response = plan_actions(state["query"], _AGENTS_FORMATTED, memory_formatted)
+        response = plan_actions(state["query"], self._agents_formatted, memory_formatted)
 
         plan = self._parse_plan(response, state["query"])
         logger.info("[Supervisor] plan: %s", plan)
@@ -98,7 +94,7 @@ class SupervisorAgent:
         last = state.get("response", "")
         if last:
             results.append(last)
-            if state.get("route") in _UNTRUSTED_AGENTS:
+            if state.get("route") in self._untrusted_routes:
                 state["untrusted_context"] = True
         state["agent_results"] = results
 
@@ -184,11 +180,11 @@ class SupervisorAgent:
             else:
                 agent = str(item).strip().lower()
                 task = original_query
-            if agent in _AGENT_NAMES:
+            if agent in self._agent_names:
                 plan.append({"agent": agent, "task": task})
 
         if not plan:
-            fallback = _AGENT_NAMES[0] if _AGENT_NAMES else "general_action"
+            fallback = self._agent_names[0] if self._agent_names else "general_action"
             logger.warning("[Supervisor] no valid agents parsed from %r — falling back to %s", raw, fallback)
             plan = [{"agent": fallback, "task": original_query}]
 

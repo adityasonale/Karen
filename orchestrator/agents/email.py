@@ -3,17 +3,49 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
 from langgraph.prebuilt import ToolNode
 from langgraph.types import interrupt, Command
+from langgraph.graph import StateGraph, END
+
+from llm.client import create_chat_model
 
 from ..state import GraphState
 from .base import AgentBase
 from llm.prompts._shared import karenEmailAgentSystem
 
 from tools.interaction_tools import ask_user
-from settings import _MUSIC_TOOL_NAMES
 from utils import sanitize_untrusted, has_hidden_chars
 
 
 class EmailAgent(AgentBase):
+    name = "email"
+    description = "user wants to send or read email"
+
+    @classmethod
+    def from_container(cls, container):
+        return cls(llm=create_chat_model(), mcp_tool_registry=container.mcp_tool_registry)
+
+    def build(self, checkpointer):
+        """ReAct + human-in-the-loop: ask (clarify) and confirm (approve the send) gates."""
+        builder = StateGraph(GraphState)
+        builder.add_node("agent", self.agent_node)
+        builder.add_node("confirm", self.confirm_node)
+        builder.add_node("tools", self.tools_node)
+        builder.add_node("extract", self.extract_response)
+        builder.add_node("ask", self.ask_node)
+
+        builder.set_entry_point("agent")
+        builder.add_conditional_edges(
+            "agent",
+            self.should_continue,
+            {
+                "ask": "ask",
+                "tools": "confirm",  # gate before execution
+                "end": "extract",
+            },
+        )
+        # confirm and ask have no static out-edge — they return Command(goto="tools"/"agent")
+        builder.add_edge("tools", "agent")
+        builder.add_edge("extract", END)
+        return builder.compile(checkpointer=checkpointer)
 
     def __init__(self, llm: BaseChatModel, mcp_tool_registry: dict):
         self.llm = llm

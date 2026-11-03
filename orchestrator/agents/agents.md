@@ -133,7 +133,7 @@ stateDiagram-v2
 | `extract_response` | Reads the final `AIMessage.content` into `state["response"]` |
 
 **Tools:**
-- `veronica__send_emails(to, subject, body, cc="")` — MCP tool, filtered at construction time from `container.mcp_tools` in `core/assistant.py`: `[t for t in container.mcp_tools if "email" in t.name.lower()]`
+- `veronica__send_emails(to, subject, body, cc="")` — MCP tool, filtered in `EmailAgent._bind_tools`: `[t for t in mcp_tool_registry.get() if "email" in t.name.lower()]`
 - `ask_user(question)` (`tools/interaction_tools.py`) — **dummy** tool: bound to the LLM (`bind_tools(self.tools + [ask_user])`) but deliberately NOT in `ToolNode(self.tools)`. The LLM can *request* it; only `ask_node` can *answer* it. `bind_tools` controls what the LLM can ask for, `ToolNode` controls what can execute — the asymmetry is the safety property.
 
 **Key State Fields:** uses `GraphState.messages` directly — no dedicated `EmailState`/subgraph.
@@ -259,7 +259,7 @@ stateDiagram-v2
 | `tool_node` (`ToolNode`) | Executes the called MCP tool |
 | `extract_response` | Final `AIMessage.content` → `state["response"]` |
 
-**Tools:** filtered from `container.mcp_tools` in `core/assistant.py` by an **explicit allowlist** (not a substring match like the email filter — these six names share no prefix):
+**Tools:** filtered from the MCP tool registry by an **explicit allowlist**, `MusicAgent.TOOL_NAMES` (not a substring match like the email filter — these six names share no prefix):
 `veronica__search_track`, `veronica__play`, `veronica__pause`, `veronica__next_track`, `veronica__add_to_queue`, `veronica__now_playing`
 
 **Flow:**
@@ -288,3 +288,8 @@ stateDiagram-v2
 - Routing depends on the **capability registry** (`settings.py: EXTERNAL_SYSTEMS`): "what's playing?" reads as a conversation-style question; the router only classifies it as an action because the registry lists "report what's playing" as a capability. Add future tools to the registry or their question-phrased queries will misroute
 - Same Veronica-offline crash path as EmailAgent: prompt promises tools that aren't bound → Groq 400 (deferred guardrail applies here too)
 - Tool names in the prompt use the `veronica__` namespaced form — that's what the LLM actually sees (adapter renames `{server}__{tool}`); Veronica's own logs show bare names
+
+## Adding an agent
+
+Implement `ActionAgent` (`base.py`) and add the class to `ACTION_AGENTS` in `registry.py` —
+that's the whole registration. See "Adding an action agent" in the project `claude.md`.

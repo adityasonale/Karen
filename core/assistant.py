@@ -1,8 +1,8 @@
 from langgraph.types import Command
 
-from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent, EmailAgent, MemoryAgent, MusicAgent
+from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, MemoryAgent
+from orchestrator.agents.registry import ACTION_AGENTS
 from orchestrator.builders import GraphBuilder
-from llm.client import create_chat_model
 
 
 class VirtualAssistant:
@@ -24,16 +24,12 @@ class VirtualAssistant:
             similarity_threshold=self.container.config['similarity_threshold'],
         )
 
-        # Agents
-        reminder = ReminderAgent(llm=create_chat_model())
-        research = ResearchAgent(llm=create_chat_model())
         memory = MemoryAgent(self.container.memory_engine, self.container.thread_worker)
 
-        mcp_status = MCPStatusAgent(mcp_client=self.container.mcp_client, mcp_tool_registry=self.container.mcp_tool_registry)
-        email = EmailAgent(llm=create_chat_model(), mcp_tool_registry=self.container.mcp_tool_registry)
-        music = MusicAgent(llm=create_chat_model(), mcp_tool_registry=self.container.mcp_tool_registry)
+        # Action agents: each builds itself from the container (see agents/registry.py)
+        actions = [agent.from_container(self.container) for agent in ACTION_AGENTS]
 
-        return GraphBuilder(router, supervisor, conversation, reminder, research, mcp_status, email, memory, music).build_graph(mode=self.container.mode)
+        return GraphBuilder(router, supervisor, conversation, memory, actions).build_graph(mode=self.container.mode)
 
     def run(self, query: str, thread_id: str = "session-001") -> dict:
         """

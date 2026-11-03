@@ -12,7 +12,7 @@ Every LLM call goes to **llm-server** (`~/projects/llm-server`, separate repo) o
 Karen/
 ├── main.py                         # Entry point (--mode online/chat/api)
 ├── settings.py                     # Global config constants (KAREN_MODE set at runtime)
-├── config.yaml                     # Runtime config (paths, thresholds, agents list, celery)
+├── config.yaml                     # Runtime config (paths, thresholds, llm, celery)
 ├── utils/
 │   ├── __init__.py                 # Shared utilities (cosine_similarity, preprocess_response, etc.)
 │   └── logger.py                   # Centralised logging — get_logger(__name__)
@@ -98,7 +98,7 @@ User Query
     ↓
 [RouterAgent]      — binary LLM call → "conversation" or "action"
     ↓
-[SupervisorAgent]  — reads agents from config.yaml → sets route to specific agent name
+[SupervisorAgent]  — agent list from agents/registry.py → sets route to specific agent name
     ↓                         ↓
 [conversation_graph]    [action_handler]
     ↓                         ↓
@@ -108,7 +108,7 @@ User Query
 ```
 - The supervisor's conditional edge is **binary** — `conversation` → `conversation_graph`,
   everything else → `action_handler`. Specific-agent fan-out happens only inside
-  `action_handler`, so new agent routes need registering in exactly one place.
+  `action_handler`, which is generated from the agent registry — see "Adding an action agent".
 - **All branches must end at `store_memory`, not `END`** — that convergence is what
   guarantees every agent's exchange lands in memory (see MemoryAgent in `agents/agents.md`).
 
@@ -119,15 +119,33 @@ similarity_search → generate_response → speak_response (online mode)
 ```
 `similarity_search` runs hybrid retrieval (BM25 + Qdrant via RRF) — see Hybrid RAG section.
 
-### action_handler (subgraph)
+### action_handler (subgraph) — generated from the registry
 ```
-Routes on state["route"] set by the supervisor:
+Routes on state["route"] set by the supervisor; one node per registered agent:
   reminder / general_action → reminder_graph
-  research                  → research_node (wrapper around ResearchState subgraph)
-  mcp_status                → mcp_status_node (single node, no subgraph)
+  research                  → research_graph (ResearchAgentWrapper around its own-state subgraph)
+  mcp_status                → mcp_status_graph (single node, no subgraph)
   email                     → email_graph
   music                     → music_graph
 ```
+
+### Adding an action agent — one place
+`orchestrator/agents/registry.py: ACTION_AGENTS` is the only registration point. An agent
+class implements `ActionAgent` (`agents/base.py`):
+
+| Member | Purpose |
+|---|---|
+| `name`, `description` | What the supervisor sees; `name` is also the route and node name (`<name>_graph`) |
+| `extra_routes` | More `{route: description}` the supervisor may pick that run this agent (`general_action` → reminder) |
+| `untrusted_output` | `True` if its response carries external content (research) — later plan steps get it marked as data |
+| `from_container(container)` | Gathers its own dependencies (LLM, MCP registry/client) |
+| `build(checkpointer)` | Returns its LangGraph node: a compiled subgraph or a callable |
+
+ReAct agents subclass `AgentBase`, whose `build_react_graph()` builds the standard
+agent → tools → agent … → extract loop. Agent-specific knowledge lives on the agent
+(e.g. `MusicAgent.TOOL_NAMES`). `agent_routes()` raises on duplicate route names.
+`GraphState.route` is a plain `str` since routes come from the registry. The capability
+registry in `settings.py` (what Karen tells users it can do) is still separate.
 
 ### reminder_graph / music_graph (subgraphs) — ReAct pattern
 ```
@@ -182,7 +200,7 @@ freshest check, and failures are handled at call time. See `agents/mcp_status.py
 | `context` | str | Full hybrid search results |
 | `content` | str | RAG content injected into LLM (empty if max score < threshold) |
 | `response` | str | Final LLM response (printed by CLI) |
-| `route` | Literal["conversation","action","reminder","research","general_action","mcp_status","email","music"] | Router/supervisor decision |
+| `route` | str — `conversation` / `action` / a registered agent route / `complete` | Router/supervisor decision |
 | `score_info` | List[Tuple[float, str]] | (cosine_similarity, text) pairs from semantic leg |
 | `thread_id` | str | Session ID for checkpointing |
 | `memory` | List[Tuple[str, str]] | Historical conversation |
@@ -392,7 +410,7 @@ query) when generating. Flow inside `store_node`:
 - Fixed a real bug found along the way: `MCPClient` now owns one persistent background event loop for its whole lifetime (`run_coro()`, `*_sync()` wrappers) — previously `asyncio.run()`-per-call closed the loop the SSE session was bound to, breaking any call after the first
 - `EmailAgent` (`agents/email.py`) — ReAct loop identical in shape to `ReminderAgent`, bound to `veronica__send_emails` (filtered from `container.mcp_tools`), routed via new `email` route
 - Router prompt gained one explicit rule (checking an MCP server's status is `action`, not `conversation`) and personas gained a static `karenKnownSystems` blurb describing Veronica — both needed because generic rules alone misrouted/confused these requests
-- `config.yaml` agents list consolidated `send_email`/`read_email` into one `email` entry, mirroring how `ReminderAgent` groups multiple tools under one route
+- (Agent list later moved from `config.yaml` into `agents/registry.py`, Step 20.) It consolidated `send_email`/`read_email` into one `email` entry, mirroring how `ReminderAgent` groups multiple tools under one route
 
 ### Step 10 — Centralised MemoryAgent ✅ DONE
 - `MemoryAgent` (`agents/memory.py`) — single `store_memory` node at the end of the main graph, after `conversation_graph` and `action_handler` converge; persists every exchange from every agent (previously only the conversation agent wrote memory — reminders/research/email left no trace)
@@ -471,8 +489,9 @@ query) when generating. Flow inside `store_node`:
   another hand-written router rule, `settings.py` gained `INTERNAL_CAPABILITIES` +
   `EXTERNAL_SYSTEMS`; `KarenProviderPrompts.__init__` formats them into `karenKnownSystems`
   and the router's `{capabilities}` rule. `_shared.py` now holds pure templates only
-- Registration points for the new route: config.yaml agents list, `GraphState.route` Literal,
-  `action_handler` map, CLI print whitelist (third agent bitten by it), capability registry
+- Registration points for the new route at the time: config.yaml agents list, `GraphState.route`
+  Literal, `action_handler` map, CLI print whitelist (third agent bitten by it), capability
+  registry — collapsed to one place in Step 20 (the registry), plus the capability registry
 
 ### Step 15 — Interface unification (`VirtualAssistant.run()`) ✅ DONE
 - **The problem**: CLI, Discord, and API each reimplemented "invoke vs resume, detect
@@ -581,6 +600,22 @@ query) when generating. Flow inside `store_node`:
   episodic memory, and semantic extraction (3 correct facts) all worked. Latency: see Known Issues
 
 ---
+
+### Step 20 — Agent registry: one place to add an agent ✅ DONE
+- Was six places: `config.yaml` agents list, `GraphState.route` Literal, `builders.py` (constructor
+  param, per-agent `build_*_graph`, routing map entry, END edge), `core/assistant.py` construction,
+  `agents/__init__.py` export, `settings.py` tool allowlist
+- Now: `ActionAgent` contract (`agents/base.py`) + `ACTION_AGENTS` list (`agents/registry.py`).
+  Each agent declares name/description/routes, builds its own deps (`from_container`) and graph
+  (`build`); `action_handler`, the supervisor's agent list and `untrusted` routes are generated
+- `SupervisorAgent` no longer reads `config.yaml` at import time; `_MUSIC_TOOL_NAMES` moved to
+  `MusicAgent.TOOL_NAMES`; dead `_build_research_wrapper` removed
+- Node renames: `research_node` → `research_graph`, `mcp_status_node` → `mcp_status_graph`
+  (uniform `<name>_graph`). Supervisor prompt lists `general_action` right after `reminder`
+  (same text, one position earlier)
+- Verified offline (stubbed LLM, no servers): graph structure identical to before except the two
+  renames; registering a throwaway agent in `ACTION_AGENTS` alone wired it end to end
+  (supervisor prompt, node, route, a full turn), and duplicate route names are rejected
 
 ## Infrastructure & DevOps
 
@@ -751,8 +786,8 @@ mcp_servers:
   the registry reintroduces the question-phrasing misroute for those tools ("what's playing?"
   class). No longer blocked by a process split (prompts are in Karen since Step 19) —
   could be generated from runtime `mcp_tools`
-- **`EmailAgent` tool discovery**: filtered from `container.mcp_tools` by `"email" in t.name.lower()`
-  in `core/assistant.py` — a substring match, not an explicit allowlist; fine while Veronica only has
+- **`EmailAgent` tool discovery**: filtered from the MCP tool registry by `"email" in t.name.lower()`
+  in `EmailAgent._bind_tools` — a substring match, not an explicit allowlist; fine while Veronica only has
   one email tool, worth migrating to the MusicAgent-style allowlist if tool names get more varied
 - **Email read-only actions**: `send_emails` is the only Veronica email tool so far; a future
   `read_emails`-style tool should just be added to the same `EmailAgent` tool list (mirrors how
