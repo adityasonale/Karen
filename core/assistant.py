@@ -2,7 +2,7 @@ from langgraph.types import Command
 
 from orchestrator.agents import RouterAgent, SupervisorAgent, ConversationAgent, ReminderAgent, ResearchAgent, MCPStatusAgent, EmailAgent, MemoryAgent, MusicAgent
 from orchestrator.builders import GraphBuilder
-from llm.llm_service import create_chat_model
+from llm.client import create_chat_model
 
 
 class VirtualAssistant:
@@ -25,7 +25,7 @@ class VirtualAssistant:
         )
 
         # Agents
-        reminder = ReminderAgent(llm=create_chat_model(model="qwen/qwen3.6-27b"))
+        reminder = ReminderAgent(llm=create_chat_model())
         research = ResearchAgent(llm=create_chat_model())
         memory = MemoryAgent(self.container.memory_engine, self.container.thread_worker)
 

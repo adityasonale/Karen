@@ -26,14 +26,24 @@ special_intents:
 document_paths:
   base: "./data/documents/"
 
-deepseek_r1:
-  model_path: D:\vs code\python\models\LLMs\DeepSeek-R1-Distilled-Qwen-7B
-  max_new_tokens: 12288
-  top_p: 0.5
-  top_k: 50
-  repeat_penalty: 1.15
-  nctx: 100000
-  temperature: 0.7
+# Every LLM call goes to llm-server (~/projects/llm-server), which serves local
+# models. Run it on 8100 — Karen's own API mode uses 8000:
+#   uvicorn main:app --port 8100
+llm:
+  base_url: "http://localhost:8100/v1"   # LLM_SERVER_URL env var overrides
+  model: "llamacpp/bonsai-27b"           # <provider>/<model>, as llm-server expects
+  temperature: 0
+  timeout: 300                           # seconds; local generation is slow
+  max_retries: 2
+  # Thinking per kind of call. "none" turns it off (measured with Bonsai:
+  # ~2s instead of a long think per routing call). Unlisted roles use the
+  # model's default. Roles: router, supervisor, conversation, memory_extraction,
+  # agent (the ReAct agents: reminder, research, email, music).
+  reasoning_effort:
+    router: "none"
+    supervisor: "none"
+    conversation: "none"
+    memory_extraction: "none"
 
 minilm:
   model_path: D:\vs code\python\models\LLMs\all-MiniLM-L6-v2
@@ -68,10 +78,6 @@ reranker:
   # model: /Users/adityasonale/Batcave/models/embedding/ms-marco-MiniLM-L6-v2
 
 debug: true
-# Available llm services: "local", "groq"
-llm_service: "groq"
-groq_model: "llama-3.3-70b-versatile"
-local_model: "distill-qwen"
 
 short_term_memory:
   short_term_mem_context_size : 3
@@ -114,8 +120,6 @@ personas:
       rate: 180
 
 speak: false
-
-stt_service: "sr"  # "sr" (free, SpeechRecognition/Google) or "groq" (whisper-large-v3, more accurate)
 
 input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 

@@ -1,0 +1,50 @@
+"""
+The plain text-in/text-out LLM calls: router, supervisor, conversation and
+memory extraction. Each builds its messages from KarenPrompts and runs on a
+chat model configured for that role (see create_chat_model).
+
+Replaces the old get_llm_response(request_type, request_name, ...) string
+dispatch through Karen's own HTTP LLM server.
+"""
+from functools import lru_cache
+
+from langchain_core.messages import HumanMessage, SystemMessage
+
+from llm.client import create_chat_model
+from llm.prompts import KarenPrompts
+
+_prompts = KarenPrompts()
+
+
+@lru_cache(maxsize=None)
+def _model(role: str):
+    # One client per role, created on first use and reused (thread-safe:
+    # memory extraction runs on ThreadWorker threads).
+    return create_chat_model(role)
+
+
+def _complete(role: str, system: str, user: str) -> str:
+    response = _model(role).invoke([SystemMessage(content=system), HumanMessage(content=user)])
+    return response.content or ""
+
+
+def classify_route(query: str, memory: str = "") -> str:
+    """Router: 'conversation' or 'action' (raw model text; the caller validates)."""
+    return _complete("router", *_prompts.router(query, memory))
+
+
+def plan_actions(query: str, agents: str, memory: str = "") -> str:
+    """Supervisor: the raw plan text (JSON array of {agent, task}); the caller parses it."""
+    return _complete("supervisor", *_prompts.supervisor(query, agents, memory))
+
+
+def converse(query: str, memory: str = "", content: str | None = None) -> str:
+    """Conversation reply, grounded in retrieved `content` when there is any."""
+    if content:
+        return _complete("conversation", *_prompts.conversation_with_content(query, memory, content))
+    return _complete("conversation", *_prompts.conversation(query, memory))
+
+
+def extract_memories(query: str, response: str) -> str:
+    """Semantic memory extraction: raw JSON list text of durable facts."""
+    return _complete("memory_extraction", *_prompts.memory_extraction(query, response)) or "[]"

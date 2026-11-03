@@ -3,7 +3,8 @@ import redis
 
 from background_worker.worker import celery
 from celery import shared_task
-from llm.llm_client import get_llm_response
+from llm.completions import extract_memories
+from utils import strip_code_fences
 from settings import CELERY_BROKER_URL
 from background_worker.system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
 from utils.logger import get_logger
@@ -23,14 +24,9 @@ def save_exchange_memory(memory_engine, query, response):
 
 def extract_and_save_semantic_memory(memory_engine, query, response):
     try:
-        raw = get_llm_response(
-            request_type="memory-extraction",
-            request_name="semantic-memory-extraction",
-            query=query,
-            content=response
-        )
+        raw = extract_memories(query, response)
 
-        facts = json.loads(raw)
+        facts = json.loads(strip_code_fences(raw))
         if facts:
             memory_engine.add_to_semantic_memory(facts)
     except Exception as e:

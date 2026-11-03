@@ -2,7 +2,7 @@
 
 ## Project Overview
 Karen is a LangGraph-based personal virtual assistant with voice support, RAG, and dual-layer memory.
-It supports multiple LLM backends (Groq API or local HuggingFace models) and multiple personas (Karen, Friday, Eve).
+Every LLM call goes to **llm-server** (`~/projects/llm-server`, separate repo) over its OpenAI-compatible API, which serves **local models only** (currently Ternary-Bonsai-2-27B via llama-server). Multiple personas (Karen, Friday, Eve).
 
 ---
 
@@ -43,23 +43,14 @@ Karen/
 │       └── memory.py               # MemoryAgent: store_memory node — persists every exchange (all routes)
 │
 ├── llm/
-│   ├── llm_client.py               # HTTP client → calls llm_server
-│   ├── llm_server.py               # FastAPI server exposing /llm endpoint
-│   ├── llm_service.py              # Factory: GroqService / LocalService + create_chat_model() + invoke_with_tools()
-│   ├── local/
-│   │   ├── chains.py               # LangChain RunnableSequence chains
-│   │   └── custom_llm.py           # Custom HuggingFace LLM wrapper
-│   ├── prompts/
-│   │   ├── __init__.py             # KarenPrompts (local) + KarenProviderPrompts (Groq)
-│   │   ├── _shared.py              # All shared prompts (router, supervisor, reminder, memory)
-│   │   ├── _karen.py               # Professional, formal persona
-│   │   ├── _friday.py              # Warm, proactive persona
-│   │   └── _eve.py                 # Affectionate, expressive persona
-│   └── providers/
-│       ├── base.py                 # BaseLLMService abstract class
-│       ├── groq.py                 # Groq API client (chat + whisper-large-v3 STT, WAV by default)
-│       ├── groq_service.py         # BaseLLMService impl for Groq (handles tool request_type)
-│       └── local_service.py        # BaseLLMService impl for local models
+│   ├── client.py                   # create_chat_model(role) → ChatOpenAI pointed at llm-server
+│   ├── completions.py              # classify_route / plan_actions / converse / extract_memories
+│   └── prompts/
+│       ├── __init__.py             # KarenPrompts: (system, user) pairs for the non-agent calls
+│       ├── _shared.py              # Shared prompts (router, supervisor, agents, memory, research)
+│       ├── _karen.py               # Professional, formal persona
+│       ├── _friday.py              # Warm, proactive persona
+│       └── _eve.py                 # Affectionate, expressive persona
 │
 ├── memory_engine/                  # Dual-layer memory (short-term + long-term semantic)
 ├── document_services/
@@ -72,7 +63,7 @@ Karen/
 │   └── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
 ├── modules/
 │   ├── response_module.py          # Speaker (TTS) — prints + speaks
-│   └── speech_recognition_module.py # Listen(): mic capture + STT_SERVICE-selected transcription ("sr" or "groq")
+│   └── speech_recognition_module.py # Listen(): mic capture + Google SpeechRecognition transcription
 ├── tools/
 │   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
 │   ├── interaction_tools.py        # ask_user (@tool, dummy — intercepted by ask_node, never executes)
@@ -198,20 +189,32 @@ freshest check, and failures are handled at call time. See `agents/mcp_status.py
 | `reminder` | dict | Legacy field — kept in state, not actively used by ReAct flow |
 | `messages` | Annotated[list[BaseMessage], add_messages] | ReAct message accumulator |
 
-### LLM request_types (via `llm_client.get_llm_response`)
-| request_type | request_name | Purpose |
-|---|---|---|
-| `query` | `conversation` | Standard chat, no context |
-| `query-content` | `conversation` | Chat with RAG content injected |
-| `intent` | `router` | Binary classification → conversation/action |
-| `intent` | `supervisor` | Action classification → specific agent name |
-| `tool` | `reminder-extract` | Extract reminder JSON (legacy, not used in ReAct flow) |
-| `memory-extraction` | `semantic-memory-extraction` | Extract memorable facts from exchange |
+### LLM calls (`llm/client.py`, `llm/completions.py`)
+All LLM traffic goes to **llm-server** (separate repo, `~/projects/llm-server`) via its
+OpenAI-compatible `/v1/chat/completions`. Karen owns every prompt; llm-server is
+prompt-agnostic and only sees finished messages.
 
-Request payload fields: `query`, `memory` (conversation memory), `content` (RAG content),
-`agents` (supervisor's agent list — its own field; it briefly rode in `memory`, which forced
-memory itself into `content` — cleaned up). Changing this contract requires restarting the
-LLM server process too.
+| Function (`llm/completions.py`) | Role | Used by | Returns |
+|---|---|---|---|
+| `classify_route(query, memory)` | `router` | `RouterAgent` | raw text, caller validates `conversation`/`action` |
+| `plan_actions(query, agents, memory)` | `supervisor` | `SupervisorAgent` | raw JSON plan text, `_parse_plan` parses it |
+| `converse(query, memory, content=None)` | `conversation` | `ConversationAgent` | reply; uses the RAG-content prompt when `content` is set |
+| `extract_memories(query, response)` | `memory_extraction` | `tasks.extract_and_save_semantic_memory` | raw JSON list text |
+
+ReAct agents (reminder, research, email, music) get `create_chat_model()` (role `agent`) and
+call `bind_tools()` on it directly. Each role's chat model is cached (`lru_cache`) and reused.
+
+**Reasoning effort per role** (`config.yaml: llm.reasoning_effort`): the router, supervisor,
+conversation and memory extraction run with `"none"` (thinking off); the `agent` role uses
+the model's default (thinks). Measured on Bonsai on the M4 Air: a routing call is ~2s with
+thinking off vs a long think with it on. A role with no entry → model default.
+
+**JSON from local models**: `_parse_plan` and memory extraction run the output through
+`utils.strip_code_fences()` first — local models often wrap JSON in ```json fences.
+
+**Retries** are ChatOpenAI's own (`max_retries`, default 2): connection errors, 429 and 5xx,
+including llm-server's 503 when the local model is busy. `AgentBase._invoke_with_retry` is
+now a plain `invoke` (name kept so the agents didn't change).
 
 ### Logging (`utils/logger.py`)
 - `get_logger(__name__)` — call at the top of every module
@@ -241,17 +244,18 @@ LLM server process too.
 - Single `EmbeddingServices` (MiniLM) shared across both to avoid loading the model twice
 - Qdrant collections: `documents` (RAG), `episodic` (conversation history), `semantic` (extracted facts)
 
-### create_chat_model() — provider-independent LLM factory
-- Lives in `llm/llm_service.py`
-- Returns a `BaseChatModel` (LangChain interface)
-- Used by `ReminderAgent` and `EmailAgent` for tool-calling via `llm.bind_tools()`
-- Groq: returns `ChatGroq(model=GROQ_MODEL)`
-- Local: raises `NotImplementedError` (local models don't support tool calling yet)
+### create_chat_model(role) — the one LLM factory (`llm/client.py`)
+- Returns `ChatOpenAI(base_url=llm.base_url, model=llm.model, ...)` — LangChain is only a
+  thin client here; which model serves the call is llm-server's concern
+- `llm.model` is llm-server's `<provider>/<model>` form, e.g. `llamacpp/bonsai-27b`
+- `LLM_SERVER_URL` env overrides `llm.base_url` (docker-compose uses it);
+  `LLM_SERVER_API_KEY` (one of llm-server's `API_KEYS`) lives only in `.env` — missing → `RuntimeError`
+- Run llm-server on **8100** (`uvicorn main:app --port 8100`): Karen's API mode uses 8000
 
 ### Capability registry (`settings.py` → prompts)
 - `INTERNAL_CAPABILITIES` (list) + `EXTERNAL_SYSTEMS` (dict: per-server `description` +
   `capabilities`) in `settings.py` — single source of truth for what Karen can do
-- `KarenProviderPrompts.__init__` (`llm/prompts/__init__.py`) formats the registry into the
+- `KarenPrompts.__init__` (`llm/prompts/__init__.py`) formats the registry into the
   prompts **once at construction**; `_shared.py` holds pure templates with placeholders only
 - Feeds two prompts:
   1. `karenKnownSystems` — appended to every persona system prompt, so the conversation
@@ -259,17 +263,16 @@ LLM server process too.
      don't answer from memory" instruction)
   2. `karenRouter`'s `{capabilities}` rule — "using or querying any of these capabilities
      is an action, even when phrased as a question" (filled per-request in
-     `get_router_prompt`, since `.format()` needs all placeholders at once)
+     `KarenPrompts.router`, since `.format()` needs all placeholders at once)
 - **Why the router needs this**: the conversation/action boundary depends on what Karen can
   do, not on the sentence — "what's playing?" is grammatically a question and only an action
   because a now_playing capability exists. Bit twice before generalising: "is Veronica up?"
   (hand-written rule, Step 9) and "what song is playing?" (music, Step 14)
 - Write capability entries by *function* ("report what's playing"), not noun ("Spotify") —
   the router rule is only as good as those phrases
-- Still hand-maintained (the LLM server process can't see Karen's runtime `mcp_tools`), but
-  now one structured dict instead of scattered prose — adding a server/tool is one entry
-- **Registry lives in settings + prompts are in the LLM server process** → changing either
-  requires restarting the LLM server, not just Karen
+- Still hand-maintained, but one structured dict instead of scattered prose — adding a
+  server/tool is one entry. Prompts now live in Karen's own process (Step 19), so the old
+  blocker to generating it from runtime `mcp_tools` is gone; restarting Karen picks up changes
 
 ### Reminder Tool (`tools/reminder_tools.py`)
 - `@tool` decorated, works with LangChain `ToolNode`
@@ -556,10 +559,35 @@ query) when generating. Flow inside `store_node`:
 
 ---
 
+### Step 19 — llm-server client, local models only ✅ DONE
+- **All LLM calls moved to llm-server** (separate repo) over OpenAI-compatible
+  `/v1/chat/completions`, via `ChatOpenAI(base_url=...)` (`llm/client.py`). Deleted Karen's own
+  HTTP LLM server and string-keyed dispatch (`llm_server.py`, `llm_client.get_llm_response`,
+  `llm_service.py`, `llm/providers/`, `llm/local/`) — this supersedes Step 16's
+  `invoke_with_tools()` and the `request_type` contract
+- **Groq removed entirely** (`langchain-groq` → `langchain-openai`), including the Groq Whisper
+  STT option from Step 17 (`stt_service` gone; Google SpeechRecognition remains — a local
+  Whisper is the natural replacement) and the RAGAS evaluator's `ChatGroq`
+- `get_llm_response(...)` call sites → named functions in `llm/completions.py`; prompt building
+  moved from the old server into `KarenPrompts` (`(system, user)` pairs); dead local-model
+  templates dropped
+- Per-role `reasoning_effort` (`none` for router/supervisor/conversation/memory extraction)
+- `strip_code_fences()` before JSON parsing (supervisor plan, memory extraction)
+- `docker-compose.yml`: internal `llm-server` service removed; Karen → host's llm-server
+- **Coding agent removed** (separate commit): `CodingAgent`, coding tools, `sbx` sandbox,
+  `dummy_project`, `code` route
+- **Verified end to end** (Karen → llm-server → llama-server → Bonsai, isolated copy of
+  `data/`): conversation reply, reminder via ReAct tool call (6pm IST stored as 12:30 UTC),
+  episodic memory, and semantic extraction (3 correct facts) all worked. Latency: see Known Issues
+
+---
+
 ## Infrastructure & DevOps
 
 ### Docker
-- Multi-service stack: `llm-server`, `karen`, `redis`
+- Stack: `karen`, `redis`. llm-server is a **separate project**, run outside this stack on
+  port 8100; the container reaches it at `http://host.docker.internal:8100/v1`
+  (`extra_hosts: host-gateway`, needed on Linux)
 - `requirements.docker.txt` — lean deps, CPU-only torch pinned to avoid CUDA downloads
 - `MINILM_MODEL_PATH`, `LLM_SERVER_URL`, `CELERY_BROKER_URL`, `CELERY_BACKEND_URL` overridden via docker-compose environment
 
@@ -591,7 +619,7 @@ query) when generating. Flow inside `store_node`:
 - If key is not set → 500 (fail loud, not silently open)
 - If wrong key → 403
 - `/health` endpoint intentionally left open (no auth needed)
-- LLM server port 8100 not exposed to host — only accessible internally by karen container
+- llm-server requires an API key: Karen sends `LLM_SERVER_API_KEY` as a Bearer token
 - API key generated with `secrets.token_urlsafe(32)` — cryptographically secure
 
 ### Performance Fixes
@@ -706,7 +734,13 @@ mcp_servers:
 - **Veronica-genuinely-offline guardrail (deferred — "not clean architecture, later")**: if Veronica is down at startup, `EmailAgent`'s `tools` list is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's an LLM-judgment instruction, not a hard guarantee. (Note: this is distinct from the *name-mismatch* bug that produced the same-looking Groq 400 error — that one's fixed, see Resolved section.) Per-agent health checks were rejected as leaking infrastructure into agents; design a routing-level or generic tool-availability solution instead
 - **Event-driven interrupt hijack**: an unrelated message on a paused Discord/API thread gets consumed as the interrupt answer (confirm reads it as a decline — safe but surprising). Escape hatch ("cancel", or timeout) not designed yet
 - **Production checkpointer still `InMemorySaver`**: discussed switching to a Redis-backed checkpointer (Redis is already running for Celery, so no new infra needed) — not yet implemented. Real cost: a Karen restart (including every CI/CD auto-redeploy) silently drops any in-flight interrupt (e.g. a pending email confirmation) or ReAct loop; the user's next reply just starts a fresh query instead of resuming. Long-term memory (Qdrant) is unaffected — this is purely in-flight graph state
-- **Local model tool calling**: `create_chat_model()` raises `NotImplementedError` for local models
+- **Local-model latency**: on the M4 Air (16GB), Bonsai reads prompts at ~25–45 tok/s and
+  generates at ~6–10 tok/s, so prompt length dominates. Measured end to end: conversation
+  turn ~15–20s, reminder turn ~77s (router 4s + supervisor 15s + agent w/ thinking 45s).
+  Levers: merge router into supervisor (one fewer call), shorter prompts, llama-server prompt
+  caching, a smaller model for router/supervisor, and memory extraction competing with the
+  next turn for the same model. Also: under memory pressure macOS pages the model out and
+  generation collapses to <1 tok/s — keep RAM free (or `--mlock`)
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`
 - **`state["reminder"]`**: legacy field, unused — can be removed
@@ -715,13 +749,11 @@ mcp_servers:
 - **Capability registry is hand-maintained**: `settings.py` `EXTERNAL_SYSTEMS` replaced the
   scattered hand-written prompt text (Step 14), but adding tools to Veronica without updating
   the registry reintroduces the question-phrasing misroute for those tools ("what's playing?"
-  class). Full automation blocked by the two-process split (LLM server can't see Karen's
-  runtime `mcp_tools`)
+  class). No longer blocked by a process split (prompts are in Karen since Step 19) —
+  could be generated from runtime `mcp_tools`
 - **`EmailAgent` tool discovery**: filtered from `container.mcp_tools` by `"email" in t.name.lower()`
   in `core/assistant.py` — a substring match, not an explicit allowlist; fine while Veronica only has
   one email tool, worth migrating to the MusicAgent-style allowlist if tool names get more varied
-- **`EmailAgent` model**: uses `create_chat_model()` default (same as `ResearchAgent`), not the
-  `qwen/qwen3.6-27b` override `ReminderAgent` uses — intentional choice not yet revisited
 - **Email read-only actions**: `send_emails` is the only Veronica email tool so far; a future
   `read_emails`-style tool should just be added to the same `EmailAgent` tool list (mirrors how
   `ReminderAgent` has 4 tools under one route) — no new agent/state needed

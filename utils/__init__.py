@@ -155,6 +155,11 @@ def _remove_emojis(text: str) -> str:
 
     return emoji_pattern.sub('', text)
 
+def strip_code_fences(text: str) -> str:
+    """Return the body of a ```/```json fenced block if the text is one, else the text stripped."""
+    match = re.match(r"^\s*```[a-zA-Z0-9_-]*\s*\n?(.*?)\n?\s*```\s*$", text, flags=re.DOTALL)
+    return match.group(1).strip() if match else text.strip()
+
 def preprocess_response(response:str) -> str:
 
     # Remove "AI: " or similar prefixes.

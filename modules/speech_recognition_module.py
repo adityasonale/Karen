@@ -1,6 +1,4 @@
 import speech_recognition as sr
-from settings import STT_SERVICE
-from llm.providers.groq import Groq
 
 def Listen():
     recognize = sr.Recognizer()
@@ -16,13 +14,7 @@ def Listen():
     try:
         print("Recognizing...")
 
-        if STT_SERVICE == "groq":
-            result = Groq().speech_to_text(audio.get_wav_data(), {"language": "en"})
-            if not result["success"]:
-                raise RuntimeError(result["error"])
-            query = result["text"]
-        else:
-            query = recognize.recognize_google(audio, language='en-in')
+        query = recognize.recognize_google(audio, language='en-in')
 
         print(f"User: {query}\n")
 

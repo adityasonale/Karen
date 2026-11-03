@@ -2,7 +2,7 @@
 RAGAS evaluation pipeline for Karen's RAG system.
 
 Runs each question in dataset.yaml through the hybrid retriever,
-generates an answer using Groq, then evaluates with RAGAS metrics:
+generates an answer with Karen's LLM (via llm-server), then evaluates with RAGAS metrics:
   - Context Precision  : are retrieved chunks relevant to the question?
   - Context Recall     : did we retrieve all chunks needed to answer?
   - Faithfulness       : is the answer grounded in the context (no hallucination)?
@@ -16,7 +16,6 @@ import yaml
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from qdrant_client import QdrantClient
-from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_huggingface import HuggingFaceEmbeddings
 from ragas import EvaluationDataset, SingleTurnSample, evaluate
@@ -28,7 +27,8 @@ from embedding_engine.services import EmbeddingServices
 from document_services.document_loader import DocumentLoader
 from document_services.hybrid_retriever import HybridRetriever
 from document_services.reranker import LocalReranker
-from settings import GROQ_API_KEY, GROQ_MODEL, MINILM_CONFIG
+from llm.client import create_chat_model
+from settings import MINILM_CONFIG
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -77,7 +77,7 @@ def build_retriever(config: dict) -> HybridRetriever:
     )
 
 
-def generate_answer(llm: ChatGroq, question: str, contexts: list[str]) -> str:
+def generate_answer(llm, question: str, contexts: list[str]) -> str:
     context_text = "\n\n".join(contexts)
     messages = [
         SystemMessage(
@@ -96,7 +96,7 @@ def run_evaluation(config: dict) -> dict:
     samples = load_samples()
     retriever = build_retriever(config)
 
-    llm = ChatGroq(api_key=GROQ_API_KEY, model=GROQ_MODEL)
+    llm = create_chat_model()
 
     # RAGAS uses its own LLM wrapper for judging metrics
     ragas_llm = LangchainLLMWrapper(llm)

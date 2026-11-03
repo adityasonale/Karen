@@ -1,7 +1,6 @@
 from langchain_core.messages import AIMessage
 
 from ..state import GraphState
-from llm.llm_service import invoke_with_tools
 
 
 class AgentBase:
@@ -21,8 +20,11 @@ class AgentBase:
         last_message = state["messages"][-1]
         return {"response": last_message.content}
 
-    def _invoke_with_retry(self, messages, retries=3, delay=1):
-        return invoke_with_tools(self.llm, messages, retries, delay)
+    def _invoke_with_retry(self, messages):
+        # Retries (connection errors, 429, 5xx — incl. llm-server's 503 when the
+        # local model is busy) are handled by the client itself: see max_retries
+        # in llm/client.py.
+        return self.llm.invoke(messages)
 
     def _clean_response(self, response: AIMessage) -> str:
         return AIMessage(content=response.content, tool_calls=response.tool_calls)

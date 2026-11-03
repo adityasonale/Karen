@@ -1,5 +1,5 @@
 from ..state import GraphState
-from llm.llm_client import get_llm_response
+from llm.completions import converse
 from utils import preprocess_response, wrap_untrusted
 from settings import SHORT_TERM_MEM
 from utils.logger import get_logger
@@ -67,26 +67,16 @@ class ConversationAgent:
 
         if max_score >= self.similarity_threshold:
             logger.debug("Using content chain (score %.2f >= threshold %.2f)", max_score, self.similarity_threshold)
-            # Signature is (request_type, request_name, query, memory, content).
-            # These were previously passed swapped — RAG content landed in {memory}
-            # and conversation memory in {content}, while the prompt tells the model
-            # to treat <content> as the primary reference. Retrieved documents are
-            # also untrusted input, so they're marked as data before injection.
-            response = get_llm_response(
-                "query-content",
-                "conversation",
+            # Retrieved documents are untrusted input, so they're marked as
+            # data before injection.
+            response = converse(
                 state["query"],
                 memory=memory_content,
                 content=wrap_untrusted(state["content"], "documents"),
             )
         else:
             logger.debug("Using conversation chain (score %.2f < threshold %.2f)", max_score, self.similarity_threshold)
-            response = get_llm_response(
-                "query",
-                "conversation",
-                state["query"],
-                memory_content,
-            )
+            response = converse(state["query"], memory=memory_content)
 
         state["response"] = preprocess_response(response)
 

@@ -20,14 +20,19 @@ GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 # LLM Config #
 ##############
 
-DEEPSEEK_R1_CONFIG = cfg["deepseek_r1"]
+# All LLM calls go to llm-server's OpenAI-compatible endpoint (see llm/client.py).
+# LLM_SERVER_URL overrides llm.base_url (e.g. in docker-compose); the API key is
+# one of llm-server's API_KEYS and lives only in .env.
+LLM_CONFIG = dict(cfg["llm"])
+LLM_CONFIG["base_url"] = os.getenv("LLM_SERVER_URL", LLM_CONFIG["base_url"])
+LLM_SERVER_API_KEY = os.getenv("LLM_SERVER_API_KEY")
+
 MINILM_CONFIG = cfg["minilm"]
 MINILM_CONFIG["model_path"] = os.getenv("MINILM_MODEL_PATH", MINILM_CONFIG["model_path"])
 
 # Other global settings (e.g., logging level, API keys)
 DEBUG = cfg["debug"]
 SIMILARITY_THRESHOLD = cfg["similarity_threshold"]
-LLM_SERVER_URL = os.getenv("LLM_SERVER_URL", "http://localhost:8100")
 
 
 ####################
@@ -37,17 +42,6 @@ LLM_SERVER_URL = os.getenv("LLM_SERVER_URL", "http://localhost:8100")
 DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 ALLOWED_USERS = os.getenv("ALLOWED_CHANNEL_ID")
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_URL")
-
-#################
-# GROQ SETTINGS #
-#################
-
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL = cfg["groq_model"]
-
-# local, groq, add any other
-LLM_SERVICE = cfg["llm_service"]
-LOCAL_MODEL = cfg["local_model"]
 
 ##################################
 # Short term memory context size #
@@ -87,9 +81,6 @@ VOICE = {
     "speak": cfg.get("speak", True),
     engine: engine_config,   # e.g. VOICE["pocket"]["wav_file_path"]
 }
-
-# "sr" (SpeechRecognition/Google, free) or "groq" (whisper-large-v3, more accurate)
-STT_SERVICE = cfg.get("stt_service", "sr")
 
 # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 INPUT_MODE = cfg.get("input_mode", "voice")

@@ -1,12 +1,6 @@
+# LLM calls go to llm-server, a separate project (~/projects/llm-server) run
+# outside this stack on port 8100; the container reaches it via the host.
 services:
-  llm-server:
-    build: .
-    container_name: llm-server
-    command: uvicorn llm.llm_server:app --host 0.0.0.0 --port 8100
-    env_file:
-      - .env
-    restart: unless-stopped
-
   redis:
     image: redis:7-alpine
     container_name: redis
@@ -21,12 +15,13 @@ services:
       - .env
     environment:
       - MINILM_MODEL_PATH=all-MiniLM-L6-v2
-      - LLM_SERVER_URL=http://llm-server:8100
+      - LLM_SERVER_URL=http://host.docker.internal:8100/v1
       - CELERY_BROKER_URL=redis://redis:6379
       - CELERY_BACKEND_URL=redis://redis:6379/1
     volumes:
       - ./data:/karen/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # needed on Linux (the GCP VM)
     depends_on:
-      - llm-server
       - redis
     restart: unless-stopped

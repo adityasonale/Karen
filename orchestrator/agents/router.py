@@ -1,5 +1,5 @@
 from ..state import GraphState
-from llm.llm_client import get_llm_response
+from llm.completions import classify_route
 from utils import format_conversation_memory
 
 
@@ -17,12 +17,7 @@ class RouterAgent:
                 last['user_query'], last['assistant_response']
             )
 
-        response = get_llm_response(
-            "intent",
-            "router",
-            query,
-            memory_formatted,
-        )
+        response = classify_route(query, memory_formatted)
 
         route = response.strip().lower()
         if route not in ("conversation", "action"):

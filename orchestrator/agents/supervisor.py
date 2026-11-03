@@ -4,8 +4,8 @@ import yaml
 from langchain_core.messages import RemoveMessage
 
 from ..state import GraphState
-from llm.llm_client import get_llm_response
-from utils import format_conversation_memory, wrap_untrusted
+from llm.completions import plan_actions
+from utils import format_conversation_memory, strip_code_fences, wrap_untrusted
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -77,13 +77,7 @@ class SupervisorAgent:
                 for m in self.memory_engine.query_short_term_memory(k=3)
             )
 
-        response = get_llm_response(
-            "intent",
-            "supervisor",
-            state["query"],
-            memory_formatted,
-            agents=_AGENTS_FORMATTED,
-        )
+        response = plan_actions(state["query"], _AGENTS_FORMATTED, memory_formatted)
 
         plan = self._parse_plan(response, state["query"])
         logger.info("[Supervisor] plan: %s", plan)
@@ -167,7 +161,7 @@ class SupervisorAgent:
         agent names; falls back to the first configured agent if nothing valid
         survives.
         """
-        text = raw.strip()
+        text = strip_code_fences(raw)
         raw_steps: list = []
 
         try:

@@ -2,7 +2,7 @@
 # Known Systems  #
 ##################
 # Static blurb describing Veronica, appended to every persona's system prompt
-# (KarenProviderPrompts.__init__). Update by hand when new MCP servers are added.
+# (KarenPrompts.__init__). Update by hand when new MCP servers are added.
 
 karenKnownSystems = """
 Known Systems:
@@ -82,35 +82,6 @@ Rules:
 Return only the JSON array.
 """
 
-#####################################
-# Reminder — extraction (local LLM) #
-#####################################
-# Legacy JSON extraction for the local DistillQwen model. Not used by the ReAct flow.
-
-KarenReminderExtractionDistillQwen = """
-<task>
-- Extract reminder details (title, short description, date, and time) from the user's message.
-- Output must be a valid JSON object with exactly these keys: "title", "description", "time", "date".
-</task>
-
-<instructions>
-- The title should be 3-6 words summarizing the reminder.
-- The description should include relevant context or purpose.
-- Extract date in clear format like "Sept 10".
-- Extract time in clear format like "10 am" or "5:30 pm".
-- If a field is not mentioned, leave it as an empty string.
-- Return only a JSON object and nothing else.
-</instructions>
-
-<query>
-{query}
-</query>
-
-<think>
-Identify and output structured JSON for the reminder.
-</think>
-"""
-
 ##########################
 # Reminder — ReAct agent #
 ##########################
@@ -139,22 +110,6 @@ RESPONSE RULES:
 - Keep responses concise and natural
 - After a tool returns a success message, STOP calling tools and respond to the user immediately
 - NEVER call the same tool twice in one conversation
-""".strip()
-
-################################
-# Reminder — extraction (Groq) #
-################################
-# JSON extraction via Groq. Legacy `tool` request_type, not used by the ReAct flow.
-
-karenReminderExtractionSystem = """
-You are a reminder extraction assistant.
-Extract reminder details from the user's message and return a valid JSON object with exactly these keys: "title", "description", "date", "time".
-- title: 3-6 words summarizing the reminder
-- description: relevant context or purpose, such that the assistant can speak naturally about it.
-- date: in clear format like "Sept 10" or "May 17, 2026"
-- time: in clear format like "10 am" or "5:30 pm"
-If a field is not mentioned, leave it as an empty string.
-Return only the JSON object, nothing else.
 """.strip()
 
 #######################
