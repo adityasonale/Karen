@@ -129,5 +129,3 @@ _MUSIC_TOOL_NAMES = {
     "veronica__add_to_queue",
     "veronica__now_playing",
 }
-
-WORKSPACE_PATH = "./dummy_project"

@@ -55,8 +55,6 @@ agents:
     description: user wants to send or read email
   - name: music
     description: user wants to play, pause, skip, queue, or ask about music / Spotify
-  - name: code
-    description: user wants to write, modify, debug, test, analyze, or work with code or files in the coding workspace
 
 hybrid_search:
   k: 5                  # final docs returned to the LLM

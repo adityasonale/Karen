@@ -1,9 +1,6 @@
 from datetime import datetime, date, timedelta
-import os
 import psutil
-from pathlib import Path
 import subprocess
-from sandbox.manager import SandboxManager
 
 
 def get_time() -> str:
@@ -119,82 +116,3 @@ def get_processes(limit: int = 10) -> list[dict]:
     )
 
     return processes[:limit]
-
-
-class FileSystemTools:
-    def __init__(self, workspace: str):
-        self.workspace = Path(workspace).resolve()
-
-    def _safe_path(self, path: str) -> Path:
-        """Resolve a path and ensure it stays inside the workspace."""
-        target = (self.workspace / path).resolve()
-
-        if target != self.workspace and self.workspace not in target.parents:
-            raise PermissionError("Access outside workspace is not allowed")
-
-        return target
-
-    def list_files(self, path: str = ".") -> list[str]:
-        """List files and directories inside the given workspace path."""
-        target = self._safe_path(path)
-
-        if not target.exists():
-            raise FileNotFoundError(f"Path does not exist: {path}")
-
-        if not target.is_dir():
-            raise NotADirectoryError(f"Not a directory: {path}")
-        
-        return [
-            str(item.relative_to(self.workspace))
-            for item in target.iterdir()
-        ]
-
-    def read_file(self, path: str) -> str:
-        """Read a text file."""
-        target = self._safe_path(path)
-
-        if not target.exists():
-            raise FileNotFoundError(f"File does not exist: {path}")
-
-        if not target.is_file():
-            raise IsADirectoryError(f"Not a file: {path}")
-        return target.read_text(encoding="utf-8")
-
-    def write_file(self, path: str, content: str) -> str:
-        """Write content to a file inside the workspace."""
-        target = self._safe_path(path)
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
-
-        return f"Successfully wrote {path}"
-
-    def search_files(self, query: str, path: str = ".") -> list[dict]:
-        """Search for text inside files recursively."""
-        target = self._safe_path(path)
-
-        if not target.exists():
-            raise FileNotFoundError(f"Path does not exist: {path}")
-
-        results = []
-
-        for file in target.rglob("*"):
-            if not file.is_file():
-                continue
-
-            try:
-                content = file.read_text(encoding="utf-8")
-            except (UnicodeDecodeError, PermissionError):
-                continue
-
-            for line_number, line in enumerate(content.splitlines(), start=1):
-                if query.lower() in line.lower():
-                    results.append({
-                        "file": str(file.relative_to(self.workspace)),
-                        "line": line_number,
-                        "content": line.strip(),
-                    })
-
-        if not results:
-            return "No match found in the searched files."
-        return results
