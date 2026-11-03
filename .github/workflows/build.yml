@@ -1,12 +1,10 @@
 name: CI/CD Pipeline
 
+# Automatic runs are disabled for now: the deploy job would ship Karen to the
+# GCP VM, which can't yet reach llm-server. Run it by hand from the Actions tab
+# if needed. To re-enable, restore the push / pull_request triggers on main.
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   build:
