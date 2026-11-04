@@ -135,6 +135,9 @@ class SupervisorAgent:
         
         state["query"] = task
         state["plan"] = remaining
+        # Clear the last agent's reply (already collected by _step), so an agent
+        # that sets no response can't have the previous one collected again.
+        state["response"] = ""
         state["messages"] = [RemoveMessage(id=m.id) for m in state.get("messages", []) if getattr(m, "id", None)]
 
     # Plan parsing

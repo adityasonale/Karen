@@ -723,6 +723,19 @@ The policy lives in `Memory.remember`:
   speaker, a conversation turn and an action turn (SystemAgent) through the graph carrying the
   owner's identity; memory parity and graph shape unchanged
 
+### Step 24 — Multi-step results fix ✅ DONE
+- `ResearchAgentWrapper` wrote its answer straight into `agent_results` and set no `response`.
+  Two bugs: (1) research after another agent → that agent's stale `response` was collected
+  again (duplicated in the final reply); (2) research first → the supervisor saw no response, so
+  `untrusted_context` stayed `False` and the email confirm gate **never showed its "derives from
+  web research" warning** — in exactly the research → email case it exists for
+- Fix: the wrapper reports through `response` like every agent (rule: **agents report only via
+  `response`; only the supervisor writes `agent_results`**), and `_dispatch` clears `response`
+  before each step
+- Verified offline: reproduced both bugs first; after the fix no duplicates in any plan order,
+  the untrusted flag set whenever research ran, and research → email's approval question carries
+  the warning (fails without the fix); earlier suites unchanged
+
 ## Infrastructure & DevOps
 
 ### Docker
