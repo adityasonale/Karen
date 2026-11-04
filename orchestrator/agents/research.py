@@ -9,7 +9,7 @@ from llm.client import create_chat_model
 from ..state import ResearchAgentState
 from .base import ActionAgent
 from ..wrappers import ResearchAgentWrapper
-from tools.search_tools import search_tool, extract_json
+from tools.search_tools import extract_json
 from utils import wrap_untrusted
 from llm.prompts._shared import (
     karenResearchPlannerSystem,
@@ -27,7 +27,7 @@ class ResearchAgent(ActionAgent):
 
     @classmethod
     def from_container(cls, container):
-        return cls(llm=create_chat_model())
+        return cls(llm=create_chat_model(), search=container.tools.spec("search_tool").tool)
 
     def build(self, checkpointer):
         """Plan-and-execute loop on its own state, bridged from GraphState by ResearchAgentWrapper."""
@@ -41,8 +41,9 @@ class ResearchAgent(ActionAgent):
         builder.add_edge("synthesize", END)
         return ResearchAgentWrapper(builder.compile(checkpointer=checkpointer))
 
-    def __init__(self, llm: BaseChatModel):
+    def __init__(self, llm: BaseChatModel, search):
         self.llm = llm
+        self.search = search  # the web search tool (tools/catalog.py: untrusted output)
         self.max_iterations = 3
 
     def supervisor_node(self, state: ResearchAgentState) -> dict:
@@ -132,7 +133,7 @@ class ResearchAgent(ActionAgent):
         current_notes = state.get("notes") or []
 
         print(f"[ResearchAgent] Searching: {search_query!r} (iteration {iteration + 1})")
-        results = search_tool.invoke({"query": search_query})
+        results = self.search.invoke({"query": search_query})
 
         note = {
             "search_query": search_query,

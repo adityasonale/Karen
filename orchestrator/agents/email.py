@@ -1,9 +1,5 @@
 from datetime import datetime
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
-from langgraph.prebuilt import ToolNode
-from langgraph.types import interrupt, Command
-from langgraph.graph import StateGraph, END
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 
 from llm.client import create_chat_model
 
@@ -12,60 +8,47 @@ from .base import AgentBase
 from llm.prompts import addressed, with_identity
 from llm.prompts._shared import karenEmailAgentSystem
 
-from tools.interaction_tools import ask_user
-from utils import sanitize_untrusted, has_hidden_chars
+from utils import sanitize_untrusted
 
 
 class EmailAgent(AgentBase):
+    """
+    ReAct + human-in-the-loop. The approval and ask gates are AgentBase's
+    (gate_node, ask_node): send_email is high risk (config.yaml: tool_policy),
+    so the owner approves every send; read_emails is medium and runs directly.
+    This class only sets how the approval question reads.
+    """
+
     name = "email"
     description = "user wants to send or read email"
+    tool_group = "email"
+    can_ask = True
+    approval_prompt = "Send it? (yes/no)"
+    declined_message = "User declined to send this email. Do not send it. Ask what they'd like to change."
+    approval_fields = ("to", "cc", "subject", "body")
 
     @classmethod
     def from_container(cls, container):
-        return cls(llm=create_chat_model(), mcp_tool_registry=container.mcp_tool_registry)
+        return cls(llm=create_chat_model(), tool_registry=container.tools)
 
     def build(self, checkpointer):
-        """ReAct + human-in-the-loop: ask (clarify) and confirm (approve the send) gates."""
-        builder = StateGraph(GraphState)
-        builder.add_node("agent", self.agent_node)
-        builder.add_node("confirm", self.confirm_node)
-        builder.add_node("tools", self.tools_node)
-        builder.add_node("extract", self.extract_response)
-        builder.add_node("ask", self.ask_node)
+        return self.build_react_graph(checkpointer)
 
-        builder.set_entry_point("agent")
-        builder.add_conditional_edges(
-            "agent",
-            self.should_continue,
-            {
-                "ask": "ask",
-                "tools": "confirm",  # gate before execution
-                "end": "extract",
-            },
-        )
-        # confirm and ask have no static out-edge — they return Command(goto="tools"/"agent")
-        builder.add_edge("tools", "agent")
-        builder.add_edge("extract", END)
-        return builder.compile(checkpointer=checkpointer)
+    def describe_call(self, call: dict) -> list[str]:
+        if not call["name"].endswith("send_email"):
+            return super().describe_call(call)
+        args = call["args"]
 
-    def __init__(self, llm: BaseChatModel, mcp_tool_registry: dict):
-        self.llm = llm
-        self.mcp_tool_registry = mcp_tool_registry
-        self.tools = None
-        self._llm_with_tools = None
-        self.tool_node = ToolNode([])
-        self._bind_tools()
+        def _show(value, fallback):
+            return sanitize_untrusted(value) if value else fallback
 
-    def _bind_tools(self):
-        tools = [t for t in self.mcp_tool_registry.get() if "email" in t.name.lower()]
-        if tools:
-            self.tools = tools
-            self.llm = self.llm.bind_tools(tools + [ask_user])
-            self.tool_node = ToolNode(tools)
-        return tools
-
-    def tools_node(self, state: GraphState) -> dict:
-        return self.tool_node.invoke(state)
+        return [
+            "You are about to send this email:",
+            f"  To:      {_show(args.get('to'), '?')}",
+            f"  Cc:      {_show(args.get('cc'), '—')}",
+            f"  Subject: {_show(args.get('subject'), '?')}",
+            f"  Body:    {_show(args.get('body'), '?')}",
+        ]
 
     def agent_node(self, state: GraphState) -> dict:
         if self.tools is None:
@@ -96,87 +79,3 @@ class EmailAgent(AgentBase):
                 # don't append query, just continue the loop
                 response = self._invoke_with_retry(messages)
                 return {"messages": [response]}
-
-    def should_continue(self, state: GraphState) -> str:
-        last_message = state["messages"][-1]
-        if isinstance(last_message, AIMessage) and last_message.tool_calls:
-            if last_message.tool_calls[0]["name"] == "ask_user":
-                return "ask"
-            return "tools"
-        return "end"
-
-    def confirm_node(self, state: GraphState):
-        """
-        Human in the loop gate: pause before sending, resume on user's answer.
-
-        This gate is the strongest control against a prompt injection reaching
-        an outward action: retrieved web content now flows into this agent via
-        multi-agent output chaining, and no prompt-level defence is reliable —
-        so a human approves every send.
-        """
-        last = state["messages"][-1]
-        tool_call = last.tool_calls[0]
-        args = tool_call["args"]
-
-        # Everything before interrupt() must be side-effect-free — this node
-        # re-runs from the top on resume.
-        def _show(value, fallback):
-            return sanitize_untrusted(value) if value else fallback
-        
-        lines = [
-            "You are about to send this email:",
-            f"  To:      {_show(args.get('to'), '?')}",
-            f"  Cc:      {_show(args.get('cc'), '—')}",
-            f"  Subject: {_show(args.get('subject'), '?')}",
-            f"  Body:    {_show(args.get('body'), '?')}",
-        ]
-
-        suspicious = [
-            field for field in ("to", "cc", "subject", "body")
-            if has_hidden_chars(args.get(field, ""))
-        ]
-
-        if suspicious:
-            lines += ["", f"  !!  HIDDEN CHARACTERS DETECTED in: {', '.join(suspicious)}"]
-
-        if state.get("untrusted_context"):
-            lines += [
-                "",
-                "  !!  Content derives from web research (untrusted source) —",
-                "      check the recipient and body carefully before sending.",
-            ]
-
-        lines.append("Send it? (yes/no)")
-
-        question = "\n".join(lines)
-
-        # Execution stops here. The graph checkpoint is saved; when the CLI
-        # resumes with Command(resume=answer), this node re-runs and
-        # interrupt() returns that answer instead of pausing.
-        decision = interrupt({"question": question, "tool": tool_call["name"], "args": args})
-        answer = str(decision).strip().lower()
-
-        if answer in ("yes", "y", "send", "ok", "sure", "confirm"):
-            return Command(goto="tools")
-
-        # Declined: every tool_call needs a ToolMessage reply or the next
-        # LLM call fails — answer them with the refusal, loop back to agent.
-        declined = [
-            ToolMessage(
-                content="User declined to send this email. Do not send it. Ask what they'd like to change.",
-                tool_call_id=tc["id"],
-            )
-            for tc in last.tool_calls
-        ]
-        return Command(goto="agent", update={"messages": declined})
-    
-    def ask_node(self, state: GraphState):
-        """Clarifying-question gate: pause, deliver the user's answer as the tool result."""
-        last = state["messages"][-1]
-        tool_call = last.tool_calls[0]
-
-        answer = interrupt({"question": tool_call["args"]["question"]})
-
-        return Command(goto="agent", update={"messages": [
-            ToolMessage(content=str(answer), tool_call_id=tool_call["id"])
-        ]})

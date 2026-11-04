@@ -9,6 +9,7 @@ from document_services.document_loader import DocumentLoader
 from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
 from memory import Memory
 from core.identity import ProfileDirectory
+from core.tools import ToolRegistry
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
 from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, LONG_TERM_MEM
@@ -112,8 +113,12 @@ class AppContainer:
         self.assistant = None  # call build() after init
 
         self.mcp_client = None
-        self.mcp_tool_registry = None
-        self.mcp_tools= MCPToolRegistry([])
+        # Empty until init_mcp() fills it; the same object is updated in place
+        # (here and on reconnect), so everything holding it sees the live tools.
+        self.mcp_tool_registry = MCPToolRegistry([])
+
+        # Every tool Karen can call — local + MCP — with its labels (core/tools.py)
+        self.tools = ToolRegistry.from_config(config, self.mcp_tool_registry)
 
     def _reschedule_pending_reminders(self):
         """
@@ -170,5 +175,5 @@ class AppContainer:
         self.mcp_client = MCPClient(configs)
         self.mcp_client.connect_all_sync()
         mcp_tools = self.mcp_client.run_coro(build_langchain_tools(self.mcp_client))
-        self.mcp_tool_registry = MCPToolRegistry(mcp_tools)
+        self.mcp_tool_registry.update(mcp_tools)
 

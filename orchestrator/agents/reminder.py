@@ -1,13 +1,10 @@
 from datetime import datetime
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
-from langgraph.prebuilt import ToolNode
 
 from llm.client import create_chat_model
 
 from ..state import GraphState
 from .base import AgentBase
-from tools.reminder_tools import create_reminder, list_reminder, update_reminder, delete_reminder
 from llm.prompts import with_identity
 from llm.prompts._shared import karenReminderAgentSystem
 
@@ -16,18 +13,14 @@ class ReminderAgent(AgentBase):
     name = "reminder"
     description = "user wants to set a reminder or schedule something"
     capability = "Reminders — create, list, update, delete scheduled reminders"
+    tool_group = "reminders"
 
     @classmethod
     def from_container(cls, container):
-        return cls(llm=create_chat_model())
+        return cls(llm=create_chat_model(), tool_registry=container.tools)
 
     def build(self, checkpointer):
         return self.build_react_graph(checkpointer)
-
-    def __init__(self, llm: BaseChatModel):
-        self.tools = [create_reminder, list_reminder, update_reminder, delete_reminder]
-        self.llm = llm.bind_tools(self.tools)
-        self.tool_node = ToolNode(self.tools)
 
     def agent_node(self, state: GraphState) -> dict:
         messages = state.get("messages", [])

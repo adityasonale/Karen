@@ -4,15 +4,30 @@
 
 ## AgentBase (`base.py`)
 
-**Not an agent itself** — shared base class for the ReAct agents (`ReminderAgent`, `MusicAgent`,
-`EmailAgent`). Holds `should_continue`, `extract_response`, and `_invoke_with_retry` (a thin
-pass-through to `llm/llm_service.py: invoke_with_tools()`), since these three were byte-for-byte
-identical across all three agents. Each subclass keeps only its own `agent_node` (the
-prompt-seeding logic differs per agent); `EmailAgent` also overrides `should_continue` for its
-extra `ask` branch.
+**Not an agent itself** — the shared base for every ReAct agent (`ReminderAgent`, `SystemAgent`,
+`MusicAgent`, `EmailAgent`). Owns: binding the agent's tool group from the tool registry
+(`tool_group`, `can_ask` → also `ask_user`; MCP groups rebind on first use if Veronica was down),
+the one ReAct graph (`build_react_graph`), `should_continue`, **`gate_node`** (the risk check every
+tool call passes), `ask_node`, `tools_node`, `extract_response`, `_invoke_with_retry`. Each subclass
+keeps only its own `agent_node` (its prompt) and, if it wants, how an approval question reads.
 
-To add a new ReAct agent: subclass `AgentBase`, write `agent_node`, done — `should_continue`/
-`extract_response`/retry come for free unless you need to override them.
+```
+agent → should_continue ─ "ask"  → ask  (interrupt: question → answer as ToolMessage) → agent
+                        ─ "gate" → gate ─ run      → tools → agent
+                                        ─ approve  → interrupt "…? (yes/no)" → yes: tools / no: agent
+                                        ─ refuse   → "Not allowed" ToolMessages → agent
+                        ─ "end"  → extract → END
+```
+- `gate_node` asks `ToolRegistry.decide(tool, speaker relationship)` for each call
+  (`core/tools.py: PERMISSIONS`; owner: low/medium run, high approve; family: high refused;
+  guest: only low). One refused call → none of the message's calls run; every call still gets a
+  `ToolMessage` (the next LLM call fails otherwise)
+- Approval question: `describe_call()` per call (generic: "You are about to run <tool>:" + sanitized
+  args), hidden-character warning over `approval_fields` (or all args), the web-research warning
+  when `untrusted_context` is set, then `approval_prompt`. Declining → `declined_message`
+
+To add a new ReAct agent: subclass `AgentBase`, set `tool_group`, write `agent_node` — the gate,
+ask and tool plumbing come for free.
 
 ---
 
@@ -30,7 +45,7 @@ To add a new ReAct agent: subclass `AgentBase`, write `agent_node`, done — `sh
 | `search_node` | Runs search tool for current query, appends results to notes, increments iteration |
 | `synthesize_node` | Compiles all notes into a final answer via LLM |
 
-**Tools:** `search_tool`
+**Tools:** `search_tool`, taken from the tool registry (`container.tools.spec("search_tool")`, labelled `untrusted_output`) and called directly in `search_node` — not bound to the LLM
 
 **Key State Fields:**
 
@@ -119,33 +134,34 @@ stateDiagram-v2
 
 **Architecture:** ReAct + human-in-the-loop (started as a copy of `ReminderAgent`'s ReAct shape, then gained the two interrupt gates — this is now the template for any agent with irreversible actions)
 
-**Purpose:** Sends email via Veronica's `send_emails` MCP tool. Asks the user for missing info via `ask_user` interrupts, and **always** pauses for approval before actually sending.
+**Purpose:** Reads and sends email via Veronica's email tools. Asks the user for missing info via `ask_user` interrupts, and pauses for approval before every send (`send_email` is high risk). Since Step 26 the gate and ask nodes are `AgentBase`'s; this class sets `tool_group = "email"`, `can_ask = True`, and how a send reads (`describe_call`, `approval_prompt = "Send it? (yes/no)"`, `declined_message`, `approval_fields = ("to","cc","subject","body")`).
 
 **Nodes:**
 
 | Node | Responsibility |
 |---|---|
 | `agent_node` | Seeds system prompt + query on first turn; otherwise continues the ReAct loop or appends a new user turn |
-| `should_continue` | Routes on the last `AIMessage`: `ask_user` tool_call → `ask`, other tool_calls → `tools` (mapped to `confirm` in the builder), plain text → `end` |
+| `should_continue` | (AgentBase) an `asks_user` tool → `ask`; any other tool call → `gate`; plain text → `end` |
 | `ask_node` | Intercepts `ask_user` calls: `interrupt()` with the question, delivers the user's answer as the `ToolMessage` result, `Command(goto="agent")` |
-| `confirm_node` | Mandatory HITL gate: `interrupt()` showing to/cc/subject/body; yes-variants → `Command(goto="tools")`, anything else → "user declined" `ToolMessage` + `Command(goto="agent")` |
+| `gate_node` | (AgentBase) owner + `send_email` (high) → `interrupt()` showing to/cc/subject/body of every send in the message; yes-variants → `Command(goto="tools")` (runs all the message's calls), anything else → a "user declined" `ToolMessage` for every call + `Command(goto="agent")`. `read_emails` (medium) runs straight away for the owner |
 | `tool_node` (`ToolNode`) | Executes whichever MCP tool the LLM called |
 | `extract_response` | Reads the final `AIMessage.content` into `state["response"]` |
 
 **Tools:**
-- `veronica__send_emails(to, subject, body, cc="")` — MCP tool, filtered in `EmailAgent._bind_tools`: `[t for t in mcp_tool_registry.get() if "email" in t.name.lower()]`
-- `ask_user(question)` (`tools/interaction_tools.py`) — **dummy** tool: bound to the LLM (`bind_tools(self.tools + [ask_user])`) but deliberately NOT in `ToolNode(self.tools)`. The LLM can *request* it; only `ask_node` can *answer* it. `bind_tools` controls what the LLM can ask for, `ToolNode` controls what can execute — the asymmetry is the safety property.
+- The registry's `email` group (`config.yaml: tool_policy`): `veronica__read_emails(max_results, query)` (medium) and `veronica__send_email(to, subject, body, cc="")` (high)
+- `ask_user(question)` (`tools/interaction_tools.py`) — **dummy** tool: bound to the LLM (`bind_tools(self.tools + registry.asking_tools())`) but deliberately NOT in `ToolNode(self.tools)`. The LLM can *request* it; only `ask_node` can *answer* it. `bind_tools` controls what the LLM can ask for, `ToolNode` controls what can execute — the asymmetry is the safety property.
 
 **Key State Fields:** uses `GraphState.messages` directly — no dedicated `EmailState`/subgraph.
 
 **Flow:**
 ```
-agent → should_continue ─ "ask"   → ask     — interrupt(), resume → agent
-                        ─ "tools" → confirm — interrupt(), yes → tools / no → agent
-                        ─ "end"   → extract → END
+agent → should_continue ─ "ask"  → ask  — interrupt(), resume → agent
+                        ─ "gate" → gate — send_email: interrupt(), yes → tools / no → agent
+                                          read_emails: → tools
+                        ─ "end"  → extract → END
 tools → agent (loop back)
 ```
-`ask` and `confirm` have no static out-edges — they route via `Command(goto=...)`.
+`ask` and `gate` have no static out-edges — they route via `Command(goto=...)`.
 
 **State Diagram:**
 ```mermaid
@@ -154,11 +170,11 @@ stateDiagram-v2
     direction LR
     [*] --> Agent
     Agent --> Ask: ask_user call
-    Agent --> Confirm: send tool_call
+    Agent --> Gate: tool_call
+    Gate --> Tools: read, or send approved
+    Gate --> Agent: declined / refused
     Agent --> Extract: plain text
     Ask --> Agent: answered
-    Confirm --> Tools: approved
-    Confirm --> Agent: declined
     Tools --> Agent: result
     Extract --> [*]
 ```
@@ -169,14 +185,15 @@ stateDiagram-v2
 **Gotchas:**
 - Tool name is `send_emails` (plural) on Veronica's side → namespaced as `veronica__send_emails` by the MCP adapter. The prompt must use this exact namespaced name — it originally said just `send_emails`, which the LLM sometimes followed instead of the correct schema name (models usually follow the real tool schema over prompt prose, but not always), producing `tool_use_failed: attempted to call tool 'send_emails' which was not in request.tools`. Fixed by correcting the prompt string; still hardcoded, so it'll go stale again if Veronica's server name in `config.yaml` ever changes
 - `should_continue` checks `tool_calls[0]["name"]` — `tool_calls` is a **list of dicts**; comparing the list itself to a string silently never matches (bit us: ask_user calls fell through to `confirm`, which rendered `To: ?` from `{"question": ...}` args)
+- Until Step 25 **every** non-ask call went to the approval gate, so `read_emails` showed "You are about to send this email: To: ?". The gate now follows each tool's risk — a new Veronica tool that sends or deletes must be `risk: high` in `tool_policy`
 - The interrupted node **re-runs from the top** on resume — everything before `interrupt()` must be side-effect-free
 - Every `tool_call` must eventually get a `ToolMessage` with the matching `tool_call_id`, or the next Groq call 400s — that's why decline paths inject a refusal ToolMessage instead of just looping back
 - Interrupt Q&A never reaches episodic/semantic memory (`store_memory` runs once at END, reads only `query`/`response`) — the final LLM reply should summarize what was sent so memory captures the content
 - If Veronica is genuinely offline at startup, `tools` is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's LLM judgment, not a hard guarantee. Guardrail deferred (per-agent health checks rejected as unclean; needs a routing-level design). This is distinct from the name-mismatch bug above — that one's a code fix, already resolved; this one's an availability edge case, still open
 - Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
-- Future email features (reading inbox) should be added as more tools on this same agent, not a new agent — mirrors `ReminderAgent`'s 4-tools-one-route pattern
+- Future email tools join this agent by getting `group: email` in `config.yaml: tool_policy` — no code change, not a new agent
 - Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem, not a ReAct agent (no query to trigger a graph invocation)
-- To add HITL to another agent (ReminderAgent is next — fixes its multi-turn routing bug): copy `ask_node`/`confirm_node`, add the `should_continue` case and builder mapping. The CLI resume loop already handles any interrupt — zero interface changes.
+- Every ReAct agent has the gate and ask nodes now (AgentBase). Giving ReminderAgent clarifying questions (fixes its multi-turn routing bug) is `can_ask = True` plus a prompt line. The CLI resume loop already handles any interrupt — zero interface changes.
 
 ---
 
@@ -246,22 +263,22 @@ stateDiagram-v2
 
 ## MusicAgent
 
-**Architecture:** Pure ReAct — structurally identical to `ReminderAgent`. Deliberately **no HITL** (neither `confirm_node` nor `ask_node`).
+**Architecture:** ReAct, same shape as every AgentBase agent. Its tools are low/medium risk, so for the owner nothing asks first, and it doesn't bind `ask_user` (`can_ask = False`). A guest is refused the medium ones (play, pause, skip, queue).
 
 **Purpose:** Controls Spotify playback via Veronica's music tools — play, pause, skip, queue, search, and report what's playing.
 
-**Why no HITL (design decision):** the HITL cost-benefit test — *what's the worst case of acting without asking?* For email it's an irreversible send (→ mandatory confirm gate). For music it's the wrong track playing for ten seconds; the conversation itself is the correction mechanism ("no, the other one"), which is cheaper than answering an interrupt. Same for clarifying questions: instead of `ask_user`, the prompt tells the LLM to *pick something sensible* for vague requests — a wrong pick costs less than a round-trip. If the LLM genuinely can't proceed, its plain-text question ends the run (Scenario-A style) and the memory-aware supervisor routes the follow-up back.
+**Why no approval (design decision, now encoded as risk):** the cost-benefit test — *what's the worst case of acting without asking?* For email it's an irreversible send (→ high risk, asks first). For music it's the wrong track playing for ten seconds; the conversation itself is the correction mechanism ("no, the other one"), which is cheaper than answering an interrupt. Same for clarifying questions: instead of `ask_user`, the prompt tells the LLM to *pick something sensible* for vague requests — a wrong pick costs less than a round-trip. If the LLM genuinely can't proceed, its plain-text question ends the run (Scenario-A style) and the memory-aware supervisor routes the follow-up back.
 
 **Nodes:**
 
 | Node | Responsibility |
 |---|---|
 | `agent_node` | Seeds system prompt + query on first turn (no `{today}` — music has no temporal reasoning); otherwise continues the loop or appends a new user turn |
-| `should_continue` | `tool_calls` present → `tools`, plain text → `end` — no `ask` case |
+| `should_continue` / `gate_node` | (AgentBase) tool calls → `gate` → run for the owner (low/medium); plain text → `end` |
 | `tool_node` (`ToolNode`) | Executes the called MCP tool |
 | `extract_response` | Final `AIMessage.content` → `state["response"]` |
 
-**Tools:** filtered from the MCP tool registry by an **explicit allowlist**, `MusicAgent.TOOL_NAMES` (not a substring match like the email filter — these six names share no prefix):
+**Tools:** the registry's `music` group (`config.yaml: tool_policy`; `MusicAgent.TOOL_NAMES` was removed in Step 25):
 `veronica__search_track`, `veronica__play`, `veronica__pause`, `veronica__next_track`, `veronica__add_to_queue`, `veronica__now_playing`
 
 **Flow:**
@@ -296,8 +313,14 @@ stateDiagram-v2
 Implement `ActionAgent` (`base.py`) and add the class to `ACTION_AGENTS` in `registry.py` —
 that's the whole registration. See "Adding an action agent" in the project `claude.md`.
 
+Before adding an agent, check whether a **tool** is enough: a new tool in an existing group
+(`tools/catalog.py`, or `config.yaml: tool_policy` for MCP) is picked up by that group's agent
+with no code change. Agents take their tools from `container.tools` by group — see "Tool
+registry" in `claude.md`. The direction (agreed, not built) is a single agent loop over all
+tools, with separate agents only where they earn it (research).
+
 ## SystemAgent (`system.py`)
-Pure ReAct (same shape as `ReminderAgent`, built by `AgentBase.build_react_graph`), no HITL.
-Tools from `tools/system_tools.py`: `current_time`, `current_date`, `battery_status`
+ReAct (`AgentBase.build_react_graph`, `tool_group = "system"`). All its tools are low risk, so they run for anyone.
+Tools from `tools/system_tools.py`, bound as the registry's `system` group: `current_time`, `current_date`, `battery_status`
 (`battery_status` reports "no battery" on desktops). Replaced the old `general_action` route,
 which sent system requests to the reminder agent.

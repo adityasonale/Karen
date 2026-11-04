@@ -22,6 +22,7 @@ Karen/
 │   ├── assistant.py                # VirtualAssistant: builds and runs the LangGraph
 │   ├── capabilities.py             # CapabilityCatalog: what Karen can do, live (agents + MCP tools)
 │   ├── identity.py                 # Profile, ProfileDirectory: who is speaking (speaker id → profile)
+│   ├── tools.py                    # ToolSpec, ToolRegistry: every tool (local + MCP) with its group and labels
 │   └── container.py                # AppContainer: DI container, init_db(), sets KAREN_MODE in Redis
 │
 ├── orchestrator/
@@ -43,7 +44,7 @@ Karen/
 │       ├── system.py               # SystemAgent: ReAct → current_time / current_date / battery_status
 │       ├── research.py             # ResearchAgent: plan-and-execute research subgraph
 │       ├── mcp_status.py           # MCPStatusAgent: reads cached MCP server status (no live ping)
-│       ├── email.py                # EmailAgent: ReAct + HITL → veronica__send_emails tool → finalize
+│       ├── email.py                # EmailAgent: ReAct + HITL → the "email" tool group (approval for send_email)
 │       ├── music.py                # MusicAgent: pure ReAct (no HITL) → Spotify tools via Veronica
 │       └── memory.py               # MemoryAgent: store_memory node — persists every exchange (all routes)
 │
@@ -76,6 +77,7 @@ Karen/
 │   ├── response_module.py          # Speaker (TTS) — prints + speaks
 │   └── speech_recognition_module.py # Listen(): mic capture + Google SpeechRecognition transcription
 ├── tools/
+│   ├── catalog.py                  # LOCAL_TOOLS: Karen's own tools as ToolSpecs (group + labels)
 │   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
 │   ├── interaction_tools.py        # ask_user (@tool, dummy — intercepted by ask_node, never executes)
 │   ├── system_tools.py             # SystemAgent tools (current_time/date, battery_status) + monitoring metrics
@@ -83,7 +85,7 @@ Karen/
 ├── mcp_client/
 │   ├── __init__.py                 # Exports MCPClient, MCPServerConfig, build_langchain_tools
 │   ├── mcp_client.py               # MCPClient: connects to MCP servers (stdio/SSE), calls tools
-│   └── mcp_tool_adapter.py         # Converts MCP Tool objects → LangChain StructuredTools
+│   └── mcp_tool_adapter.py         # Converts MCP Tool objects → LangChain StructuredTools (typed args)
 ├── embedding_engine/               # Embedding utilities
 ├── database/
 │   ├── database.py                 # SQLAlchemy engine, SessionLocal, init_db()
@@ -151,45 +153,50 @@ class implements `ActionAgent` (`agents/base.py`):
 | `extra_routes` | More `{route: description}` the supervisor may pick that run this agent (none use it today) |
 | `capability` | Optional user-facing phrase for "Known Systems" (reminder, research, system); MCP-backed agents leave it empty |
 | `untrusted_output` | `True` if its response carries external content (research) — later plan steps get it marked as data |
-| `from_container(container)` | Gathers its own dependencies (LLM, MCP registry/client) |
+| `from_container(container)` | Gathers its own dependencies (LLM, its tools from `container.tools`, MCP client) |
 | `build(checkpointer)` | Returns its LangGraph node: a compiled subgraph or a callable |
 
 ReAct agents subclass `AgentBase`, whose `build_react_graph()` builds the standard
-agent → tools → agent … → extract loop. Agent-specific knowledge lives on the agent
-(e.g. `MusicAgent.TOOL_NAMES`). `agent_routes()` raises on duplicate route names.
+agent → tools → agent … → extract loop. Agents take their tools from the tool registry by
+group (`container.tools.group("music")`) — see "Tool registry" below. `agent_routes()` raises
+on duplicate route names.
 `GraphState.route` is a plain `str` since routes come from the registry. The capability
 registry in `settings.py` (what Karen tells users it can do) is still separate.
 
-### reminder_graph / music_graph (subgraphs) — ReAct pattern
+### ReAct subgraphs: reminder, system, music, email — one shape (`AgentBase.build_react_graph`)
 ```
-agent (LLM + tools) → should_continue → tools (ToolNode) → agent (loop back)
-                                      → extract → END (once LLM stops calling tools)
-```
-**Note:** `tools` loops back to `agent` (not straight to `extract`) so the LLM can react to
-the tool result and decide whether to call again or respond. `extract` reads the final
-`AIMessage.content` and sets `state["response"]`.
-
-`music_graph` is deliberately HITL-free (no confirm, no ask_user): wrong track is cheaper
-to correct conversationally than to gate behind approval, and vague requests ("play
-something") are handled by the prompt telling the LLM to pick sensibly rather than ask.
-HITL rule of thumb: irreversible + outward-facing → confirm gate (email); reversible +
-personal → act directly (music). See MusicAgent in `agents/agents.md`.
-
-### email_graph (subgraph) — ReAct + human-in-the-loop
-```
-agent → should_continue ─ "ask"   → ask     — interrupt(): clarifying question, resume → agent
-                        ─ "tools" → confirm — interrupt(): approve the send? (yes → tools, no → agent)
-                        ─ "end"   → extract → END
+agent → should_continue ─ "ask"  → ask  — interrupt(): clarifying question, resume → agent
+                        ─ "gate" → gate — per call, from its risk and who is speaking:
+                                          run → tools · approve → interrupt(), yes → tools / no → agent
+                                          refuse → "not allowed" ToolMessages → agent
+                        ─ "end"  → extract → END
 tools → agent (loop back)
 ```
-- `confirm_node` — **mandatory** gate before `send_emails` executes: `interrupt()` pauses the
-  run, shows to/cc/subject/body; `Command(goto="tools")` on approval, otherwise a
-  "user declined" `ToolMessage` + `Command(goto="agent")` so the LLM asks what to change
+- **Every tool call passes `gate_node`** (`agents/base.py`), which asks the tool registry:
+  `ToolRegistry.decide(tool, relationship)` → `run` / `approve` / `refuse` from
+  `core/tools.py: PERMISSIONS` (see "Tool registry"). One refused call → nothing in that message
+  runs and every call gets a `ToolMessage` saying why; any call needing approval → one
+  `interrupt()` listing every such call; yes-variants run them all, anything else → a
+  "declined" `ToolMessage` for every call + back to `agent`
+- Before Step 26 only the email agent had a gate, and it fired on **every** tool call
+  (reading email asked "send this email? To: ?"). Now any agent asks before a high-risk call —
+  a high-risk tool added to music would be gated too
+- `tools` loops back to `agent` so the LLM can react to the result; `extract` reads the final
+  `AIMessage.content` into `state["response"]`
 - `ask_node` — the LLM calls the dummy `ask_user` tool (bound to LLM, **not** in ToolNode) for
   missing info; `ask_node` intercepts it, `interrupt()`s, and delivers the answer as the
-  ToolMessage result. Keeps clarification **inside the run** — no router re-classification of
-  short replies (the bug the reminder agent still has)
-- `confirm`/`ask` have **no static out-edges** — they route via `Command(goto=...)`
+  ToolMessage result. Only agents with `can_ask = True` bind `ask_user` (email today); the node is
+  in every subgraph. Porting `ask_user` to reminders is now just `can_ask = True` + its prompt
+- `gate`/`ask` have **no static out-edges** — they route via `Command(goto=...)`
+- Subclasses set `tool_group`, `can_ask`, and how the approval question reads
+  (`approval_prompt`, `declined_message`, `approval_fields`, `describe_call()`). `EmailAgent`
+  overrides these so a send reads exactly as before (to/cc/subject/body, "Send it? (yes/no)");
+  other tools get a generic "You are about to run <tool>:" listing their arguments, sanitized
+- Approval text adds the hidden-character warning and, when `untrusted_context` is set (web
+  research earlier in the plan), the "derives from web research" warning — for every agent now
+- Music stays effectively approval-free for the owner: its tools are low/medium risk. HITL rule
+  of thumb is now encoded as risk: irreversible + outward-facing → high (asks); reversible +
+  personal → medium (acts). See MusicAgent in `agents/agents.md`
 - Both interrupts surface through `graph.invoke()` returning `__interrupt__`; `VirtualAssistant.run()`
   detects and resumes this (see "Interface unification" below) — every interface (CLI/Discord/API)
   gets this for free, no interface-specific interrupt handling needed for any future HITL agent
@@ -317,6 +324,52 @@ now a plain `invoke` (name kept so the agents didn't change).
   *function* ("Report the track currently playing"), not noun ("Spotify")
 - Behaviour change vs the static list: with Veronica down, conversation says it's not
   connected instead of advertising Gmail/Spotify, and the router gets no external tools
+
+### Tool registry (`core/tools.py`, `tools/catalog.py`, `config.yaml: tool_policy`)
+- **Every tool Karen can call, described once**, as a `ToolSpec`: the LangChain tool, its
+  `group`, its **`risk`**, its `source` (`local` or the MCP server) and two labels:
+  | Label | Meaning | Today |
+  |---|---|---|
+  | `untrusted_output` | result is external content, treat as data | `search_tool` |
+  | `asks_user` | the call is a question for the user, answered by interrupt | `ask_user` |
+- **Risk** — what happens if the call is wrong (Step 26; replaced the `requires_approval` flag):
+  | Risk | Meaning | Tools |
+  |---|---|---|
+  | `low` | no side effects, nothing private | time, date, battery, `now_playing`, `search_track`, web search, `ping`, `ask_user` |
+  | `medium` | changes the owner's own things reversibly, or reads private data | reminders (all four), `play`/`pause`/`next_track`/`add_to_queue`, `read_emails` |
+  | `high` | can't be undone, or reaches other people / the outside world | `send_email` |
+- **`PERMISSIONS`** (`core/tools.py`) turns (relationship, risk) into a decision; the gate in
+  every ReAct agent enforces it (see "ReAct subgraphs"):
+  | | low | medium | high |
+  |---|---|---|---|
+  | owner | run | run | **approve** |
+  | family | run | run | refuse |
+  | guest | run | refuse | refuse |
+  A relationship not in the table, or a missing speaker, counts as guest. Today every interface
+  passes no speaker id → owner, so only "high asks first" has an effect; the other rows start
+  working when voice recognition / per-user ids pass a real speaker. Enforced in code, not the
+  prompt — the prompt's guest rule is not a security boundary
+- Two sources: **local tools** in `tools/catalog.py: LOCAL_TOOLS`; **MCP tools** read **live**
+  from the `MCPToolRegistry` on every call (a reconnect shows up at once), labelled by
+  `config.yaml: tool_policy`. An MCP tool with no policy entry → group = its server name,
+  **risk `high`** (unknown means strictest), no labels. Every local tool must declare a risk
+- `ToolRegistry`: `specs()`, `spec(name)`, `group(name)`, `asking_tools()`,
+  `decide(name, relationship)`, `asks_user(name)`. Built once in `AppContainer` as `container.tools`.
+  `decide()` lets an unknown tool name through: the agent's ToolNode can only run tools it holds
+  and answers anything else with an error the model reads
+- Agents bind by group (`AgentBase.tool_group`): reminder → `reminders`, system → `system`,
+  email → `email` (+ `ask_user`), music → `music`; research takes `search_tool` from it
+- Startup fails on a misspelt policy key, an unknown risk level, a local tool without a risk (a
+  typo must not silently drop an approval) or a duplicate local tool name. The old
+  `requires_approval` key is rejected
+- `container.mcp_tool_registry` is always an `MCPToolRegistry` (empty until `init_mcp()` fills it,
+  updated in place) — with no MCP servers configured, email/music used to crash startup on `None`
+- **Groundwork for the single agent loop** (agreed target, not built): the loop will read every
+  tool and its labels from here, and its policy node will be `gate_node`'s logic. The
+  `group` field is for picking tools per turn later, once there are too many to send them all
+- **Adding a tool**: local → a `@tool` + one `ToolSpec` in `tools/catalog.py`; MCP → add it in
+  Veronica + a `tool_policy` line with its group and risk. Same group as an agent's → that agent
+  binds it, no agent edit. Anything that sends, pays, posts or deletes for good is `high`
 
 ### Reminder Tool (`tools/reminder_tools.py`)
 - `@tool` decorated, works with LangChain `ToolNode`
@@ -736,6 +789,39 @@ The policy lives in `Memory.remember`:
   the untrusted flag set whenever research ran, and research → email's approval question carries
   the warning (fails without the fix); earlier suites unchanged
 
+### Step 25 — Tool registry (`core/tools.py`) ✅ DONE
+- Phase 1 of the move to a single agent loop: tools became the unit, described once with their
+  labels. Agents now take tools by group from `container.tools` instead of each filtering on its
+  own (email by substring `"email"`, music by a `TOOL_NAMES` allowlist, reminder/system/research
+  by direct imports). `MusicAgent.TOOL_NAMES` removed; the groups live in `tool_policy`
+- Fixed along the way: (1) the email approval gate fired for **every** tool call, so reading
+  email asked "send this email? To: ?" — it now fires only for tools needing approval and shows
+  every send in the message (Step 26 then made that a risk level); (2) the MCP adapter typed every argument as `str` — the LLM saw
+  `max_results: string` and an integer argument was rejected before reaching Veronica; (3) with no
+  MCP servers configured, email/music crashed startup (`None.get()`)
+- Verified offline: the tools each agent binds are identical before/after except the intended
+  type change (`max_results`, `limit` → integer with Veronica's defaults); a typed call now
+  reaches the server; email graph changes only by the direct `agent → tools` path; the
+  registry/adapter/gate suite (13 checks) and the earlier suites pass; the two bugs reproduced on
+  `main` first. Not yet tested against the real model or a running Veronica
+
+### Step 26 — Risk levels + one gate for every agent ✅ DONE
+- `ToolSpec.risk` (`low` / `medium` / `high`) replaced the `requires_approval` flag; `PERMISSIONS`
+  maps (relationship, risk) → run / approve / refuse (see "Tool registry"). Unlisted MCP tools are
+  `high`; local tools must declare a risk. `tool_policy` entries now carry `risk`
+- The approval gate moved from `EmailAgent` into `AgentBase.gate_node`, so reminder, system, music
+  and email all share one ReAct shape (`agent → gate → tools`, plus `ask`). Closes the gap where a
+  high-risk tool outside the email group would have run unasked. `EmailAgent` shrank to its
+  prompt and how a send reads; `ask_user` support is `can_ask = True`
+- Behaviour for the owner is unchanged: send_email still asks (same question text, byte for
+  byte), everything else runs. Guests are now refused medium/high calls and family high calls —
+  in code, before the tool runs — but no interface passes a non-owner speaker yet
+- Verified offline: the permission table for each relationship; owner music runs unasked; guest
+  refused medium, allowed low; a high-risk tool put in the music group asks first and declining
+  runs nothing; reminders for owner/family/guest; family can't send email; the owner's email
+  question is identical to before; a message with one refused call runs nothing; the earlier
+  suites pass. Not yet tested against the real model
+
 ## Infrastructure & DevOps
 
 ### Docker
@@ -846,7 +932,12 @@ checked "is there *any* entry," not "is it still alive."
 - The key is **never** put in `config.yaml` (committed to git) — only settings/env
 
 ### Tool Adapter (`mcp_client/mcp_tool_adapter.py`)
-- `_build_args_schema(input_schema)` — builds Pydantic model dynamically from MCP JSON Schema
+- `_build_args_schema(input_schema)` — builds Pydantic model dynamically from MCP JSON Schema,
+  **with the real types** (string/integer/number/boolean/array/object; anything else → `Any`)
+  and the server's defaults. Before Step 25 every argument was `str`: the LLM was told
+  `max_results` is a string, and an integer argument was rejected before reaching Veronica
+- Optional arguments the LLM leaves out are dropped before the call (`_present`), so the
+  server applies its own default
 - `_wrap_tool(server_name, tool, client)` — wraps into `StructuredTool` with `coroutine=_run`
 - `build_langchain_tools(client)` — entry point, returns flat `list[StructuredTool]` for all servers
 - Tool names: `{server_name}__{tool_name}` e.g. `veronica__search_threads`
@@ -873,7 +964,10 @@ mcp_servers:
   (it was ~60 lines, `git log` has it)
 
 ### Veronica tools registered so far
-- `send_emails(to, subject, body, cc="")` → Gmail send, registered as `veronica__send_emails`
+Labels and groups for these live in `config.yaml: tool_policy` (see "Tool registry").
+- `read_emails(max_results, query)` → Gmail search, `veronica__read_emails` (group email)
+- `send_email(to, subject, body, cc="")` → Gmail send, `veronica__send_email` (group email,
+  requires approval)
 - `ping` → used by `MCPStatusAgent`'s live on-demand status check
 - Spotify: `search_track`, `play`, `pause`, `next_track`, `add_to_queue`, `now_playing` →
   MusicAgent (all namespaced `veronica__*`)
@@ -900,12 +994,9 @@ mcp_servers:
 - **`state["reminder"]`**: legacy field, unused — can be removed
 - **Deploy time**: ~30 min due to VM rebuilding Docker image — fix is GCR image registry (deferred)
 - **Celery for reminders**: currently using threading fallback scheduler; migrate to full Celery ETA scheduling with Redis when Redis is set up locally
-- **`EmailAgent` tool discovery**: filtered from the MCP tool registry by `"email" in t.name.lower()`
-  in `EmailAgent._bind_tools` — a substring match, not an explicit allowlist; fine while Veronica only has
-  one email tool, worth migrating to the MusicAgent-style allowlist if tool names get more varied
-- **Email read-only actions**: `send_emails` is the only Veronica email tool so far; a future
-  `read_emails`-style tool should just be added to the same `EmailAgent` tool list (mirrors how
-  `ReminderAgent` has 4 tools under one route) — no new agent/state needed
+- **New Veronica tools need a `tool_policy` entry** to join an agent's group — an unlisted MCP
+  tool gets its server's name as its group (`veronica`), risk `high`, and no agent binds it.
+  Give it a group and an honest risk there
 - **Continuous inbox monitoring**: not built — would be a background poller + cache (like the
   removed `MCPHealthChecker` was), not a graph node, since there's no user query to trigger on
 

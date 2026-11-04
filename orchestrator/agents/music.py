@@ -1,6 +1,4 @@
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
-from langgraph.prebuilt import ToolNode
 
 from ..state import GraphState
 from .base import AgentBase
@@ -13,39 +11,15 @@ class MusicAgent(AgentBase):
     name = "music"
     description = "user wants to play, pause, skip, queue, or ask about music / Spotify"
 
-    # Explicit allowlist of Veronica's Spotify tools (no shared prefix to match on).
-    TOOL_NAMES = {
-        "veronica__search_track",
-        "veronica__play",
-        "veronica__pause",
-        "veronica__next_track",
-        "veronica__add_to_queue",
-        "veronica__now_playing",
-    }
+    # Its tools are the "music" group of the tool registry (config.yaml: tool_policy).
+    tool_group = "music"
 
     @classmethod
     def from_container(cls, container):
-        return cls(llm=create_chat_model(), mcp_tool_registry=container.mcp_tool_registry)
+        return cls(llm=create_chat_model(), tool_registry=container.tools)
 
     def build(self, checkpointer):
-        return self.build_react_graph(checkpointer, tools_node=self.tools_node)
-
-    def __init__(self, llm: BaseChatModel, mcp_tool_registry):
-        self.llm = llm
-        self.mcp_tool_registry = mcp_tool_registry
-        self.tools = None
-        self.tool_node = ToolNode([])
-        self._bind_tools()
-
-    def _bind_tools(self):
-        tools = [t for t in self.mcp_tool_registry.get() if t.name in self.TOOL_NAMES]
-        if tools:
-            self.tools = tools
-            self.llm = self.llm.bind_tools(tools)
-            self.tool_node = ToolNode(self.tools or [])
-
-    def tools_node(self, state: GraphState) -> dict:
-        return self.tool_node.invoke(state)
+        return self.build_react_graph(checkpointer)
 
     def agent_node(self, state: GraphState) -> dict:
         if self.tools is None:
