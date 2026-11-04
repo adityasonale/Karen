@@ -56,14 +56,20 @@ Karen/
 │       ├── _friday.py              # Warm, proactive persona
 │       └── _eve.py                 # Affectionate, expressive persona
 │
-├── memory_engine/                  # Dual-layer memory (short-term + long-term semantic)
+├── memory/                         # Memory layer — agents use only Memory (memory.py)
+│   ├── memory.py                   # Memory: recent() · recall() · remember() · clear_session()
+│   ├── short_term.py               # ShortTermMemory: last N exchanges, in process
+│   ├── long_term.py                # EpisodicStore, SemanticStore — the only code that knows their payloads
+│   ├── extraction.py               # FactExtractor: exchange → durable facts (LLM call)
+│   ├── formatting.py               # The only place memory becomes prompt text
+│   └── vector_store.py             # VectorStore interface + QdrantVectorStore
 ├── document_services/
 │   ├── document_loader.py          # DocumentLoader: load/split docs + Qdrant collection indexing
 │   └── hybrid_retriever.py         # HybridRetriever: BM25 + Qdrant fused via RRF
 ├── background_worker/
 │   ├── thread_worker.py            # ThreadWorker for non-blocking in-process tasks
 │   ├── worker.py                   # Celery app instance + config
-│   ├── tasks.py                    # fire_reminder (Celery) + ThreadWorker funcs: save_exchange_memory, extract_and_save_semantic_memory
+│   ├── tasks.py                    # fire_reminder + system-metric tasks (Celery)
 │   └── reminder_scheduler.py       # ReminderScheduler: fallback polling thread (60s interval)
 ├── modules/
 │   ├── response_module.py          # Speaker (TTS) — prints + speaks
@@ -223,7 +229,7 @@ prompt-agnostic and only sees finished messages.
 | `classify_route(query, memory)` | `router` | `RouterAgent` | raw text, caller validates `conversation`/`action` |
 | `plan_actions(query, agents, memory)` | `supervisor` | `SupervisorAgent` | raw JSON plan text, `_parse_plan` parses it |
 | `converse(query, memory, content=None)` | `conversation` | `ConversationAgent` | reply; uses the RAG-content prompt when `content` is set |
-| `extract_memories(query, response)` | `memory_extraction` | `tasks.extract_and_save_semantic_memory` | raw JSON list text |
+| `extract_memories(query, response)` | `memory_extraction` | `memory.extraction.FactExtractor` | raw JSON list text |
 
 ReAct agents (reminder, research, email, music) get `create_chat_model()` (role `agent`) and
 call `bind_tools()` on it directly. Each role's chat model is cached (`lru_cache`) and reused.
@@ -275,7 +281,7 @@ now a plain `invoke` (name kept so the agents didn't change).
 - `DocumentLoader.load_and_split_documents()` loads raw split docs (used by both Qdrant and BM25)
 - `DocumentLoader.create_or_load_collection()` populates Qdrant `documents` collection; skips if already indexed
 - BM25 index is in-memory, rebuilt at every startup from raw documents
-- Single `QdrantClient(path="data/qdrant_db")` shared across `MemoryEngine` and document retrieval
+- Single `QdrantClient(path="data/qdrant_db")` shared across `Memory` and document retrieval
 - Single `EmbeddingServices` (MiniLM) shared across both to avoid loading the model twice
 - Qdrant collections: `documents` (RAG), `episodic` (conversation history), `semantic` (extracted facts)
 
@@ -345,25 +351,39 @@ now a plain `invoke` (name kept so the agents didn't change).
 - `Reminder` model: `id`, `title`, `description`, `due_at` (DateTime UTC), `is_done`, `created_at`
 - **No migrations** — schema changes require deleting `karen.db`. Fix: Alembic (deferred)
 
-### Memory Architecture
-- **Short-term**: `memory_engine.short_term_memory` — in-memory deque, sliding window of recent exchanges
-- **Long-term episodic**: `QdrantVectorStore("episodic")` — exchanges embedded and persisted
-- **Long-term semantic**: `QdrantVectorStore("semantic")` — facts extracted from exchanges via LLM
-- Both long-term stores backed by **Qdrant** (local file-based at `data/qdrant_db/`)
+### Memory Architecture (`memory/`)
+**One front object: `Memory`** (`memory/memory.py`), built in `AppContainer` and injected into
+the agents. Agents never see the deque, Qdrant, payload layouts or the extraction prompt.
 
-**All memory writes go through `MemoryAgent.store_node`** (`agents/memory.py`) — the
-`store_memory` node at the end of the main graph, after both branches converge. No agent
-writes memory itself; `ConversationAgent` only *reads* memory (short-term window + long-term
-query) when generating. Flow inside `store_node`:
-1. `add_to_short_term_memory` — inline (deque append, instant; must be inline so the next
-   query sees it). Runs for **every** exchange, all routes, including greetings.
-2. Trivial-exchange guard — conversation-route queries under `_MIN_QUERY_WORDS` (4) skip
-   long-term storage (keeps "Hello Karen" out of episodic). Action routes are never skipped.
-3. `thread_worker.dispatch(save_exchange_memory, ...)` — background thread does the episodic
-   write (embed + Qdrant) then semantic extraction (LLM call + Qdrant), in that order, so a
-   failed LLM extraction never loses the episodic record. Zero latency on the hot path.
-- `save_exchange_memory` lives in `background_worker/tasks.py` (plain function on ThreadWorker,
-  not a Celery task)
+| Method | Used by | Returns |
+|---|---|---|
+| `recent(k)` | router (`k=1`), supervisor (`k=3`) | last k exchanges as `User: …\nKaren: …` text |
+| `recall(query)` | conversation | memory section: recent conversation + known facts + relevant past conversation |
+| `remember(query, response, route)` | `MemoryAgent.store_node` | — |
+| `clear_session()` | — | empties short-term |
+
+- **Short-term**: `ShortTermMemory` — in-process deque (`short_term_mem_context_size`, 3). One per
+  process, not per `thread_id` (one user); making it per thread only changes `short_term.py`
+- **Episodic**: Qdrant `episodic` — payload `{text, timestamp, source_query}`
+- **Semantic**: Qdrant `semantic` — payload `{fact, timestamp}`, facts from `FactExtractor`
+- Payload layouts are known only to `long_term.py`; prompt text is built only in `formatting.py`
+  (routing calls see `Karen:`, the conversation prompt sees `Assistant:` — kept as tuned)
+- Long-term lookups embed the query once, search both stores, drop hits under `min_score` (0.35);
+  a failed lookup logs a warning and recall falls back to short-term only
+- Config (`short_term_memory`, `long_term_memory`) is passed in by the container — `memory/`
+  reads no settings itself
+
+**All memory writes go through `MemoryAgent.store_node`** (`agents/memory.py`), the
+`store_memory` node where every branch converges; it is one call, `memory.remember(...)`.
+The policy lives in `Memory.remember`:
+1. No response → nothing stored
+2. Short-term append — inline, every exchange incl. greetings (the next query must see it)
+3. Trivial-exchange guard — conversation-route queries under `min_query_words` (4) skip
+   long-term storage. Action routes are never skipped
+4. `executor.dispatch(_store_long_term)` on the ThreadWorker — episodic write first, then fact
+   extraction + semantic write, so a failed extraction never loses the episodic record.
+   Zero latency on the hot path
+- `FactExtractor` strips code fences, requires a JSON list, keeps non-empty strings; any failure → `[]`
 - Trade-off: if Karen is killed right after responding, an in-flight background write is lost —
   accepted, beats adding latency to every exchange
 - Inspect stored memories with `python scripts.py memory` (Karen must be stopped — file-based
@@ -652,6 +672,21 @@ query) when generating. Flow inside `store_node`:
   renders online/offline and follows registry updates; system tools return real readings on
   the Mac; a stubbed turn ran supervisor → system_graph → `battery_status` executed → reply;
   CLI speaks conversation, prints actions. Not yet tested against the real model
+
+### Step 22 — Memory layer packaged (`memory/`) ✅ DONE
+- Was spread over six places: agents read the raw deque and its dict keys, `ConversationAgent`
+  knew the Qdrant payload layout and built the prompt text, writes were split across
+  `MemoryAgent` / `background_worker/tasks.py` / `llm/completions.py`, three agents formatted
+  memory their own way, and `memory_engine/` carried dead code (`get_context`, a mismatched
+  `VectorStore.add` signature, `print` instead of the logger) and import-time config reads
+- Now `memory/` with one facade, `Memory` (see Memory Architecture). `memory_engine/` deleted;
+  `tasks.py` is Celery only; `utils.format_conversation_memory` removed; `MemoryAgent` takes
+  only `memory`; Router/Supervisor/Conversation take `memory` instead of `memory_engine`
+- Same Qdrant collections and payloads — existing data works unchanged
+- Verified offline: a parity harness (in-memory Qdrant, fake embedder, stubbed LLM) produced
+  byte-identical prompt inputs for router/supervisor/conversation and identical stored records
+  before and after; graph shape identical; two full graph turns; extractor/failure edge cases;
+  recall against a copy of real `data/qdrant_db` with the real MiniLM embedder
 
 ## Infrastructure & DevOps
 

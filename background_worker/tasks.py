@@ -1,37 +1,13 @@
-import json
 import redis
 
 from background_worker.worker import celery
 from celery import shared_task
-from llm.completions import extract_memories
-from utils import strip_code_fences
 from settings import CELERY_BROKER_URL
 from background_worker.system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
 from utils.logger import get_logger
 
 
 logger = get_logger(__name__)
-
-def save_exchange_memory(memory_engine, query, response):
-    """Persist one exchange to long-term memory. Runs on ThreadWorker."""
-    try:
-        memory_engine.add_to_episodic_memory(query, response)
-    except Exception as e:
-        logger.error("Episodic memory save failed: %s", e, exc_info=True)
-
-    extract_and_save_semantic_memory(memory_engine, query, response)
-
-
-def extract_and_save_semantic_memory(memory_engine, query, response):
-    try:
-        raw = extract_memories(query, response)
-
-        facts = json.loads(strip_code_fences(raw))
-        if facts:
-            memory_engine.add_to_semantic_memory(facts)
-    except Exception as e:
-        logger.error("Semantic memory extraction failed: %s", e, exc_info=True)
-
 
 def _get_karen_mode() -> str:
     """Read current Karen mode from Redis."""

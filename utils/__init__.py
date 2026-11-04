@@ -80,10 +80,6 @@ def has_hidden_chars(text: str) -> bool:
     return bool(text) and bool(_INVISIBLE_RE.search(str(text)))
 
 
-def format_conversation_memory(query, response):
-    return f"User: {query}\nKaren: {response}"
-
-
 def wrap_untrusted(content: str, label: str = "retrieved_content") -> str:
     """
     Mark externally-sourced text (web results, indexed documents, another

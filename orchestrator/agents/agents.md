@@ -196,14 +196,16 @@ wrote memory — action routes (reminder, research, email, mcp_status) previousl
 
 **Tools:** none
 
-**Constructor:** `MemoryAgent(memory_engine, thread_worker)`
+**Constructor:** `MemoryAgent(memory)` — `memory.Memory`; the node is one call, `memory.remember(query, response, route)`
 
 **Flow (inside `store_node`):**
 ```
-1. add_to_short_term_memory        — inline deque append (instant; next query must see it)
-2. trivial-exchange guard          — conversation route + query < _MIN_QUERY_WORDS (4) → stop here
-3. thread_worker.dispatch(save_exchange_memory)   — background:
-       episodic write (embed + Qdrant)  →  semantic extraction (LLM + Qdrant)
+Memory.remember (memory/memory.py) — the policy lives in the memory layer, not this node:
+0. no response                     — stop
+1. short-term append               — inline (instant; next query must see it)
+2. trivial-exchange guard          — conversation route + query < min_query_words (4) → stop here
+3. executor.dispatch(_store_long_term)   — background (ThreadWorker):
+       episodic write (embed + Qdrant)  →  fact extraction (LLM) + semantic write (Qdrant)
 ```
 
 **Graph wiring (`builders.py: build_graph`):**
@@ -236,8 +238,8 @@ stateDiagram-v2
   conversational flow); only long-term storage is guarded
 - The word-count guard only applies to `route == "conversation"` — short action commands
   ("remind me tonight") are still stored long-term
-- No LLM call in the node itself; the semantic-extraction LLM call happens on the
-  ThreadWorker inside `save_exchange_memory` (`background_worker/tasks.py`)
+- No LLM call in the node itself; fact extraction (`memory/extraction.py: FactExtractor`) runs
+  on the ThreadWorker inside `Memory._store_long_term`
 - If Karen dies immediately after responding, in-flight background writes are lost —
   accepted trade-off for zero hot-path latency
 ---

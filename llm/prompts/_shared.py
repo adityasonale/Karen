@@ -187,7 +187,7 @@ RESPONSE RULES:
 # Memory extraction #
 #####################
 # Extracts long-term facts from an exchange. Called on ThreadWorker by
-# save_exchange_memory → extract_and_save_semantic_memory.
+# memory.extraction.FactExtractor (from Memory.remember).
 
 karenMemoryExtractionSystem = """
 You extract memorable facts from a conversation exchange.

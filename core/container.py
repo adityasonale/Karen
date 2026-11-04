@@ -7,10 +7,10 @@ import threading
 from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
-from memory_engine.services import MemoryEngine
+from memory import Memory
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY
+from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, LONG_TERM_MEM
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
 
@@ -49,11 +49,16 @@ class AppContainer:
         embedding_service = EmbeddingServices()
         embed_fn = embedding_service.get_embeddings
 
-        self.memory_engine = MemoryEngine(
+        # Karen's memory layer (memory/): agents only ever see this object
+        self.memory = Memory(
+            embed=embed_fn,
             embedding_dim=MINILM_CONFIG['embedding_dim'],
-            data_dir='data',
             qdrant_client=qdrant_client,
-            embedding_service=embedding_service,
+            executor=self.thread_worker,
+            short_term_size=SHORT_TERM_MEM['short_term_mem_context_size'],
+            semantic_k=LONG_TERM_MEM.get('semantic_k', 5),
+            episodic_k=LONG_TERM_MEM.get('episodic_k', 5),
+            min_score=LONG_TERM_MEM.get('min_score', 0.35),
         )
 
         base_dir = config['document_paths']['base']

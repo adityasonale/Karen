@@ -5,7 +5,7 @@ from langchain_core.messages import RemoveMessage
 from ..state import GraphState
 from .registry import agent_routes, supervisor_agent_list, untrusted_routes
 from llm.completions import plan_actions
-from utils import format_conversation_memory, strip_code_fences, wrap_untrusted
+from utils import strip_code_fences, wrap_untrusted
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -36,8 +36,8 @@ class SupervisorAgent:
     LLM call, then deterministic stepping (no further LLM calls).
     """
 
-    def __init__(self, memory_engine):
-        self.memory_engine = memory_engine
+    def __init__(self, memory):
+        self.memory = memory              # memory.Memory
         # Agent list comes from the registry (orchestrator/agents/registry.py)
         self._agent_names = list(agent_routes())
         self._agents_formatted = supervisor_agent_list()
@@ -66,14 +66,7 @@ class SupervisorAgent:
     # First entry: plan
 
     def _plan(self, state: GraphState) -> GraphState:
-        memory_formatted = ""
-        if self.memory_engine.short_term_memory:
-            memory_formatted = "\n".join(
-                format_conversation_memory(m["user_query"], m["assistant_response"])
-                for m in self.memory_engine.query_short_term_memory(k=3)
-            )
-
-        response = plan_actions(state["query"], self._agents_formatted, memory_formatted)
+        response = plan_actions(state["query"], self._agents_formatted, self.memory.recent(3))
 
         plan = self._parse_plan(response, state["query"])
         logger.info("[Supervisor] plan: %s", plan)

@@ -21,18 +21,18 @@ class VirtualAssistant:
         )
 
         router = RouterAgent(
-            memory_engine=self.container.memory_engine,
+            memory=self.container.memory,
             capabilities=capabilities,
         )
-        supervisor = SupervisorAgent(memory_engine=self.container.memory_engine)
+        supervisor = SupervisorAgent(memory=self.container.memory)
         conversation = ConversationAgent(
             retriever=self.container.retriever,
-            memory_engine=self.container.memory_engine,
+            memory=self.container.memory,
             capabilities=capabilities,
             similarity_threshold=self.container.config['similarity_threshold'],
         )
 
-        memory = MemoryAgent(self.container.memory_engine, self.container.thread_worker)
+        memory = MemoryAgent(self.container.memory)
 
         # Action agents: each builds itself from the container (see agents/registry.py)
         actions = [agent.from_container(self.container) for agent in ACTION_AGENTS]
