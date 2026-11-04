@@ -3,6 +3,7 @@ from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langgraph.prebuilt import ToolNode
 
 from llm.client import create_chat_model
+from llm.prompts import with_identity
 from llm.prompts._shared import karenSystemAgentSystem
 from tools.system_tools import SYSTEM_TOOLS
 from ..state import GraphState
@@ -32,7 +33,7 @@ class SystemAgent(AgentBase):
         messages = state.get("messages", [])
 
         if not messages:
-            seeded = [SystemMessage(content=karenSystemAgentSystem), HumanMessage(content=state["query"])]
+            seeded = [SystemMessage(content=with_identity(karenSystemAgentSystem, state.get("speaker"))), HumanMessage(content=state["query"])]
             return {"messages": seeded + [self._invoke_with_retry(seeded)]}
 
         last = messages[-1]

@@ -41,10 +41,16 @@ class ConversationAgent:
                 memory=memory_content,
                 content=wrap_untrusted(state["content"], "documents"),
                 known_systems=self.capabilities.known_systems(),
+                speaker=state.get("speaker"),
             )
         else:
             logger.debug("Using conversation chain (score %.2f < threshold %.2f)", max_score, self.similarity_threshold)
-            response = converse(state["query"], memory=memory_content, known_systems=self.capabilities.known_systems())
+            response = converse(
+                state["query"],
+                memory=memory_content,
+                known_systems=self.capabilities.known_systems(),
+                speaker=state.get("speaker"),
+            )
 
         state["response"] = preprocess_response(response)
 

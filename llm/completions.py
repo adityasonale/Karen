@@ -41,14 +41,20 @@ def plan_actions(query: str, agents: str, memory: str = "") -> str:
     return _complete("supervisor", *_prompts.supervisor(query, agents, memory))
 
 
-def converse(query: str, memory: str = "", content: str | None = None, known_systems: str = "") -> str:
+def converse(
+    query: str, memory: str = "", content: str | None = None, known_systems: str = "", speaker: dict | None = None
+) -> str:
     """
     Conversation reply, grounded in retrieved `content` when there is any.
-    `known_systems` is CapabilityCatalog.known_systems().
+    `known_systems` is CapabilityCatalog.known_systems(); `speaker` is
+    state["speaker"] (core/identity.py), rendered into the system prompt.
     """
+    identity = _prompts.identity(speaker)
     if content:
-        return _complete("conversation", *_prompts.conversation_with_content(query, memory, content, known_systems))
-    return _complete("conversation", *_prompts.conversation(query, memory, known_systems))
+        return _complete(
+            "conversation", *_prompts.conversation_with_content(query, memory, content, known_systems, identity)
+        )
+    return _complete("conversation", *_prompts.conversation(query, memory, known_systems, identity))
 
 
 def extract_memories(query: str, response: str) -> str:

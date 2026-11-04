@@ -1,6 +1,9 @@
 from settings import ACTIVE_PERSONALITY
 from . import _karen, _friday, _eve
 from ._shared import (
+    karenIdentity,
+    karenIdentityUnnamed,
+    karenIdentityWho,
     karenMemoryExtractionSystem,
     karenMemoryExtractionUser,
     karenRouterSystem,
@@ -9,11 +12,11 @@ from ._shared import (
     karenSupervisor,
 )
 
-# (system_prompt, user_conversation_template, user_context_template)
+# (system_prompt, user_conversation_template, user_context_template, address_rules, term_of_address)
 PERSONALITY_TEMPLATES: dict = {
-    "karen":  (_karen.system,  _karen.user_conversation,  _karen.user_context),
-    "friday": (_friday.system, _friday.user_conversation, _friday.user_context),
-    "eve":    (_eve.system,    _eve.user_conversation,    _eve.user_context),
+    "karen":  (_karen.system,  _karen.user_conversation,  _karen.user_context,  _karen.address,  _karen.term_of_address),
+    "friday": (_friday.system, _friday.user_conversation, _friday.user_context, _friday.address, _friday.term_of_address),
+    "eve":    (_eve.system,    _eve.user_conversation,    _eve.user_context,    _eve.address,    _eve.term_of_address),
 }
 
 
@@ -30,16 +33,44 @@ class KarenPrompts:
     """
 
     def __init__(self):
-        self._persona, self._conv_template, self._context_template = PERSONALITY_TEMPLATES.get(
+        (self._persona, self._conv_template, self._context_template,
+         self._address, self._term_of_address) = PERSONALITY_TEMPLATES.get(
             ACTIVE_PERSONALITY, PERSONALITY_TEMPLATES["karen"]
         )
 
-    def conversation(self, query: str, memory: str, known_systems: str) -> tuple[str, str]:
-        return self._persona + "\n" + known_systems, self._conv_template.format(query=query, memory=memory)
+    def identity(self, speaker: dict | None) -> str:
+        """
+        The "who you are talking to" block for a speaker (core.identity.Profile.as_state()),
+        in this persona's way of addressing them. "" when no speaker is known.
+        """
+        if not speaker:
+            return ""
+        relationship = speaker.get("relationship", "guest")
+        if relationship not in karenIdentityWho:
+            relationship = "guest"
+        name = speaker.get("name") or karenIdentityUnnamed[relationship]
+        return karenIdentity.format(
+            who=karenIdentityWho[relationship].format(name=name),
+            address=self._address[relationship],
+        )
 
-    def conversation_with_content(self, query: str, memory: str, content: str, known_systems: str) -> tuple[str, str]:
+    def term_of_address(self, speaker: dict | None) -> str:
+        """How this persona addresses the speaker in a fixed reply ("Boss", "love", or "")."""
+        if not speaker:
+            return ""
+        return self._term_of_address.get(speaker.get("relationship", "guest"), "")
+
+    def _persona_system(self, identity: str, known_systems: str) -> str:
+        return "\n".join(part for part in (self._persona, identity, known_systems) if part)
+
+    def conversation(self, query: str, memory: str, known_systems: str, identity: str = "") -> tuple[str, str]:
+        return self._persona_system(identity, known_systems), self._conv_template.format(query=query, memory=memory)
+
+    def conversation_with_content(
+        self, query: str, memory: str, content: str, known_systems: str, identity: str = ""
+    ) -> tuple[str, str]:
         return (
-            self._persona + "\n" + known_systems,
+            self._persona_system(identity, known_systems),
             self._context_template.format(query=query, memory=memory, content=content),
         )
 
@@ -51,3 +82,22 @@ class KarenPrompts:
 
     def memory_extraction(self, query: str, response: str) -> tuple[str, str]:
         return karenMemoryExtractionSystem, karenMemoryExtractionUser.format(query=query, response=response)
+
+
+_default_prompts = KarenPrompts()
+
+
+def with_identity(system_prompt: str, speaker: dict | None) -> str:
+    """An agent's system prompt with the speaker's identity block appended (unchanged if no speaker)."""
+    identity = _default_prompts.identity(speaker)
+    return f"{system_prompt}\n{identity}" if identity else system_prompt
+
+
+def addressed(text: str, speaker: dict | None, **fields) -> str:
+    """
+    A fixed (non-LLM) reply addressed to the speaker. `text` marks the spot
+    with {addr}: "Email tools are unavailable{addr}." becomes "..., Boss." for
+    the owner and "...unavailable." for a guest. Other {fields} are filled too.
+    """
+    term = _default_prompts.term_of_address(speaker)
+    return text.format(addr=f", {term}" if term else "", **fields)

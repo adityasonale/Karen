@@ -3,6 +3,7 @@ import discord
 import json
 import redis
 from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN, CELERY_BROKER_URL
+from llm.prompts import addressed
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -10,6 +11,9 @@ logger = get_logger(__name__)
 class DiscordBot:
     def __init__(self, container):
         self.assistant = container.assistant
+        # Discord user ids aren't mapped to profiles yet: run() gets no
+        # speaker_id (the default speaker); fixed replies address that profile.
+        self.speaker_profile = container.profiles.get().as_state()
         self.client = discord.Client(intents=discord.Intents.default())
         self.allowed_users = set(map(int, json.loads(ALLOWED_USERS)))
 
@@ -58,7 +62,7 @@ class DiscordBot:
 
         except Exception as e:
             logger.error("Error handling Discord message: %s", e, exc_info=True)
-            await message.channel.send("That one slipped past me, Boss — go ahead and try again.")
+            await message.channel.send(addressed("That one slipped past me{addr} — go ahead and try again.", self.speaker_profile))
 
     def run(self):
         self.client.run(DISCORD_BOT_TOKEN)

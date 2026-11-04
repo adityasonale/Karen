@@ -1,5 +1,6 @@
 from ..state import GraphState
 from .base import ActionAgent
+from llm.prompts import addressed
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -29,9 +30,11 @@ class MCPStatusAgent(ActionAgent):
         self.default_server = default_server
 
     def check_node(self, state: GraphState) -> dict:
+        speaker = state.get("speaker")
         if self.mcp_client is None:
-            return {"response": "No external systems are configured, Boss — nothing to check."}
+            return {"response": addressed("No external systems are configured{addr} — nothing to check.", speaker)}
 
+        server = self.default_server.capitalize()
         try:
             self.mcp_client.ensure_connected_sync(self.default_server)
             self.mcp_client.call_tool_sync(self.default_server, "ping", {})
@@ -41,7 +44,7 @@ class MCPStatusAgent(ActionAgent):
             tools = self.mcp_client.run_coro(build_langchain_tools(self.mcp_client))
             self.mcp_tool_registry.update(tools)
             
-            return {"response": f"{self.default_server.capitalize()} is online and responding, Boss."}
+            return {"response": addressed("{server} is online and responding{addr}.", speaker, server=server)}
         except Exception as e:
             logger.warning("Live status check for '%s' failed: %s", self.default_server, e)
-            return {"response": f"{self.default_server.capitalize()} appears to be offline, Boss."}
+            return {"response": addressed("{server} appears to be offline{addr}.", speaker, server=server)}

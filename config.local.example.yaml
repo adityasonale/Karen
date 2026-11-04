@@ -17,6 +17,11 @@ reranker:
 # reranker:
 #   model: D:\vs code\python\models\cross-encoder\ms-marco-MiniLM-L6-v2
 
+# Who you are (config.yaml: profiles). Names stay out of the committed config.
+profiles:
+  owner:
+    name: "Your Name"
+
 # Anything else can be overridden the same way, e.g.:
 # llm:
 #   base_url: "http://192.168.1.20:8100/v1"

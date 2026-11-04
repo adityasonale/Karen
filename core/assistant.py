@@ -39,12 +39,16 @@ class VirtualAssistant:
 
         return GraphBuilder(router, supervisor, conversation, memory, actions).build_graph()
 
-    def run(self, query: str, thread_id: str = "session-001") -> dict:
+    def run(self, query: str, thread_id: str = "session-001", speaker_id: str | None = None) -> dict:
         """
         Single entrypoint for every interface (CLI/Discord/API). Handles the
         invoke-vs-resume decision and interrupt detection here, once, so
         interfaces never need to know about Command, config, or checkpointing —
         they just pass text in and get {pending, question, response, route} back.
+
+        `speaker_id` says who is talking (core/identity.py). Interfaces that
+        can't tell leave it out and get the default speaker (the owner); an
+        unknown id becomes a guest. A resumed run keeps the speaker it started with.
         """
         # recursion_limit is read at the config top level (not under
         # "configurable"). Raised from the old 10 because the supervisor loop
@@ -57,7 +61,8 @@ class VirtualAssistant:
             # Thread is paused on an interrupt — this query is the answer to it
             result = self.graph.invoke(Command(resume=query), config=config)
         else:
-            result = self.graph.invoke({"query": query}, config=config)
+            speaker = self.container.profiles.get(speaker_id)
+            result = self.graph.invoke({"query": query, "speaker": speaker.as_state()}, config=config)
 
         if result.get("__interrupt__"):
             question = result["__interrupt__"][0].value.get("question", "Approve this action? (yes/no)")

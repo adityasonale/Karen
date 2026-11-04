@@ -8,6 +8,7 @@ from llm.client import create_chat_model
 from ..state import GraphState
 from .base import AgentBase
 from tools.reminder_tools import create_reminder, list_reminder, update_reminder, delete_reminder
+from llm.prompts import with_identity
 from llm.prompts._shared import karenReminderAgentSystem
 
 
@@ -35,7 +36,7 @@ class ReminderAgent(AgentBase):
             # First entry: seed the system prompt + the initial query.
             today = datetime.now().strftime("%B %d, %Y")
             seeded = [
-                SystemMessage(content=karenReminderAgentSystem.format(today=today)),
+                SystemMessage(content=with_identity(karenReminderAgentSystem.format(today=today), state.get("speaker"))),
                 HumanMessage(content=state["query"]),
             ]
             response = self._invoke_with_retry(seeded)

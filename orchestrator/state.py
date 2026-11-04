@@ -15,6 +15,8 @@ class GraphState(TypedDict, total=False):
     route: str
     score_info: List[Tuple[float, str]]
     thread_id: str
+    speaker: dict             # who is talking: core.identity.Profile.as_state()
+                              # {id, name, relationship}, set by VirtualAssistant.run
     memory: List[Tuple[str, str]]
     reminder: dict
     messages: Annotated[list[BaseMessage], add_messages]

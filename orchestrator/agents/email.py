@@ -9,6 +9,7 @@ from llm.client import create_chat_model
 
 from ..state import GraphState
 from .base import AgentBase
+from llm.prompts import addressed, with_identity
 from llm.prompts._shared import karenEmailAgentSystem
 
 from tools.interaction_tools import ask_user
@@ -70,7 +71,7 @@ class EmailAgent(AgentBase):
         if self.tools is None:
             self._bind_tools()
         if self.tools is None:
-            return {"messages": "Email tools are unavailable, Boss."}
+            return {"messages": addressed("Email tools are unavailable{addr}.", state.get("speaker"))}
         
         messages = state.get("messages", [])
 
@@ -78,7 +79,7 @@ class EmailAgent(AgentBase):
             # First entry: seed the system prompt + the initial query.
             today = datetime.now().strftime("%B %d, %Y")
             seeded = [
-                SystemMessage(content=karenEmailAgentSystem.format(today=today)),
+                SystemMessage(content=with_identity(karenEmailAgentSystem.format(today=today), state.get("speaker"))),
                 HumanMessage(content=state["query"]),
             ]
             response = self._invoke_with_retry(seeded)

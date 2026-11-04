@@ -21,6 +21,7 @@ Karen/
 ├── core/
 │   ├── assistant.py                # VirtualAssistant: builds and runs the LangGraph
 │   ├── capabilities.py             # CapabilityCatalog: what Karen can do, live (agents + MCP tools)
+│   ├── identity.py                 # Profile, ProfileDirectory: who is speaking (speaker id → profile)
 │   └── container.py                # AppContainer: DI container, init_db(), sets KAREN_MODE in Redis
 │
 ├── orchestrator/
@@ -350,6 +351,30 @@ now a plain `invoke` (name kept so the agents didn't change).
 - `init_db()` called on startup — tables auto-created
 - `Reminder` model: `id`, `title`, `description`, `due_at` (DateTime UTC), `is_done`, `created_at`
 - **No migrations** — schema changes require deleting `karen.db`. Fix: Alembic (deferred)
+
+### Speaker identity (`core/identity.py`)
+- **Interfaces decide who is speaking; the core only uses it.** `VirtualAssistant.run(query,
+  thread_id, speaker_id=None)` → `ProfileDirectory.get(speaker_id)` → `state["speaker"]`
+  (`{id, name, relationship}`). No id → `default_speaker` (the owner); **an unknown id → guest,
+  never the owner**. A resumed run keeps the speaker it started with
+- Profiles in config: `profiles: {<id>: {name, relationship}}`, `default_speaker`.
+  `relationship` is `owner` | `family` | `guest`. Real names only in `config.local.yaml`
+  (gitignored); `config.yaml` has `name: null`
+- Rendered as a ~55-token "Who you are talking to" block (`KarenPrompts.identity`,
+  `karenIdentity*` in `_shared.py`) into the persona system prompt **and** every ReAct agent's
+  (`llm.prompts.with_identity`): reminder, email, music, system. Router, supervisor, research
+  and memory extraction don't get it
+- Personas no longer name anyone; each has an `address` dict per relationship (Karen: "Sir"/"Boss",
+  Friday: "Boss", Eve: "darling"/"love" for the owner; neutral or reserved for guests)
+- **Fixed (non-LLM) replies** — "Email tools are unavailable{addr}.", MCP status, CLI/Discord
+  error messages — go through `llm.prompts.addressed(text, speaker)`: `{addr}` becomes the
+  persona's `term_of_address` for that relationship (", Boss" / ", love" for the owner; nothing
+  for a guest). Never hardcode "Boss" in a reply — use `addressed()`
+- Today every interface passes no id, so it's always the owner — behaviour unchanged. **Later**:
+  voice recognition next to `Listen()` (enrolled voices → id, confidence threshold), Discord user
+  ids / API keys → ids, then per-relationship permissions enforced in code (which agents a guest
+  may use; memory per user via `memory.for_user(id)`) and owner confirmation for outward actions
+  even when the voice matched — the guest rule in the prompt is not a security boundary
 
 ### Memory Architecture (`memory/`)
 **One front object: `Memory`** (`memory/memory.py`), built in `AppContainer` and injected into
@@ -687,6 +712,16 @@ The policy lives in `Memory.remember`:
   byte-identical prompt inputs for router/supervisor/conversation and identical stored records
   before and after; graph shape identical; two full graph turns; extractor/failure edge cases;
   recall against a copy of real `data/qdrant_db` with the real MiniLM embedder
+
+### Step 23 — Speaker profiles (`core/identity.py`) ✅ DONE
+- The owner's name and "Boss" were hardcoded in all three persona prompts, and only conversation
+  knew who it was talking to. Now one `profiles` config + `ProfileDirectory`; `run()` takes
+  `speaker_id`; `state["speaker"]` feeds the persona and every ReAct agent's system prompt
+- The seam for later voice recognition / multiple people: interfaces pass an id, nothing else moves
+- Verified offline: directory (default, unknown → guest, bad config rejected, no name in committed
+  config), identity block for each persona × relationship, unchanged conversation prompt when no
+  speaker, a conversation turn and an action turn (SystemAgent) through the graph carrying the
+  owner's identity; memory parity and graph shape unchanged
 
 ## Infrastructure & DevOps
 

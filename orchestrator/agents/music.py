@@ -4,6 +4,7 @@ from langgraph.prebuilt import ToolNode
 
 from ..state import GraphState
 from .base import AgentBase
+from llm.prompts import addressed, with_identity
 from llm.prompts._shared import karenMusicAgentSystem
 from llm.client import create_chat_model
 
@@ -50,13 +51,13 @@ class MusicAgent(AgentBase):
         if self.tools is None:
             self._bind_tools()
         if self.tools is None:
-            return {"messages": "Music tools are unavailable, Boss."}
+            return {"messages": addressed("Music tools are unavailable{addr}.", state.get("speaker"))}
         
         messages = state.get("messages", [])
 
         if not messages:
             seeded = [
-                SystemMessage(content=karenMusicAgentSystem),
+                SystemMessage(content=with_identity(karenMusicAgentSystem, state.get("speaker"))),
                 HumanMessage(content=state["query"]),
             ]
             response = self._invoke_with_retry(seeded)

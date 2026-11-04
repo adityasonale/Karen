@@ -85,6 +85,16 @@ celery:
 
 personality: "friday" # Available personalities: "karen", "friday", "eve"
 
+# Who Karen may be talking to (core/identity.py). Interfaces pass a speaker id
+# to VirtualAssistant.run(); none → default_speaker; an unknown id → a guest.
+# relationship: owner | family | guest — each persona has its own way of
+# addressing each one. Put real names in config.local.yaml, not here.
+profiles:
+  owner:
+    name: null          # set in config.local.yaml
+    relationship: owner
+default_speaker: owner
+
 personas:
   eve:
     engine: pyttsx3

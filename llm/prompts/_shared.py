@@ -4,6 +4,30 @@
 # Static blurb describing Veronica, appended to every persona's system prompt
 # (KarenPrompts.__init__). Update by hand when new MCP servers are added.
 
+##################
+# Identity       #
+##################
+# Who Karen is talking to (core/identity.py → state["speaker"]). Added to the
+# persona's system prompt and to every ReAct agent's. {address} is the active
+# persona's rule for this relationship (address dict in _karen/_friday/_eve).
+
+karenIdentity = """
+Who you are talking to:
+- {who}
+- {address}
+"""
+
+karenIdentityWho = {
+    "owner": "{name} — your owner, the person you work for. If told someone else has joined, address them neutrally.",
+    "family": "{name} — a member of your owner's household.",
+    "guest": "{name} — a guest, not your owner. Do not share your owner's personal information, emails or reminders.",
+}
+karenIdentityUnnamed = {
+    "owner": "Your owner",
+    "family": "A member of your owner's household",
+    "guest": "Someone you don't recognise",
+}
+
 karenKnownSystems = """
 Known Systems:
 Karen's own capabilities: {internal}

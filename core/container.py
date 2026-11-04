@@ -8,6 +8,7 @@ from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
 from memory import Memory
+from core.identity import ProfileDirectory
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
 from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, LONG_TERM_MEM
@@ -26,6 +27,9 @@ class AppContainer:
     def __init__(self, config: dict, mode: str = 'online'):
         self.config = config
         self.mode = mode
+
+        # Who Karen may be talking to (config: profiles, default_speaker)
+        self.profiles = ProfileDirectory.from_config(config)
 
         # --- Always needed ---
         init_db()  # ensure all tables exist before anything else runs

@@ -2,6 +2,7 @@ import os
 import shutil
 from modules.speech_recognition_module import Listen
 from settings import INPUT_MODE
+from llm.prompts import addressed
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -12,6 +13,9 @@ class CLIInterface:
         self.speaker = container.speaker
         self.is_awake = True
         self.assistant = container.assistant
+        # The CLI can't tell who is speaking yet, so run() gets no speaker_id
+        # (the default speaker); fixed replies address that same profile.
+        self.speaker_profile = container.profiles.get().as_state()
 
     def _get_input(self) -> str:
         if INPUT_MODE == "text":
@@ -93,7 +97,7 @@ class CLIInterface:
 
                 except Exception as e:
                     logger.error("Error handling query: %s", e, exc_info=True)
-                    print("Karen: Tool call failed Boss.")
+                    print("Karen: " + addressed("Tool call failed{addr}.", self.speaker_profile))
 
         except KeyboardInterrupt:
             logger.info("Interrupted by user.")
