@@ -122,6 +122,16 @@ speak: false
 
 input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 
+# TerminalAgent (tools/terminal_tools.py): read-only, allowlisted commands, no shell.
+# Paths must resolve inside `roots`; anything matching `deny` (a name, or a/b for
+# trailing components) can't be read, and recursive grep skips it. Override per
+# machine in config.local.yaml (e.g. Windows paths). Leaving deny out uses the
+# built-in list; setting it replaces that list, so copy it in full.
+terminal:
+  roots: ["~/projects"]
+  timeout_seconds: 10
+  max_output_chars: 4000
+
 mcp_servers:
   - name: veronica
     transport: sse

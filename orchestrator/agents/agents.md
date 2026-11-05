@@ -319,6 +319,24 @@ with no code change. Agents take their tools from `container.tools` by group —
 registry" in `claude.md`. The direction (agreed, not built) is a single agent loop over all
 tools, with separate agents only where they earn it (research).
 
+## TerminalAgent (`terminal.py`)
+ReAct (`AgentBase.build_react_graph`, `tool_group = "terminal"`), one tool: `run_command(command,
+arguments, cwd)` from `tools/terminal_tools.py`. **Read-only, and restricted in the tool, not the
+prompt**: an allowlist (`df uptime ps ports du ls find head wc grep git`) where each command checks
+its own arguments, `shell=False`, paths resolved (symlinks followed) inside `terminal.roots`
+(`~/projects`), `terminal.deny` names refused (and excluded from recursive grep), git run with
+`core.fsmonitor=false`/no pager/no external diff or textconv, a 10s timeout, a 4000-character cap and a minimal env.
+- `run_command` is **medium** risk: it runs for the owner and family and is refused for guests. Output
+  is wrapped with `wrap_untrusted`, and the agent is `untrusted_output = True`
+- The parameter is `arguments`, not `args`: LangChain's `@tool` reserves `args` (it fails with `v__args`)
+- Refusals come back as `"Refused: <reason>"` text so the model can adjust, not as exceptions
+- Unix tools are skipped on Windows (`available_commands()`); `git` works on both
+- Self-check: `python -m tools.terminal_tools` covers escapes, symlinks, secrets, dangerous flags,
+  grep exclusions and the output cap
+- Adding a command: a `Command(binary, builder)` in `COMMANDS` whose builder validates every
+  argument. Never add an interpreter, a shell, a network tool or anything that writes. A command
+  that changes state belongs in a separate tool at risk `high`
+
 ## SystemAgent (`system.py`)
 ReAct (`AgentBase.build_react_graph`, `tool_group = "system"`). All its tools are low risk, so they run for anyone.
 Tools from `tools/system_tools.py`, bound as the registry's `system` group: `current_time`, `current_date`, `battery_status`

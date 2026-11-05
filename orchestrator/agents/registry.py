@@ -16,11 +16,13 @@ from .music import MusicAgent
 from .reminder import ReminderAgent
 from .research import ResearchAgent
 from .system import SystemAgent
+from .terminal import TerminalAgent
 
 ACTION_AGENTS: list[type[ActionAgent]] = [
     ReminderAgent,
     ResearchAgent,
     SystemAgent,
+    TerminalAgent,
     MCPStatusAgent,
     EmailAgent,
     MusicAgent,

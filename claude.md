@@ -42,6 +42,7 @@ Karen/
 │       ├── conversation.py         # ConversationAgent: hybrid RAG + memory + LLM (returns text only)
 │       ├── reminder.py             # ReminderAgent: ReAct loop → create_reminder tool → finalize
 │       ├── system.py               # SystemAgent: ReAct → current_time / current_date / battery_status
+│       ├── terminal.py             # TerminalAgent: ReAct → run_command (read-only allowlist, ~/projects)
 │       ├── research.py             # ResearchAgent: plan-and-execute research subgraph
 │       ├── mcp_status.py           # MCPStatusAgent: reads cached MCP server status (no live ping)
 │       ├── email.py                # EmailAgent: ReAct + HITL → the "email" tool group (approval for send_email)
@@ -81,6 +82,7 @@ Karen/
 │   ├── reminder_tools.py           # create_reminder (@tool, UTC datetime, schedules Celery task)
 │   ├── interaction_tools.py        # ask_user (@tool, dummy — intercepted by ask_node, never executes)
 │   ├── system_tools.py             # SystemAgent tools (current_time/date, battery_status) + monitoring metrics
+│   ├── terminal_tools.py           # run_command: allowlisted read-only commands, no shell (TerminalAgent)
 │   └── browser_tools.py            # Google, Youtube, StackOverflow
 ├── mcp_client/
 │   ├── __init__.py                 # Exports MCPClient, MCPServerConfig, build_langchain_tools
@@ -137,6 +139,7 @@ similarity_search → generate_response        (same in every mode — returns t
 Routes on state["route"] set by the supervisor; one node per registered agent:
   reminder                  → reminder_graph
   system                    → system_graph
+  terminal                  → terminal_graph
   research                  → research_graph (ResearchAgentWrapper around its own-state subgraph)
   mcp_status                → mcp_status_graph (single node, no subgraph)
   email                     → email_graph
@@ -336,7 +339,7 @@ now a plain `invoke` (name kept so the agents didn't change).
   | Risk | Meaning | Tools |
   |---|---|---|
   | `low` | no side effects, nothing private | time, date, battery, `now_playing`, `search_track`, web search, `ping`, `ask_user` |
-  | `medium` | changes the owner's own things reversibly, or reads private data | reminders (all four), `play`/`pause`/`next_track`/`add_to_queue`, `read_emails` |
+  | `medium` | changes the owner's own things reversibly, or reads private data | reminders (all four), `play`/`pause`/`next_track`/`add_to_queue`, `read_emails`, `run_command` |
   | `high` | can't be undone, or reaches other people / the outside world | `send_email` |
 - **`PERMISSIONS`** (`core/tools.py`) turns (relationship, risk) into a decision; the gate in
   every ReAct agent enforces it (see "ReAct subgraphs"):
@@ -821,6 +824,26 @@ The policy lives in `Memory.remember`:
   runs nothing; reminders for owner/family/guest; family can't send email; the owner's email
   question is identical to before; a message with one refused call runs nothing; the earlier
   suites pass. Not yet tested against the real model
+
+### Step 27 — Read-only terminal agent ✅ DONE
+- `TerminalAgent` (`agents/terminal.py`) + `run_command` (`tools/terminal_tools.py`), group
+  `terminal`, risk `medium`, untrusted output. Config: `config.yaml: terminal` (`roots`,
+  `deny`, `timeout_seconds`, `max_output_chars`); override per machine in `config.local.yaml`
+- The coding agent was removed as the largest attack surface (Step 19), so the restriction is
+  in code: allowlist with per-command argument checks, `shell=False`, paths inside
+  `~/projects` with symlinks resolved, secrets denied (also in recursive grep), hardened git,
+  timeout, output cap, minimal env. Details in `agents/agents.md`
+- Not included on purpose: anything that writes, interpreters/shells, network tools, `sudo`.
+  Phase 2 (agreed, not built): separate high-risk tools you approve (run tests, start/stop services)
+- In Docker `~/projects` doesn't exist, so every command is refused there until `terminal.roots`
+  points at a mounted folder
+- Verified offline: `python -m tools.terminal_tools` (refusals: unlisted commands, `../` and
+  absolute escapes, a symlink out, a harmless-named symlink to `.env`, `.env`/`*.pem`/
+  `config.local.yaml`, `find -exec/-delete/-fprint`, `grep -f/-R`, `git -c/--output/--ext-diff/
+  HEAD:.env/branch NAME/push/checkout`; recursive grep returns no secrets; output capped);
+  real commands against `~/projects`; through the agent graph with a scripted LLM: the owner's
+  git call runs, a guest is refused by the gate, family runs, `.env` refused by the tool, the
+  supervisor lists `terminal`, its route is untrusted. Not yet tested against the real model
 
 ## Infrastructure & DevOps
 
