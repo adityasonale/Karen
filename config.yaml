@@ -31,19 +31,19 @@ document_paths:
 #   uvicorn main:app --port 8100
 llm:
   base_url: "http://localhost:8100/v1"   # LLM_SERVER_URL env var overrides
-  model: "llamacpp/bonsai-27b"           # <provider>/<model>, as llm-server expects
+  model: "qwen3.5-9b"                    # a model name from llm-server's models.yaml
   temperature: 0
   timeout: 300                           # seconds; local generation is slow
   max_retries: 2
-  # Thinking per kind of call. "none" turns it off (measured with Bonsai:
-  # ~2s instead of a long think per routing call). Unlisted roles use the
-  # model's default. Roles: router, supervisor, conversation, memory_extraction,
-  # agent (the ReAct agents: reminder, research, email, music).
-  reasoning_effort:
-    router: "none"
-    supervisor: "none"
-    conversation: "none"
-    memory_extraction: "none"
+  # Thinking per kind of call (true/false). One hybrid model serves both modes;
+  # Karen sends chat_template_kwargs.enable_thinking on every request. Off is
+  # fast and still does tool calls. Unlisted roles use `default`. Roles: router,
+  # supervisor, conversation, memory_extraction, agent (reminder, email, music,
+  # system, terminal), research. The thinking length cap is llama-server's
+  # --reasoning-budget, set in llm-server's models.yaml.
+  thinking:
+    default: false
+    research: true
 
 # Model paths below are portable Hugging Face IDs (downloaded on first use).
 # To use copies on disk, override them per machine in config.local.yaml

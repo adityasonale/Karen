@@ -2,7 +2,7 @@
 
 ## Project Overview
 Karen is a LangGraph-based personal virtual assistant with voice support, RAG, and dual-layer memory.
-Every LLM call goes to **llm-server** (`~/projects/llm-server`, separate repo) over its OpenAI-compatible API, which serves **local models only** (currently Ternary-Bonsai-2-27B via llama-server). Multiple personas (Karen, Friday, Eve).
+Every LLM call goes to **llm-server** (`~/projects/llm-server`, separate repo) over its OpenAI-compatible API, which serves **local models only** (currently Qwen3.5-9B Q4_K_M via llama-server, on the Windows laptop's RTX 4060). Multiple personas (Karen, Friday, Eve).
 
 ---
 
@@ -242,13 +242,19 @@ prompt-agnostic and only sees finished messages.
 | `converse(query, memory, content=None)` | `conversation` | `ConversationAgent` | reply; uses the RAG-content prompt when `content` is set |
 | `extract_memories(query, response)` | `memory_extraction` | `memory.extraction.FactExtractor` | raw JSON list text |
 
-ReAct agents (reminder, research, email, music) get `create_chat_model()` (role `agent`) and
-call `bind_tools()` on it directly. Each role's chat model is cached (`lru_cache`) and reused.
+ReAct agents (reminder, email, music, system, terminal) get `create_chat_model()` (role
+`agent`) and call `bind_tools()` on it directly; research gets role `research`. Each role's
+chat model is cached (`lru_cache`) and reused.
 
-**Reasoning effort per role** (`config.yaml: llm.reasoning_effort`): the router, supervisor,
-conversation and memory extraction run with `"none"` (thinking off); the `agent` role uses
-the model's default (thinks). Measured on Bonsai on the M4 Air: a routing call is ~2s with
-thinking off vs a long think with it on. A role with no entry → model default.
+**Thinking per role** (`config.yaml: llm.thinking`, true/false, unlisted → `default`): one
+hybrid model (Qwen3.5-9B) serves both modes. `create_chat_model` always sends
+`extra_body={"chat_template_kwargs": {"enable_thinking": <bool>}}`, which llama-server
+applies to the chat template. Only `research` thinks; everything else, tool-calling agents
+included, runs with thinking off. The old `reasoning_effort` field was dropped: this
+llama.cpp build ignores it, and Qwen then thought until the 8192-token context ran out and
+returned empty `content`. The flag is model-specific (it's a chat-template variable that
+Qwen3/3.5 templates read); a different model may need a different one. The thinking length cap is
+llama-server's `--reasoning-budget` in llm-server's `models.yaml`.
 
 **JSON from local models**: `_parse_plan` and memory extraction run the output through
 `utils.strip_code_fences()` first — local models often wrap JSON in ```json fences.
@@ -299,7 +305,8 @@ now a plain `invoke` (name kept so the agents didn't change).
 ### create_chat_model(role) — the one LLM factory (`llm/client.py`)
 - Returns `ChatOpenAI(base_url=llm.base_url, model=llm.model, ...)` — LangChain is only a
   thin client here; which model serves the call is llm-server's concern
-- `llm.model` is llm-server's `<provider>/<model>` form, e.g. `llamacpp/bonsai-27b`
+- `llm.model` is a model name from llm-server's `models.yaml`, e.g. `qwen3.5-9b`
+  (`llamacpp/<name>` also works)
 - `LLM_SERVER_URL` env overrides `llm.base_url` (docker-compose uses it);
   `LLM_SERVER_API_KEY` (one of llm-server's `API_KEYS`) lives only in `.env` — missing → `RuntimeError`
 - Run llm-server on **8100** (`uvicorn main:app --port 8100`): Karen's API mode uses 8000
@@ -1005,13 +1012,12 @@ Labels and groups for these live in `config.yaml: tool_policy` (see "Tool regist
 - **Veronica-genuinely-offline guardrail (deferred — "not clean architecture, later")**: if Veronica is down at startup, `EmailAgent`'s `tools` list is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's an LLM-judgment instruction, not a hard guarantee. (Note: this is distinct from the *name-mismatch* bug that produced the same-looking Groq 400 error — that one's fixed, see Resolved section.) Per-agent health checks were rejected as leaking infrastructure into agents; design a routing-level or generic tool-availability solution instead
 - **Event-driven interrupt hijack**: an unrelated message on a paused Discord/API thread gets consumed as the interrupt answer (confirm reads it as a decline — safe but surprising). Escape hatch ("cancel", or timeout) not designed yet
 - **Production checkpointer still `InMemorySaver`**: discussed switching to a Redis-backed checkpointer (Redis is already running for Celery, so no new infra needed) — not yet implemented. Real cost: a Karen restart (including every CI/CD auto-redeploy) silently drops any in-flight interrupt (e.g. a pending email confirmation) or ReAct loop; the user's next reply just starts a fresh query instead of resuming. Long-term memory (Qdrant) is unaffected — this is purely in-flight graph state
-- **Local-model latency**: on the M4 Air (16GB), Bonsai reads prompts at ~25–45 tok/s and
-  generates at ~6–10 tok/s, so prompt length dominates. Measured end to end: conversation
-  turn ~15–20s, reminder turn ~77s (router 4s + supervisor 15s + agent w/ thinking 45s).
-  Levers: merge router into supervisor (one fewer call), shorter prompts, llama-server prompt
-  caching, a smaller model for router/supervisor, and memory extraction competing with the
-  next turn for the same model. Also: under memory pressure macOS pages the model out and
-  generation collapses to <1 tok/s — keep RAM free (or `--mlock`)
+- **Local-model latency**: Qwen3.5-9B on the RTX 4060 (Vulkan, Docker's bundled
+  llama-server) generates at ~40 tok/s; prompt processing measured ~32 tok/s on one call.
+  End-to-end turn times with thinking off not yet measured. Levers: merge router into
+  supervisor (one fewer call), shorter prompts, llama-server prompt caching
+  (`--cache-reuse`, on), and memory extraction competing with the next turn for the same
+  model. An official llama.cpp CUDA build would likely be faster than the Vulkan one
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`
 - **`state["reminder"]`**: legacy field, unused — can be removed

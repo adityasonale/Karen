@@ -5,7 +5,7 @@ Karen's single path to an LLM: llm-server's OpenAI-compatible
 Every call — the router, supervisor, conversation, memory extraction, and the
 ReAct agents' tool-calling loops — goes through create_chat_model(). Which
 model serves it is llm-server's concern; Karen only names it (e.g.
-"llamacpp/bonsai-27b") in config.yaml.
+"qwen3.5-9b") in config.yaml.
 """
 from langchain_openai import ChatOpenAI
 
@@ -16,10 +16,12 @@ def create_chat_model(role: str = "agent", **overrides) -> ChatOpenAI:
     """
     Build a chat model for one kind of call.
 
-    `role` selects that call's reasoning effort from config.yaml
-    (llm.reasoning_effort). Quick classification calls run with thinking off
-    ("none"); on a local reasoning model that is the difference between ~2s and
-    tens of seconds per call. A role with no entry uses the model's default.
+    `role` selects whether that call thinks, from config.yaml (llm.thinking;
+    unlisted roles use llm.thinking.default). One hybrid model serves both
+    modes: thinking is switched per request through the chat template's
+    `enable_thinking` flag, which llama-server reads from
+    `chat_template_kwargs`. Off is the difference between a few seconds and a
+    long think per call, so only roles that need to reason turn it on.
     """
     if not LLM_SERVER_API_KEY:
         raise RuntimeError(
@@ -37,9 +39,10 @@ def create_chat_model(role: str = "agent", **overrides) -> ChatOpenAI:
         "max_retries": LLM_CONFIG.get("max_retries", 2),
     }
 
-    reasoning_effort = (LLM_CONFIG.get("reasoning_effort") or {}).get(role)
-    if reasoning_effort:
-        kwargs["reasoning_effort"] = reasoning_effort
+    # Always sent explicitly: llama-server's default for a hybrid model is to think.
+    thinking = LLM_CONFIG.get("thinking") or {}
+    enable_thinking = bool(thinking.get(role, thinking.get("default", False)))
+    kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": enable_thinking}}
 
     kwargs.update(overrides)
     return ChatOpenAI(**kwargs)

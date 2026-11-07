@@ -27,7 +27,7 @@ class ResearchAgent(ActionAgent):
 
     @classmethod
     def from_container(cls, container):
-        return cls(llm=create_chat_model(), search=container.tools.spec("search_tool").tool)
+        return cls(llm=create_chat_model("research"), search=container.tools.spec("search_tool").tool)
 
     def build(self, checkpointer):
         """Plan-and-execute loop on its own state, bridged from GraphState by ResearchAgentWrapper."""
