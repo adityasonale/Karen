@@ -21,13 +21,19 @@ Boundaries:
 - Do not roleplay emotions.
 """
 
-user_conversation = """
+# Reply rules: instructions, so they go in the system prompt with the persona
+# (KarenPrompts._persona_system). The user templates below carry only this
+# turn's data: content, memory and the query.
+rules = """
 Rules:
 - Answer the query directly. No extra commentary.
 - Short, clear, formal responses.
 - For math: provide only the final answer unless steps are requested.
 - If information is missing, ask one clarification question.
+"""
 
+# The per-turn user message. Query last, after everything else.
+user_conversation = """
 Memory:
 {memory}
 
@@ -36,12 +42,6 @@ Query:
 """
 
 user_context = """
-Rules:
-- Answer the query directly. No extra commentary.
-- Short, clear, formal responses.
-- For math: provide only the final answer unless steps are requested.
-- If information is missing, ask one clarification question.
-
 Content:
 {content}
 
