@@ -248,7 +248,8 @@ chat model is cached (`lru_cache`) and reused.
 
 **Thinking per role** (`config.yaml: llm.thinking`, true/false, unlisted → `default`): one
 hybrid model (Qwen3.5-9B) serves both modes. `create_chat_model` always sends
-`extra_body={"chat_template_kwargs": {"enable_thinking": <bool>}}`, which llama-server
+`extra_body={"chat_template_kwargs": {"enable_thinking": <bool>}}` (from the `qwen3` prompt
+profile's `request_extras`), which llama-server
 applies to the chat template. Only `research` thinks; everything else, tool-calling agents
 included, runs with thinking off. The old `reasoning_effort` field was dropped: this
 llama.cpp build ignores it, and Qwen then thought until the 8192-token context ran out and
@@ -267,6 +268,22 @@ layout: the system message stays the same from turn to turn, and llama-server sa
 checkpoint where the last user message starts, so it reuses the system message even on hybrid
 models (Bonsai, Qwen3.5).
 
+**Prompt profiles** (`llm/prompts/profiles/`, `config.yaml: llm.prompt_profile`): how one model
+family wants its prompts, kept apart from what the prompts say. Two layers make prompting
+model-specific: the **chat template** (special tokens, e.g. Qwen's `<|im_start|>`) is
+llama-server's, from the GGUF's Jinja template (llm-server passes `--jinja`); Karen sends plain
+`{role, content}` and must not wrap prompts itself. The **profile** is Karen's: a
+`PromptProfile` with `reminders` (role → one line appended to the user message after the query)
+and `request_extras(role, thinking)` (request fields, e.g. Qwen's `enable_thinking`). Used by
+`llm/completions.py: _complete` (router, supervisor, conversation, memory extraction) and by
+`create_chat_model` for every call's extras. ReAct agents' prompts don't get reminders yet (their
+message lists grow over the tool loop). `qwen3` reminds every plain call of its output format:
+without it, on Qwen3.5-9B, the router once answered `play` and conversation replies doubled in
+length with unrequested commentary (an invented battery level). The `base` profile sends no
+thinking switch, so a hybrid model thinks on every call under it. New model family: a module in
+`profiles/`, register it in `profiles/__init__.py`, set `llm.prompt_profile`, and compare with
+`evaluation/bench_routing.py --profile <name>`.
+
 **Prompt layout** (`llm/prompts/`), the standard system/user split: the **system message** is
 who the model is and how it behaves (role, persona, rules, output format, capabilities, the
 agent list, who is speaking); the **user message** is this turn's data (memory, documents),
@@ -277,6 +294,22 @@ instructions and lists in the user message after the query. A side benefit of th
 layout: the system message stays the same from turn to turn, and llama-server saves a cache
 checkpoint where the last user message starts, so it reuses the system message even on hybrid
 models (Bonsai, Qwen3.5).
+
+**Prompt profiles** (`llm/prompts/profiles/`, `config.yaml: llm.prompt_profile`): how one model
+family wants its prompts, kept apart from what the prompts say. Two layers make prompting
+model-specific: the **chat template** (special tokens, e.g. Qwen's `<|im_start|>`) is
+llama-server's, from the GGUF's Jinja template (llm-server passes `--jinja`); Karen sends plain
+`{role, content}` and must not wrap prompts itself. The **profile** is Karen's: a
+`PromptProfile` with `reminders` (role → one line appended to the user message after the query)
+and `request_extras(role, thinking)` (request fields, e.g. Qwen's `enable_thinking`). Used by
+`llm/completions.py: _complete` (router, supervisor, conversation, memory extraction) and by
+`create_chat_model` for every call's extras. ReAct agents' prompts don't get reminders yet (their
+message lists grow over the tool loop). `qwen3` reminds every plain call of its output format:
+without it, on Qwen3.5-9B, the router once answered `play` and conversation replies doubled in
+length with unrequested commentary (an invented battery level). The `base` profile sends no
+thinking switch, so a hybrid model thinks on every call under it. New model family: a module in
+`profiles/`, register it in `profiles/__init__.py`, set `llm.prompt_profile`, and compare with
+`evaluation/bench_routing.py --profile <name>`.
 
 **JSON from local models**: `_parse_plan` and memory extraction run the output through
 `utils.strip_code_fences()` first — local models often wrap JSON in ```json fences.
@@ -874,32 +907,40 @@ The policy lives in `Memory.remember`:
   git call runs, a guest is refused by the gate, family runs, `.env` refused by the tool, the
   supervisor lists `terminal`, its route is untrusted. Not yet tested against the real model
 
-### Step 28 — Prompt layout + prompt caching 🚧 IN PROGRESS (branch `prompt-layout-caching`)
-- **Done:** router, supervisor, conversation and memory-extraction prompts moved to the standard
-  system/user split (see "Prompt layout" under LLM calls). Wording unchanged except memory
-  extraction's "from this exchange" → "from the exchange you are given". ReAct agents untouched
-  (already in this layout). Verified offline only: every call renders in all three personas,
-  the system message is identical across turns, the query is last, and a word-by-word diff
-  against the old prompts loses nothing
-- **Why caching is worth it here:** each request makes several LLM calls, and prompt reading
-  dominates latency on the local model. The model in use is hybrid (Qwen3.5 / Bonsai: recurrent
-  layers, full attention every 4th layer), so a prefix is reusable only from a llama-server
-  checkpoint; the local llama.cpp build (`73bfe6cc4`) makes one where the last user message
-  starts, i.e. after the system message
-- **Parked — next, in order:**
-  1. llm-server: log per call the prompt tokens, cached tokens (`usage.prompt_tokens_details.
-     cached_tokens` / `timings.cache_n`) and prompt time, tagged by kind of call (the user is
-     doing this part on another machine)
-  2. Add the Qwen model to llm-server's `models.yaml` (`~/Batcave/models/Qwen3.5-9B-Q4_K_M.gguf`
-     on the Mac, if that's the one) and point `config.yaml: llm.model` at it — both still say
-     `bonsai-27b`
-  3. Run the 16-query routing benchmark on `main` (old prompts) and on this branch: accuracy,
-     cached tokens and seconds per call, seconds per turn. Merge only if routing accuracy holds;
-     if memory extraction slips, repeat "Return only a JSON array" at the end of the user message
-  4. If cache hits are low because calls evict each other: size llama-server in the model's
-     `models.yaml` args — `-np` ≈ one slot per kind of call (4–5), `--cache-ram` (default 8 GB,
-     mind the 16 GB Air), and only if still needed `-cms` / `-ub`. Not hardcoded in the plugin
-  5. On merge: ecosystem pages' footers to the merged commit (they cite this branch)
+### Step 28 — Prompt layout, prompt caching, prompt profiles 🚧 IN PROGRESS (branch `prompt-layout-caching`)
+- **Prompt layout:** router, supervisor, conversation and memory-extraction prompts moved to the
+  standard system/user split (see "Prompt layout" under LLM calls). Wording unchanged except
+  memory extraction's "from this exchange" → "from the exchange you are given"
+- **Caching verified on this machine** (Docker's llama-server `ac4cdde`, Qwen3.5-9B, `-np 1`):
+  the stable system message is restored from a context checkpoint; different kinds of call don't
+  evict each other, because llama-server's RAM prompt cache (`--cache-ram`, on by default, 8 GB)
+  keeps each prompt and restores the matching one. No slot tuning needed. Old layout: ~0 cached
+  tokens on router/supervisor; new: router 274 of ~340, supervisor ~516 of ~640
+- **Prompt profiles** added (see "Prompt profiles"); `qwen3` fixed the two regressions the new
+  layout showed (router `play`, long conversation replies)
+- **Router capabilities** now include Karen's own (`CapabilityCatalog.action_capabilities`):
+  "what time is it?" was routed to conversation because only Veronica's tools were listed
+- **Benchmark** `evaluation/bench_routing.py` + `routing_dataset.yaml` (16 labelled turns, run in
+  Karen's call order; route, agent plan, memory facts, llama-server timings per call). Run from
+  each checkout; restart llama-server before each run. Results go to `evaluation/results/`
+  (gitignored). Accuracy is identical across runs on one server but can move by a turn between
+  restarts, so treat a one-turn difference as noise
+- **Results, 3 runs each** (direct llama-server): main 42/48 routes, 27/33 plans, 39/42 facts,
+  1.26 s to reply · branch + `qwen3` profile 45/48, 30/33, 36/42, 0.98 s; conversation replies the
+  same length as main (~31 tokens)
+- **Open:**
+  1. ~~Memory extraction copying its own example~~ — the branch extracted "User is working on a
+     project called Karen" from "what's the git status of the Karen repo?", word for word one of
+     the extraction prompt's examples. Examples replaced with ones that can't collide with real
+     conversation, plus a rule that a request or command is not a fact about the user. **Not yet
+     benchmarked.** Both layouts also miss the fact in "I'm building a voice assistant called
+     Karen" (the canned reply is "That's me!")
+  2. ~~News routed to conversation~~ — the router's rule "conversation: ask a question, or get
+     information" competed with Research. Conversation is now "answerable from general knowledge
+     or the conversation so far", and a new rule makes current/live information (news, prices,
+     weather, upcoming events) an action. **Not yet benchmarked**
+  3. llm-server: log prompt/cached tokens and prompt time per call, tagged by kind of call
+  4. On merge: ecosystem pages' footers to the merged commit (they cite this branch)
 
 ## Infrastructure & DevOps
 
@@ -1062,10 +1103,13 @@ Labels and groups for these live in `config.yaml: tool_policy` (see "Tool regist
 - **Event-driven interrupt hijack**: an unrelated message on a paused Discord/API thread gets consumed as the interrupt answer (confirm reads it as a decline — safe but surprising). Escape hatch ("cancel", or timeout) not designed yet
 - **Production checkpointer still `InMemorySaver`**: discussed switching to a Redis-backed checkpointer (Redis is already running for Celery, so no new infra needed) — not yet implemented. Real cost: a Karen restart (including every CI/CD auto-redeploy) silently drops any in-flight interrupt (e.g. a pending email confirmation) or ReAct loop; the user's next reply just starts a fresh query instead of resuming. Long-term memory (Qdrant) is unaffected — this is purely in-flight graph state
 - **Local-model latency**: Qwen3.5-9B on the RTX 4060 (Vulkan, Docker's bundled
-  llama-server) generates at ~40 tok/s; prompt processing measured ~32 tok/s on one call.
-  End-to-end turn times with thinking off not yet measured. Levers: merge router into
+  llama-server) generates at ~40 tok/s and reads prompts at ~900–1000 tok/s (an earlier
+  "~32 tok/s" note was wrong). Measured with `evaluation/bench_routing.py`, thinking off: ~1 s
+  from query to reply for router + supervisor/conversation, plus ~0.25 s background memory
+  extraction. Levers: merge router into
   supervisor (one fewer call), shorter prompts, llama-server prompt caching
-  (`--cache-reuse`, on), and memory extraction competing with the next turn for the same
+  (works through checkpoints + `--cache-ram`, see Step 28; `--cache-reuse` does nothing on a
+  hybrid model), and memory extraction competing with the next turn for the same
   model. An official llama.cpp CUDA build would likely be faster than the Vulkan one
 - **`langgraph_service.py`**: empty placeholder
 - **`checkpoint.py`**: production path raises `NotImplementedError`

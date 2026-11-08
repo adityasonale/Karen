@@ -12,7 +12,8 @@ Two renderings feed the prompts:
 - known_systems(): the "Known Systems" block appended to the persona's
   system prompt, so conversation knows what Karen and each server can do.
 - action_capabilities(): the flat list for the router's rule "using or
-  querying any of these capabilities is an action".
+  querying any of these capabilities is an action" — Karen's own and the
+  external tools.
 """
 from collections import defaultdict
 
@@ -70,4 +71,8 @@ class CapabilityCatalog:
         )
 
     def action_capabilities(self) -> str:
-        return "; ".join(tool for tools in self.external().values() for tool in tools)
+        # Karen's own capabilities too: without them the router read "what time
+        # is it?" and "latest news on X" as conversation, since only Veronica's
+        # tools were listed (measured with evaluation/bench_routing.py).
+        external = [tool for tools in self.external().values() for tool in tools]
+        return "; ".join(self.internal() + external)

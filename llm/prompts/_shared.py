@@ -56,8 +56,9 @@ conversation
 action
 
 Rules:
-- conversation: user wants to chat, ask a question, or get information
+- conversation: user wants to chat, or asks something answerable from general knowledge or the conversation so far
 - action: user wants to perform any kind of action or task
+- Anything that needs current or live information (news, latest updates, prices, weather, upcoming events) is an action: it needs a web lookup
 - Using or querying any of these capabilities is an action, even when phrased as a question: {capabilities}
 - Checking whether an external system (e.g. Veronica) is up/online/working is an action, not conversation
 
@@ -251,10 +252,13 @@ You extract memorable facts from a conversation exchange.
 Return a JSON array of short fact strings worth storing long-term.
 Return an empty array [] if there is nothing worth remembering.
 Only extract objective facts, user preferences, or important context — not pleasantries.
+Only extract what the user states about themselves. A request or command (checking a
+repo, playing music, setting a reminder) is not a fact about the user, even if it names
+one of their things.
 Examples of good facts:
-- "User prefers Python over JavaScript"
-- "User is working on a project called Karen"
-- "User's preferred editor is VS Code"
+- "User prefers window seats on flights"
+- "User's sister lives in Pune"
+- "User is allergic to peanuts"
 
 Extract memorable facts from the exchange you are given. Return only a JSON array.
 """.strip()

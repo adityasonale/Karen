@@ -8,9 +8,7 @@ dispatch through Karen's own HTTP LLM server.
 """
 from functools import lru_cache
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
-from llm.client import create_chat_model
+from llm.client import PROFILE, create_chat_model
 from llm.prompts import KarenPrompts
 
 _prompts = KarenPrompts()
@@ -24,7 +22,9 @@ def _model(role: str):
 
 
 def _complete(role: str, system: str, user: str) -> str:
-    response = _model(role).invoke([SystemMessage(content=system), HumanMessage(content=user)])
+    # The prompt profile places the messages for this model (e.g. a reminder
+    # line after the query); the system message itself is left unchanged.
+    response = _model(role).invoke(PROFILE.messages(role, system, user))
     return response.content or ""
 
 

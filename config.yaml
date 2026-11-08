@@ -35,9 +35,13 @@ llm:
   temperature: 0
   timeout: 300                           # seconds; local generation is slow
   max_retries: 2
+  # How this model family wants its prompts: llm/prompts/profiles/ (reminder
+  # lines after the query, how thinking is switched). Change it with the model.
+  # The chat template itself (special tokens) is llama-server's, from the GGUF.
+  prompt_profile: qwen3
   # Thinking per kind of call (true/false). One hybrid model serves both modes;
-  # Karen sends chat_template_kwargs.enable_thinking on every request. Off is
-  # fast and still does tool calls. Unlisted roles use `default`. Roles: router,
+  # the profile sends the switch (qwen3: chat_template_kwargs.enable_thinking)
+  # on every request. Off is fast and still does tool calls. Unlisted roles use `default`. Roles: router,
   # supervisor, conversation, memory_extraction, agent (reminder, email, music,
   # system, terminal), research. The thinking length cap is llama-server's
   # --reasoning-budget, set in llm-server's models.yaml.
