@@ -57,7 +57,8 @@ Karen/
 │       ├── _shared.py              # Shared prompts (router, supervisor, agents, memory, research)
 │       ├── _karen.py               # Professional, formal persona
 │       ├── _friday.py              # Warm, proactive persona
-│       └── _eve.py                 # Affectionate, expressive persona
+│       ├── _eve.py                 # Affectionate, expressive persona
+│       └── profiles/               # PromptProfile per model family (base, qwen3) — config llm.prompt_profile
 │
 ├── memory/                         # Memory layer — agents use only Memory (memory.py)
 │   ├── memory.py                   # Memory: recent() · recall() · remember() · clear_session()
@@ -88,6 +89,11 @@ Karen/
 │   ├── __init__.py                 # Exports MCPClient, MCPServerConfig, build_langchain_tools
 │   ├── mcp_client.py               # MCPClient: connects to MCP servers (stdio/SSE), calls tools
 │   └── mcp_tool_adapter.py         # Converts MCP Tool objects → LangChain StructuredTools (typed args)
+├── evaluation/
+│   ├── bench_routing.py            # Routing benchmark: route/plan/facts accuracy + llama-server timings per call
+│   ├── routing_dataset.yaml        # 16 labelled turns for bench_routing.py
+│   ├── run_eval.py, evaluator.py   # RAGAS evaluation of document RAG (dataset.yaml)
+│   └── results/                    # Benchmark output, gitignored
 ├── embedding_engine/               # Embedding utilities
 ├── database/
 │   ├── database.py                 # SQLAlchemy engine, SessionLocal, init_db()
@@ -351,9 +357,10 @@ now a plain `invoke` (name kept so the agents didn't change).
   1. `karenKnownSystems` — appended to every persona system prompt, so the conversation
      agent knows what Veronica *is* and what she provides (keeps the "check status live,
      don't answer from memory" instruction)
-  2. `karenRouter`'s `{capabilities}` rule — "using or querying any of these capabilities
-     is an action, even when phrased as a question" — `action_capabilities()`, the external
-     tools only (Karen's own abilities are routed by the supervisor's agent list)
+  2. `karenRouterSystem`'s `{capabilities}` rule — "using or querying any of these capabilities
+     is an action, even when phrased as a question" — `action_capabilities()`: Karen's own
+     capabilities and the external tools. Until Step 28 it listed only the external tools, and
+     "what time is it?" was routed to conversation
 - **Why the router needs this**: the conversation/action boundary depends on what Karen can
   do, not on the sentence — "what's playing?" is grammatically a question and only an action
   because a now_playing capability exists. Bit twice before generalising: "is Veronica up?"
@@ -880,7 +887,7 @@ The policy lives in `Memory.remember`:
   git call runs, a guest is refused by the gate, family runs, `.env` refused by the tool, the
   supervisor lists `terminal`, its route is untrusted. Not yet tested against the real model
 
-### Step 28 — Prompt layout, prompt caching, prompt profiles 🚧 IN PROGRESS (branch `prompt-layout-caching`)
+### Step 28 — Prompt layout, prompt caching, prompt profiles ✅ DONE (merged to `main` 2026-11-09)
 - **Prompt layout:** router, supervisor, conversation and memory-extraction prompts moved to the
   standard system/user split (see "Prompt layout" under LLM calls). Wording unchanged except
   memory extraction's "from this exchange" → "from the exchange you are given"
@@ -901,7 +908,8 @@ The policy lives in `Memory.remember`:
 - **Results, 3 runs each** (direct llama-server): main 42/48 routes, 27/33 plans, 39/42 facts,
   1.26 s to reply · branch + `qwen3` profile 45/48, 30/33, 36/42, 0.98 s; conversation replies the
   same length as main (~31 tokens)
-- **Open:**
+- **Follow-ups** (1–2 fixed in the prompts, not yet benchmarked — rerun `bench_routing.py`
+  and check routes, plans and facts against the results above):
   1. ~~Memory extraction copying its own example~~ — the branch extracted "User is working on a
      project called Karen" from "what's the git status of the Karen repo?", word for word one of
      the extraction prompt's examples. Examples replaced with ones that can't collide with real
@@ -913,7 +921,10 @@ The policy lives in `Memory.remember`:
      or the conversation so far", and a new rule makes current/live information (news, prices,
      weather, upcoming events) an action. **Not yet benchmarked**
   3. llm-server: log prompt/cached tokens and prompt time per call, tagged by kind of call
-  4. On merge: ecosystem pages' footers to the merged commit (they cite this branch)
+  4. Ecosystem pages' footers (separate `ecosystem` repo) still cite the branch — point them at
+     `main`
+  5. Benchmark gap: no turn mixes a command with a personal fact ("remind me, my sister's flight
+     lands at 6"), which the new extraction rule could wrongly skip — add one
 
 ## Infrastructure & DevOps
 
