@@ -12,11 +12,11 @@ from ._shared import (
     karenSupervisor,
 )
 
-# (system_prompt, user_conversation_template, user_context_template, address_rules, term_of_address)
+# (system_prompt, reply_rules, user_conversation_template, user_context_template, address_rules, term_of_address)
 PERSONALITY_TEMPLATES: dict = {
-    "karen":  (_karen.system,  _karen.user_conversation,  _karen.user_context,  _karen.address,  _karen.term_of_address),
-    "friday": (_friday.system, _friday.user_conversation, _friday.user_context, _friday.address, _friday.term_of_address),
-    "eve":    (_eve.system,    _eve.user_conversation,    _eve.user_context,    _eve.address,    _eve.term_of_address),
+    "karen":  (_karen.system,  _karen.rules,  _karen.user_conversation,  _karen.user_context,  _karen.address,  _karen.term_of_address),
+    "friday": (_friday.system, _friday.rules, _friday.user_conversation, _friday.user_context, _friday.address, _friday.term_of_address),
+    "eve":    (_eve.system,    _eve.rules,    _eve.user_conversation,    _eve.user_context,    _eve.address,    _eve.term_of_address),
 }
 
 
@@ -30,10 +30,16 @@ class KarenPrompts:
     the finished messages. What Karen can do (`known_systems`, `capabilities`)
     is passed in per call from core.capabilities.CapabilityCatalog, so it always
     matches the live MCP tools.
+
+    Layout, the standard system/user split: the system message is who the
+    model is and how it behaves (persona, rules, output format, capabilities,
+    agent list, who it's talking to); the user message is this turn's data
+    (memory, content), with the query last. A side benefit: the system message
+    stays the same from turn to turn, so llama-server reuses it from its cache.
     """
 
     def __init__(self):
-        (self._persona, self._conv_template, self._context_template,
+        (self._persona, self._rules, self._conv_template, self._context_template,
          self._address, self._term_of_address) = PERSONALITY_TEMPLATES.get(
             ACTIVE_PERSONALITY, PERSONALITY_TEMPLATES["karen"]
         )
@@ -61,7 +67,9 @@ class KarenPrompts:
         return self._term_of_address.get(speaker.get("relationship", "guest"), "")
 
     def _persona_system(self, identity: str, known_systems: str) -> str:
-        return "\n".join(part for part in (self._persona, identity, known_systems) if part)
+        # Most stable first: persona and rules never change, known systems only
+        # when Veronica connects or disconnects, identity when the speaker changes.
+        return "\n".join(part for part in (self._persona, self._rules, known_systems, identity) if part)
 
     def conversation(self, query: str, memory: str, known_systems: str, identity: str = "") -> tuple[str, str]:
         return self._persona_system(identity, known_systems), self._conv_template.format(query=query, memory=memory)
@@ -75,10 +83,10 @@ class KarenPrompts:
         )
 
     def router(self, query: str, memory: str, capabilities: str) -> tuple[str, str]:
-        return karenRouterSystem, karenRouter.format(query=query, memory=memory, capabilities=capabilities or "none")
+        return karenRouterSystem.format(capabilities=capabilities or "none"), karenRouter.format(query=query, memory=memory)
 
     def supervisor(self, query: str, agents: str, memory: str = "") -> tuple[str, str]:
-        return karenSupervisorSystem, karenSupervisor.format(query=query, agents=agents, memory=memory)
+        return karenSupervisorSystem.format(agents=agents), karenSupervisor.format(query=query, memory=memory)
 
     def memory_extraction(self, query: str, response: str) -> tuple[str, str]:
         return karenMemoryExtractionSystem, karenMemoryExtractionUser.format(query=query, response=response)

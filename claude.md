@@ -250,6 +250,17 @@ conversation and memory extraction run with `"none"` (thinking off); the `agent`
 the model's default (thinks). Measured on Bonsai on the M4 Air: a routing call is ~2s with
 thinking off vs a long think with it on. A role with no entry → model default.
 
+**Prompt layout** (`llm/prompts/`), the standard system/user split: the **system message** is
+who the model is and how it behaves (role, persona, rules, output format, capabilities, the
+agent list, who is speaking); the **user message** is this turn's data (memory, documents),
+**query last**. Persona system prompt order: persona → reply rules (`rules` in each persona
+file) → known systems → identity, most stable first. Keep per-call values (time, query, memory)
+out of system messages; ReAct agents' `{today}` is day-only on purpose. The old layout put
+instructions and lists in the user message after the query. A side benefit of the standard
+layout: the system message stays the same from turn to turn, and llama-server saves a cache
+checkpoint where the last user message starts, so it reuses the system message even on hybrid
+models (Bonsai, Qwen3.5).
+
 **JSON from local models**: `_parse_plan` and memory extraction run the output through
 `utils.strip_code_fences()` first — local models often wrap JSON in ```json fences.
 
@@ -844,6 +855,33 @@ The policy lives in `Memory.remember`:
   real commands against `~/projects`; through the agent graph with a scripted LLM: the owner's
   git call runs, a guest is refused by the gate, family runs, `.env` refused by the tool, the
   supervisor lists `terminal`, its route is untrusted. Not yet tested against the real model
+
+### Step 28 — Prompt layout + prompt caching 🚧 IN PROGRESS (branch `prompt-layout-caching`)
+- **Done:** router, supervisor, conversation and memory-extraction prompts moved to the standard
+  system/user split (see "Prompt layout" under LLM calls). Wording unchanged except memory
+  extraction's "from this exchange" → "from the exchange you are given". ReAct agents untouched
+  (already in this layout). Verified offline only: every call renders in all three personas,
+  the system message is identical across turns, the query is last, and a word-by-word diff
+  against the old prompts loses nothing
+- **Why caching is worth it here:** each request makes several LLM calls, and prompt reading
+  dominates latency on the local model. The model in use is hybrid (Qwen3.5 / Bonsai: recurrent
+  layers, full attention every 4th layer), so a prefix is reusable only from a llama-server
+  checkpoint; the local llama.cpp build (`73bfe6cc4`) makes one where the last user message
+  starts, i.e. after the system message
+- **Parked — next, in order:**
+  1. llm-server: log per call the prompt tokens, cached tokens (`usage.prompt_tokens_details.
+     cached_tokens` / `timings.cache_n`) and prompt time, tagged by kind of call (the user is
+     doing this part on another machine)
+  2. Add the Qwen model to llm-server's `models.yaml` (`~/Batcave/models/Qwen3.5-9B-Q4_K_M.gguf`
+     on the Mac, if that's the one) and point `config.yaml: llm.model` at it — both still say
+     `bonsai-27b`
+  3. Run the 16-query routing benchmark on `main` (old prompts) and on this branch: accuracy,
+     cached tokens and seconds per call, seconds per turn. Merge only if routing accuracy holds;
+     if memory extraction slips, repeat "Return only a JSON array" at the end of the user message
+  4. If cache hits are low because calls evict each other: size llama-server in the model's
+     `models.yaml` args — `-np` ≈ one slot per kind of call (4–5), `--cache-ram` (default 8 GB,
+     mind the 16 GB Air), and only if still needed `-cms` / `-ub`. Not hardcoded in the plugin
+  5. On merge: ecosystem pages' footers to the merged commit (they cite this branch)
 
 ## Infrastructure & DevOps
 

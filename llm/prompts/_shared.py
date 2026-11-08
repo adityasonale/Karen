@@ -40,15 +40,16 @@ If asked whether an external system is up/online, check its status rather than a
 # Router         #
 ##################
 # Binary classifier: conversation vs action. First LLM call of every run.
+#
+# Layout (applies to every prompt here), the standard system/user split: the
+# system message says who the model is and how to behave (role, rules, output
+# format, what it can use); the user message carries this turn's data (memory,
+# documents), with the query last. Keep per-call values (time, query, memory)
+# out of system messages. Because the system message then stays the same from
+# turn to turn, llama-server can also reuse it from its prompt cache.
 
-karenRouterSystem = "You are a request classifier. Respond with only the category name, nothing else."
-
-karenRouter = """
-User query:
-{query}
-
-Recent memory:
-{memory}
+karenRouterSystem = """
+You are a request classifier. Respond with only the category name, nothing else.
 
 Classify the user's request. Return ONLY one of:
 conversation
@@ -61,25 +62,25 @@ Rules:
 - Checking whether an external system (e.g. Veronica) is up/online/working is an action, not conversation
 
 Return the single word only. No punctuation. No explanation.
-"""
+""".strip()
+
+karenRouter = """
+Recent memory:
+{memory}
+
+User query:
+{query}
+""".strip()
 
 ##################
 # Supervisor     #
 ##################
 # Picks the specific agent for an action route. Agent list comes from config.yaml.
 
-karenSupervisorSystem = (
-    "You are an action planner. You break the user's request into an ordered list of "
-    "steps, each naming one agent and the specific sub-task it should handle. "
-    "Return ONLY a JSON array of {\"agent\", \"task\"} objects."
-)
-
-karenSupervisor = """
-User query:
-{query}
-
-Recent conversation:
-{memory}
+karenSupervisorSystem = """
+You are an action planner. You break the user's request into an ordered list of
+steps, each naming one agent and the specific sub-task it should handle.
+Return ONLY a JSON array of {{"agent", "task"}} objects.
 
 The user wants to perform one or more actions. Break the request into steps. Each step
 names one agent and the specific part of the request that agent should handle.
@@ -104,7 +105,15 @@ Rules:
   (e.g. "email the research findings to X" after a research step).
 
 Return only the JSON array.
-"""
+""".strip()
+
+karenSupervisor = """
+Recent conversation:
+{memory}
+
+User query:
+{query}
+""".strip()
 
 ########################
 # System — ReAct agent #
@@ -246,11 +255,11 @@ Examples of good facts:
 - "User prefers Python over JavaScript"
 - "User is working on a project called Karen"
 - "User's preferred editor is VS Code"
+
+Extract memorable facts from the exchange you are given. Return only a JSON array.
 """.strip()
 
 karenMemoryExtractionUser = """
-Extract memorable facts from this exchange. Return only a JSON array.
-
 User: {query}
 Assistant: {response}
 """.strip()
