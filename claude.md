@@ -284,33 +284,6 @@ thinking switch, so a hybrid model thinks on every call under it. New model fami
 `profiles/`, register it in `profiles/__init__.py`, set `llm.prompt_profile`, and compare with
 `evaluation/bench_routing.py --profile <name>`.
 
-**Prompt layout** (`llm/prompts/`), the standard system/user split: the **system message** is
-who the model is and how it behaves (role, persona, rules, output format, capabilities, the
-agent list, who is speaking); the **user message** is this turn's data (memory, documents),
-**query last**. Persona system prompt order: persona → reply rules (`rules` in each persona
-file) → known systems → identity, most stable first. Keep per-call values (time, query, memory)
-out of system messages; ReAct agents' `{today}` is day-only on purpose. The old layout put
-instructions and lists in the user message after the query. A side benefit of the standard
-layout: the system message stays the same from turn to turn, and llama-server saves a cache
-checkpoint where the last user message starts, so it reuses the system message even on hybrid
-models (Bonsai, Qwen3.5).
-
-**Prompt profiles** (`llm/prompts/profiles/`, `config.yaml: llm.prompt_profile`): how one model
-family wants its prompts, kept apart from what the prompts say. Two layers make prompting
-model-specific: the **chat template** (special tokens, e.g. Qwen's `<|im_start|>`) is
-llama-server's, from the GGUF's Jinja template (llm-server passes `--jinja`); Karen sends plain
-`{role, content}` and must not wrap prompts itself. The **profile** is Karen's: a
-`PromptProfile` with `reminders` (role → one line appended to the user message after the query)
-and `request_extras(role, thinking)` (request fields, e.g. Qwen's `enable_thinking`). Used by
-`llm/completions.py: _complete` (router, supervisor, conversation, memory extraction) and by
-`create_chat_model` for every call's extras. ReAct agents' prompts don't get reminders yet (their
-message lists grow over the tool loop). `qwen3` reminds every plain call of its output format:
-without it, on Qwen3.5-9B, the router once answered `play` and conversation replies doubled in
-length with unrequested commentary (an invented battery level). The `base` profile sends no
-thinking switch, so a hybrid model thinks on every call under it. New model family: a module in
-`profiles/`, register it in `profiles/__init__.py`, set `llm.prompt_profile`, and compare with
-`evaluation/bench_routing.py --profile <name>`.
-
 **JSON from local models**: `_parse_plan` and memory extraction run the output through
 `utils.strip_code_fences()` first — local models often wrap JSON in ```json fences.
 
