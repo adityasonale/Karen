@@ -20,3 +20,6 @@ infra/terraform.tfstate.backup
 background_worker/runtime/beat/*
 # Per-machine config overrides (see config.local.example.yaml)
 config.local.yaml
+
+# Benchmark output (evaluation/bench_routing.py)
+evaluation/results/
