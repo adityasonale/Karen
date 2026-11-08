@@ -267,6 +267,17 @@ layout: the system message stays the same from turn to turn, and llama-server sa
 checkpoint where the last user message starts, so it reuses the system message even on hybrid
 models (Bonsai, Qwen3.5).
 
+**Prompt layout** (`llm/prompts/`), the standard system/user split: the **system message** is
+who the model is and how it behaves (role, persona, rules, output format, capabilities, the
+agent list, who is speaking); the **user message** is this turn's data (memory, documents),
+**query last**. Persona system prompt order: persona → reply rules (`rules` in each persona
+file) → known systems → identity, most stable first. Keep per-call values (time, query, memory)
+out of system messages; ReAct agents' `{today}` is day-only on purpose. The old layout put
+instructions and lists in the user message after the query. A side benefit of the standard
+layout: the system message stays the same from turn to turn, and llama-server saves a cache
+checkpoint where the last user message starts, so it reuses the system message even on hybrid
+models (Bonsai, Qwen3.5).
+
 **JSON from local models**: `_parse_plan` and memory extraction run the output through
 `utils.strip_code_fences()` first — local models often wrap JSON in ```json fences.
 
