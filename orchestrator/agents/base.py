@@ -1,4 +1,4 @@
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command, interrupt
@@ -8,6 +8,16 @@ from utils import sanitize_untrusted, has_hidden_chars
 from ..state import GraphState
 
 _YES = ("yes", "y", "send", "ok", "sure", "confirm")
+
+# Tool rounds one ReAct request may take before the model must answer without
+# tools. Each round is agent → gate → tools (3 graph steps), so 5 rounds stay
+# well inside the graph's recursion_limit of 25 (core/assistant.py) and a model
+# that keeps retrying refused calls gets a reply instead of GraphRecursionError.
+_MAX_TOOL_ROUNDS = 5
+_TOOL_LIMIT_NOTE = (
+    "You have reached the limit of tool calls for this request. Don't call any more tools. "
+    "Answer now with what you found; if you couldn't get the answer, say so briefly and why."
+)
 
 
 class ActionAgent:
@@ -221,7 +231,22 @@ class AgentBase(ActionAgent):
         # Retries (connection errors, 429, 5xx — incl. llm-server's 503 when the
         # local model is busy) are handled by the client itself: see max_retries
         # in llm/client.py.
+        if _tool_rounds(messages) >= _MAX_TOOL_ROUNDS:
+            # No tools bound, so the reply can't open another round. The note
+            # goes to this call only; it isn't added to the agent's messages.
+            return self._base_llm.invoke(messages + [HumanMessage(content=_TOOL_LIMIT_NOTE)])
         return self.llm.invoke(messages)
 
     def _clean_response(self, response: AIMessage) -> str:
         return AIMessage(content=response.content, tool_calls=response.tool_calls)
+
+
+def _tool_rounds(messages) -> int:
+    """Tool-calling replies since the last user message, i.e. rounds taken for the current request."""
+    rounds = 0
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        if isinstance(message, AIMessage) and message.tool_calls:
+            rounds += 1
+    return rounds

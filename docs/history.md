@@ -55,3 +55,9 @@ Open work: `docs/backlog.md`.
 - **2026-11-09: venv rebuild.** Stale packages dropped and `karen_venv` rebuilt from
   `requirements.txt`, with missing deps added and torch builds pinned. A shim in
   `evaluation/__init__.py` fixes ragas's removed `ChatVertexAI` import.
+- **2026-11-09: no resume after a crash.** `VirtualAssistant.run()` resumed whenever `state.next`
+  was set, so after a `GraphRecursionError` the next query was fed to the crashed run as an
+  interrupt answer. It now resumes only when a task is actually waiting on `interrupt()`.
+- **2026-11-09: ReAct tool-round cap.** A model retrying refused tool calls (terminal agent on
+  Windows) looped until `GraphRecursionError`. `AgentBase._invoke_with_retry` now allows 5 tool
+  rounds per request, then calls the model without tools so it answers with what it has.

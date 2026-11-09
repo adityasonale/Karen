@@ -57,7 +57,11 @@ class VirtualAssistant:
         config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 25}
 
         state = self.graph.get_state(config)
-        if state.next:
+        # Resume only when a node is actually waiting on interrupt(). `state.next`
+        # alone isn't enough: a run that crashed (e.g. GraphRecursionError) also
+        # leaves pending nodes, and resuming it would treat this new query as the
+        # answer to a question nobody asked. Fresh input starts a new run instead.
+        if any(task.interrupts for task in state.tasks):
             # Thread is paused on an interrupt — this query is the answer to it
             result = self.graph.invoke(Command(resume=query), config=config)
         else:

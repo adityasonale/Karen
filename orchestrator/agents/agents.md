@@ -25,6 +25,10 @@ agent → should_continue ─ "ask"  → ask  (interrupt: question → answer as
 - Approval question: `describe_call()` per call (generic: "You are about to run <tool>:" + sanitized
   args), hidden-character warning over `approval_fields` (or all args), the web-research warning
   when `untrusted_context` is set, then `approval_prompt`. Declining → `declined_message`
+- Tool-round cap: after `_MAX_TOOL_ROUNDS` (5) tool-calling replies since the last user message,
+  `_invoke_with_retry` calls the model with **no tools bound** plus a "limit reached, answer now"
+  note (sent with that call only, never stored). A model that keeps retrying refused calls ends
+  with a reply instead of hitting the graph's `recursion_limit` (25; one round = 3 steps)
 
 To add a new ReAct agent: subclass `AgentBase`, set `tool_group`, write `agent_node` — the gate,
 ask and tool plumbing come for free.
