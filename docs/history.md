@@ -1,0 +1,57 @@
+# Karen — History
+
+How Karen got its current shape, 2–3 lines per step. Current design: the ecosystem site
+(`~/projects/ecosystem`).
+Open work: `docs/backlog.md`.
+
+- **Steps 1–4: graph and agents.** Stable LangGraph structure, nodes split into agent classes,
+  a supervisor node, and tool use through ReAct loops.
+- **Step 5: background reminders.** Celery + Redis schedule reminders at their due time;
+  notifications by mode (online → TTS, chat → Discord); pending reminders rescheduled on startup.
+- **Step 6: advanced RAG.** Hybrid search (BM25 + Qdrant, fused with RRF); document RAG moved from
+  FAISS to Qdrant; cross-encoder reranking added.
+- **Step 8: MCP client.** Karen connects to MCP servers (SSE/stdio); MCP tools become LangChain
+  tools named `<server>__<tool>`. Veronica, a separate repo, serves Gmail and later Spotify.
+- **Step 9: MCP status + email agent.** `MCPStatusAgent` and `EmailAgent` added. `MCPClient` got
+  one persistent event loop: `asyncio.run()` per call had been killing the SSE session.
+- **Step 10: central memory writes.** One `store_memory` node at the end of every branch saves
+  every exchange; long-term writes run in the background; greetings skip long-term storage.
+- **Step 11: human in the loop.** Approval gate before sending email; `ask_user` lets an agent ask
+  a clarifying question by interrupt. Interrupted nodes re-run from the top on resume.
+- **Step 12: cleanup.** `karen.db` moved to `data/`; the background MCP health poller was removed:
+  status is pinged live when asked (clients shouldn't heartbeat every server).
+- **Step 13: routing context + lazy reconnect.** The supervisor sees the last 3 exchanges, so
+  follow-ups like "recheck it" route right; MCP reconnects on demand when Veronica starts late.
+- **Step 14: music agent.** Spotify tools through Veronica with no approval step, since a wrong
+  track is cheap to fix. Rule set: irreversible + outward-facing asks first; reversible acts.
+- **Step 15: one entry point.** `VirtualAssistant.run()` handles invoke vs resume for every
+  interface; CLI, Discord and API became thin adapters and got interrupts for free.
+- **Step 16: shared ReAct plumbing.** Identical agent code moved into `AgentBase`.
+- **Step 17: voice input.** `Listen()` became the CLI's input (`input_mode: voice | text`); the
+  mic starts on speech, with no wake word.
+- **Step 18: error resilience.** One bad query no longer ends the CLI session; the API stopped
+  returning raw exception text (logged server-side instead).
+- **Step 19: local models only.** Every LLM call goes to llm-server via `ChatOpenAI`; Groq,
+  Karen's own LLM server and the coding agent were removed.
+- **Step 20: agent registry.** Adding an agent went from six places to one,
+  `agents/registry.py: ACTION_AGENTS`.
+- **Step 21: live capabilities.** What Karen can do is built from the agents and live MCP tools;
+  `SystemAgent` added (time, date, battery); speaking moved out of the graph into the CLI.
+- **Step 22: memory package.** `memory/` with one `Memory` facade; agents no longer know about
+  Qdrant payloads or prompt formatting. Stored data unchanged.
+- **Step 23: speaker profiles.** Who is speaking comes from config profiles (owner, family,
+  guest); no names hardcoded in personas. An unknown speaker is a guest.
+- **Step 24: multi-step results fix.** Research reported outside `response`, which duplicated
+  replies and hid the web-research warning on emails. Agents now report only via `response`.
+- **Step 25: tool registry.** Every tool is described once with its group and labels; agents
+  take tools by group. MCP arguments got their real types instead of `str`.
+- **Step 26: risk levels.** Tools are low, medium or high risk; one gate in every ReAct agent
+  decides run, approve or refuse from the risk and who is speaking.
+- **Step 27: terminal agent.** Read-only `run_command`: an allowlist with argument checks, no
+  shell, paths inside `~/projects`, secrets denied.
+- **Step 28: prompt layout + profiles.** Standard system/user split, so llama-server reuses the
+  cached system prompt; per-model prompt profiles (`qwen3`); routing benchmark added. Routes
+  went from 42/48 to 45/48, and reply time from 1.26 s to 0.98 s.
+- **2026-11-09: venv rebuild.** Stale packages dropped and `karen_venv` rebuilt from
+  `requirements.txt`, with missing deps added and torch builds pinned. A shim in
+  `evaluation/__init__.py` fixes ragas's removed `ChatVertexAI` import.
