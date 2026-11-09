@@ -1,8 +1,8 @@
 # GPU torch — CUDA 12.1 build for local development
 --extra-index-url https://download.pytorch.org/whl/cu121
 torch==2.5.0+cu121
-torchvision
-torchaudio
+torchvision==0.20.0+cu121
+torchaudio==2.5.0+cu121
 
 celery==5.6.3
 redis==8.0.0
@@ -46,4 +46,10 @@ simpleaudio==1.0.4
 pocket-tts==2.0.0
 
 ragas==0.2.14
-datasets>=2.14.0
+datasets==2.20.0
+# MCP client + web search (imported by mcp_client/ and tools/search_tools.py)
+mcp==1.28.1
+tavily==1.1.0
+
+# Mic capture for SpeechRecognition's sr.Microphone (local only)
+PyAudio==0.2.14
