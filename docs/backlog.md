@@ -17,10 +17,6 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
 - **Veronica offline at startup.** Email and music bind no tools and rely on the prompt to say
   "not connected", which isn't a guarantee. Per-agent health checks were rejected; design a
   routing-level or generic tool-availability check.
-- **"What did I last ask?" uses old memories.** The conversation prompt mixes the last 3 exchanges
-  with episodic hits; Qwen-9B answered from an old "send an email" episode, not the latest
-  request. Context-engineering fix: label recent exchanges as ordered (most recent last) and say
-  recency questions use only those; check with `evaluation/bench_routing.py`.
 - **Terminal agent on Windows.** `terminal.roots` (`~/projects`) doesn't exist on the laptop (needs
   `D:/Projects` in `config.local.yaml`), and only `git` is available there; the model is still
   offered all 11 commands. Show only `available_commands()`, or implement ls/find/du/head/wc/grep

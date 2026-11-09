@@ -19,6 +19,7 @@ class Recalled:
     source: Literal["semantic", "episodic"]
     text: str
     score: float
+    timestamp: str | None = None   # ISO time it was stored
 
 
 class EpisodicStore:
@@ -35,7 +36,7 @@ class EpisodicStore:
 
     def search(self, query_vector, k: int) -> list[Recalled]:
         return [
-            Recalled("episodic", hit["metadata"]["text"], hit["score"])
+            Recalled("episodic", hit["metadata"]["text"], hit["score"], hit["metadata"].get("timestamp"))
             for hit in self._store.search(query_vector, k=k)
             if hit["metadata"].get("text")
         ]

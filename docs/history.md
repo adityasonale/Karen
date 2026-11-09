@@ -61,3 +61,6 @@ Open work: `docs/backlog.md`.
 - **2026-11-09: ReAct tool-round cap.** A model retrying refused tool calls (terminal agent on
   Windows) looped until `GraphRecursionError`. `AgentBase._invoke_with_retry` now allows 5 tool
   rounds per request, then calls the model without tools so it answers with what it has.
+- **2026-11-09: memory prompt layout.** Recency questions were answered from old episodic hits
+  sitting next to the query. The memory section is now facts, then "Older conversations", then
+  "Recent conversation" right above the query, every exchange with its `[YYYY-MM-DD HH:MM]` time.
