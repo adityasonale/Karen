@@ -64,3 +64,6 @@ Open work: `docs/backlog.md`.
 - **2026-11-09: memory prompt layout.** Recency questions were answered from old episodic hits
   sitting next to the query. The memory section is now facts, then "Older conversations", then
   "Recent conversation" right above the query, every exchange with its `[YYYY-MM-DD HH:MM]` time.
+- **2026-11-09: session recall fixes.** "What did I ask before that?" looped (window of 3) and old
+  episodes leaked in as current ("email to Aditya"). Window raised to 10; episodes already in the
+  window are dropped from recall; the memory headers label past sessions vs this session.

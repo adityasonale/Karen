@@ -13,6 +13,7 @@ Write path: remember() appends to short-term memory at once, then hands the
 long-term work (embed + store the exchange, extract + store facts) to the
 executor, so the reply is never held up by it.
 """
+from datetime import datetime
 from typing import Protocol
 
 from .extraction import FactExtractor
@@ -23,6 +24,15 @@ from .vector_store import QdrantVectorStore
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+
+def _stored_at_or_after(timestamp: str | None, start: datetime) -> bool:
+    if not timestamp:
+        return False
+    try:
+        return datetime.fromisoformat(timestamp) >= start
+    except ValueError:
+        return False
 
 
 class Executor(Protocol):
@@ -74,7 +84,15 @@ class Memory:
 
     def recall(self, query: str) -> str:
         """Recent exchanges plus relevant long-term memory, as the conversation prompt's memory section."""
-        return recall_block(self._short_term.last(self._short_term_size), self._search_long_term(query))
+        recent = self._short_term.last(self._short_term_size)
+        recalled = self._search_long_term(query)
+        if recent:
+            # Episodes stored since the oldest exchange in the window are already
+            # in "Recent conversation"; recalling them again only duplicates
+            # them (or brings back a wrong answer the user is now correcting).
+            window_start = recent[0].timestamp
+            recalled = [r for r in recalled if not (r.source == "episodic" and _stored_at_or_after(r.timestamp, window_start))]
+        return recall_block(recent, recalled)
 
     def _search_long_term(self, query: str) -> list[Recalled]:
         try:

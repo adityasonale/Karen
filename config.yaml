@@ -73,7 +73,7 @@ reranker:
 debug: true
 
 short_term_memory:
-  short_term_mem_context_size : 3
+  short_term_mem_context_size : 10
   use_embedding: false
 
 long_term_memory:

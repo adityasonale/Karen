@@ -45,10 +45,10 @@ def recall_block(recent: list[Exchange], recalled: list[Recalled]) -> str:
 
     older = [f"{_stamp(r.timestamp)}{r.text}" for r in recalled if r.source == "episodic"]
     if older:
-        parts.append("Older conversations:\n" + "\n".join(older))
+        parts.append("Older conversations (past sessions):\n" + "\n".join(older))
 
     short_term = recent_for_conversation(recent)
     if short_term:
-        parts.append(f"Recent conversation:\n{short_term}")
+        parts.append(f"Recent conversation (this session):\n{short_term}")
 
     return "\n\n".join(parts)
