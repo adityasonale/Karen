@@ -28,7 +28,7 @@ from document_services.document_loader import DocumentLoader
 from document_services.hybrid_retriever import HybridRetriever
 from document_services.reranker import LocalReranker
 from llm.client import create_chat_model
-from settings import MINILM_CONFIG
+from settings import MINILM_CONFIG, QDRANT_URL
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -43,7 +43,7 @@ def load_samples() -> list[dict]:
 
 def build_retriever(config: dict) -> HybridRetriever:
     base_dir = config["document_paths"]["base"]
-    qdrant_client = QdrantClient(path="data/qdrant_db")
+    qdrant_client = QdrantClient(url=QDRANT_URL)
     embedding_service = EmbeddingServices()
     embed_fn = embedding_service.get_embeddings
 

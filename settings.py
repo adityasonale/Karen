@@ -58,6 +58,9 @@ LLM_CONFIG = dict(cfg["llm"])
 LLM_CONFIG["base_url"] = os.getenv("LLM_SERVER_URL", LLM_CONFIG["base_url"])
 LLM_SERVER_API_KEY = os.getenv("LLM_SERVER_API_KEY")
 
+# Qdrant server (docker-compose service `qdrant`); QDRANT_URL overrides qdrant.url.
+QDRANT_URL = os.getenv("QDRANT_URL", cfg["qdrant"]["url"])
+
 MINILM_CONFIG = cfg["minilm"]
 MINILM_CONFIG["model_path"] = os.getenv("MINILM_MODEL_PATH", MINILM_CONFIG["model_path"])
 

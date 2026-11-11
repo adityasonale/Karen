@@ -9,7 +9,8 @@ services:
   # Vector store, as a server so Karen and the Celery worker can both use it
   # (file mode allows one process). Version matches qdrant-client in
   # requirements.txt. No API key, so the ports are bound to this machine only.
-  # On its own, for local runs: docker compose up -d qdrant
+  # On its own, for local runs: docker compose up -d qdrant (Karen's config
+  # points at localhost:6333; the karen container uses QDRANT_URL).
   qdrant:
     image: qdrant/qdrant:v1.17.1
     container_name: qdrant
@@ -32,10 +33,12 @@ services:
       - LLM_SERVER_URL=http://host.docker.internal:8100/v1
       - CELERY_BROKER_URL=redis://redis:6379
       - CELERY_BACKEND_URL=redis://redis:6379/1
+      - QDRANT_URL=http://qdrant:6333
     volumes:
       - ./data:/karen/data
     extra_hosts:
       - "host.docker.internal:host-gateway"   # needed on Linux (the GCP VM)
     depends_on:
       - redis
+      - qdrant
     restart: unless-stopped

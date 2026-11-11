@@ -77,3 +77,6 @@ Open work: `docs/backlog.md`.
   `turn_steps`/`step_tool_calls` under it), and `python scripts.py build-episodes` groups unprocessed
   turns into `episodes` (observation, action, outcome, tags, importance, parent) with one LLM call, so
   "email failed → try again → sent" is one event. Status, agents and tools come from the steps, not the LLM.
+- **2026-11-11: Qdrant as a server.** Karen connects to the Qdrant server (`docker compose up -d qdrant`,
+  `config.yaml: qdrant.url`, `QDRANT_URL` in Docker) instead of file mode, which allows one process:
+  the Celery worker will write episode vectors while Karen runs. Documents re-index on first start.

@@ -97,7 +97,8 @@ This file holds only instructions and rules.
   `requirements.docker.txt`. Keep torch/torchvision/torchaudio on matching cu121 builds, and don't
   unpin `datasets` (see `docs/backlog.md`).
 - llm-server runs on port **8100** (Karen's API mode uses 8000). Karen's Redis is **6380**, not 6379.
-- Qdrant is file-based and single-process: stop Karen before `python scripts.py memory`.
+- Qdrant runs as a server (`docker compose up -d qdrant`, port **6333**, `config.yaml: qdrant.url`).
+  Start it before Karen; never open it in file mode (`QdrantClient(path=...)`).
 - There are no migrations: a schema change means deleting `data/karen.db`. Say so before doing it.
 - CI/CD is paused (runs manually only), so a push to `main` doesn't deploy today. Still don't
   push to `main` without being asked.

@@ -12,7 +12,7 @@ from core.identity import ProfileDirectory
 from core.tools import ToolRegistry
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM
+from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
 
@@ -47,8 +47,8 @@ class AppContainer:
 
         self.thread_worker = ThreadWorker(max_workers=4)
 
-        # QdrantClient for the document store
-        qdrant_client = QdrantClient(path="data/qdrant_db")
+        # QdrantClient for the document store (the Qdrant server, see docker-compose.yml)
+        qdrant_client = QdrantClient(url=QDRANT_URL)
 
         # Single embedding model loaded once, for document retrieval
         embedding_service = EmbeddingServices()

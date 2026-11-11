@@ -52,6 +52,11 @@ llm:
 # Model paths below are portable Hugging Face IDs (downloaded on first use).
 # To use copies on disk, override them per machine in config.local.yaml
 # (gitignored) — see config.local.example.yaml. Don't edit paths here.
+# Qdrant runs as a server (docker compose up -d qdrant), so Karen and the
+# Celery worker can both use it. QDRANT_URL overrides this (docker-compose).
+qdrant:
+  url: "http://localhost:6333"
+
 minilm:
   model_path: sentence-transformers/all-MiniLM-L6-v2
   embedding_dim: 384
