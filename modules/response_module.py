@@ -3,6 +3,9 @@ import asyncio
 import re
 
 from settings import VOICE
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 class Speaker:
     def __init__(self):
@@ -82,7 +85,7 @@ class Speaker:
 
     # -------- MAIN SWITCH --------
     def speak(self, text):
-        print("Karen:", text)
+        logger.info("Karen: %s", text)
 
         if VOICE['speak'] == False:
             return

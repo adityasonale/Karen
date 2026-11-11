@@ -49,9 +49,11 @@ def fire_reminder(self, reminder_id: int):
                 from modules.response_module import Speaker
                 from notifications.notification_services import NotificationService
                 notification_service = NotificationService()
+                # The description often just repeats the title; send it only when it adds something.
+                same = (reminder.description or "").strip().lower() == reminder.title.strip().lower()
                 notification_service.notify(
-                    title=f"Reminder: {reminder.title}",
-                    message=reminder.description,
+                    title=f"🔔 Reminder: {reminder.title}",
+                    message="" if same else reminder.description,
                     severity="info",
                     channels=["discord"]
                 )

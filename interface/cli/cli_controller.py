@@ -87,13 +87,11 @@ class CLIInterface:
                         response = result["response"]
                         route = result["route"]
                         # The graph only returns text; speaking is this interface's job.
-                        # Conversation replies are spoken (Speaker.speak also prints);
-                        # action results are printed.
+                        # Every reply is printed; conversation replies are also spoken.
                         if response:
+                            print(f"Karen: {response}")
                             if self.speaker and route == "conversation":
                                 self.speaker.speak(response)
-                            else:
-                                print(f"Karen: {response}")
 
                 except Exception as e:
                     logger.error("Error handling query: %s", e, exc_info=True)
