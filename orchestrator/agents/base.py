@@ -160,6 +160,8 @@ class AgentBase(ActionAgent):
                              "Tell them you can't do that for them." if decisions[tc["id"]] == REFUSE else
                              f"Not run, because another action in this request ({names}) is not permitted."),
                     tool_call_id=tc["id"],
+                    status="error",
+                    artifact={"gate": "refused"},
                 )
                 for tc in calls
             ]})
@@ -178,7 +180,9 @@ class AgentBase(ActionAgent):
         # Declined: every tool_call needs a ToolMessage reply or the next LLM
         # call fails — answer them all with the refusal, loop back to agent.
         return Command(goto="agent", update={"messages": [
-            ToolMessage(content=self.declined_message, tool_call_id=tc["id"]) for tc in calls
+            ToolMessage(content=self.declined_message, tool_call_id=tc["id"], status="error",
+                        artifact={"gate": "declined"})
+            for tc in calls
         ]})
 
     def approval_question(self, calls: list[dict], state: GraphState) -> str:

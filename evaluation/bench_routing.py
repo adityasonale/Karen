@@ -3,10 +3,10 @@ Routing benchmark: does a prompt layout keep Karen's routing right, and where
 does a turn's time go?
 
 Runs the labelled turns in evaluation/routing_dataset.yaml through Karen's
-plain LLM calls, in Karen's order (router → supervisor or conversation →
-memory extraction), against the real model. Records per call:
+plain LLM calls, in Karen's order (router → supervisor or conversation),
+against the real model. Records per call:
 
-  - correctness: router route, supervisor agent plan, memory-extraction facts
+  - correctness: router route, supervisor agent plan
   - llama-server's timings: tokens read fresh (prompt_n), tokens reused from
     the cache (cache_n), prompt time, generated tokens, generation time
 
@@ -179,22 +179,11 @@ def run_once(client: Client, turns: list[dict]) -> list[dict]:
                 rec["plan_json_ok"] = False
             rec["agents"] = [step["agent"] for step in parser._parse_plan(c["text"], q)]
         else:
-            memory = recall_block(history[-SHORT_TERM_SIZE:], [])
+            memory = recall_block(history[-SHORT_TERM_SIZE:])
             calls.append(client.call("conversation", *prompts.conversation(q, memory, known_systems, identity)))
         if turn["route"] == "action":
             rec["expected_agents"] = turn["agents"]
             rec["agents_ok"] = rec.get("agents") == turn["agents"]
-
-        c = client.call("memory_extraction", *prompts.memory_extraction(q, turn["reply"]))
-        calls.append(c)
-        try:
-            facts = json.loads(strip_code_fences(c["text"]) or "[]")
-            rec["facts_json_ok"] = isinstance(facts, list)
-            rec["facts"] = facts if isinstance(facts, list) else []
-        except ValueError:
-            rec["facts_json_ok"], rec["facts"] = False, []
-        if "facts" in turn:
-            rec["facts_ok"] = bool(rec["facts"]) == turn["facts"]
 
         rec["calls"] = calls
         records.append(rec)
@@ -202,7 +191,7 @@ def run_once(client: Client, turns: list[dict]) -> list[dict]:
 
         mark = lambda ok: "ok " if ok else ("-- " if ok is None else "XX ")
         print(f"  [{i:2}] route {mark(rec['route_ok'])} agents {mark(rec.get('agents_ok'))}"
-              f"facts {mark(rec.get('facts_ok'))} {sum(x['wall_s'] for x in calls):5.2f}s  {q[:50]}")
+              f"{sum(x['wall_s'] for x in calls):5.2f}s  {q[:50]}")
     return records
 
 
@@ -223,10 +212,10 @@ def summarize(runs: list[list[dict]]) -> dict:
     # Only the very first turn starts cold; after it every system prompt has been seen.
     warm = records[1:]
     summary = {key: _rate(records, key) for key in
-               ("route_ok", "agents_ok", "plan_json_ok", "facts_ok", "facts_json_ok")}
+               ("route_ok", "agents_ok", "plan_json_ok")}
 
     per_role = {}
-    for role in ("router", "supervisor", "conversation", "memory_extraction"):
+    for role in ("router", "supervisor", "conversation"):
         calls = [c for r in warm for c in r["calls"] if c["role"] == role]
         if not calls:
             continue
@@ -241,11 +230,8 @@ def summarize(runs: list[list[dict]]) -> dict:
         }
     summary["per_role_warm"] = per_role
 
-    # Time to reply = everything before the answer; extraction runs after it, in the background.
-    reply = [sum(c["wall_s"] for c in r["calls"] if c["role"] != "memory_extraction") for r in warm]
+    reply = [sum(c["wall_s"] for c in r["calls"]) for r in warm]
     summary["reply_s_median_warm"] = round(statistics.median(reply), 2) if reply else None
-    summary["turn_s_median_warm"] = round(statistics.median(
-        sum(c["wall_s"] for c in r["calls"]) for r in warm), 2) if warm else None
     summary["cold_first_turn_s"] = round(sum(c["wall_s"] for c in records[0]["calls"]), 2)
     summary["timings_present"] = all(c["prompt_n"] is not None for r in records for c in r["calls"])
     return summary
@@ -253,14 +239,13 @@ def summarize(runs: list[list[dict]]) -> dict:
 
 def print_summary(label: str, s: dict) -> None:
     print(f"\n=== {label}")
-    for key in ("route_ok", "agents_ok", "plan_json_ok", "facts_ok", "facts_json_ok"):
+    for key in ("route_ok", "agents_ok", "plan_json_ok"):
         print(f"  {key:14} {s[key]['correct']}/{s[key]['total']}")
     print(f"  {'role':18} {'fresh':>6} {'cached':>6} {'prompt':>8} {'gen tok':>7} {'gen':>8} {'wall':>8}")
     for role, r in s["per_role_warm"].items():
         print(f"  {role:18} {r['prompt_n']!s:>6} {r['cache_n']!s:>6} {r['prompt_ms']!s:>6}ms "
               f"{r['predicted_n']!s:>7} {r['predicted_ms']!s:>6}ms {r['wall_ms']!s:>6}ms")
-    print(f"  time to reply (median, warm): {s['reply_s_median_warm']}s   "
-          f"whole turn incl. extraction: {s['turn_s_median_warm']}s   cold first turn: {s['cold_first_turn_s']}")
+    print(f"  time to reply (median, warm): {s['reply_s_median_warm']}s   cold first turn: {s['cold_first_turn_s']}")
     if not s["timings_present"]:
         print("  WARNING: no llama-server timings in the responses — cache numbers are missing")
 

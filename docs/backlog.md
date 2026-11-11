@@ -23,14 +23,9 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   in Python so they work on both machines.
 - **Duplicate Celery tasks** after a restart before a reminder fires. Harmless (`is_done` check).
   Fix: store `celery_task_id` on the reminder (needs Alembic first, see Upgrades).
-- **Step 28 prompt fixes are unverified.** The memory-extraction examples and the news-routing rule
-  were changed but not benchmarked. Rerun `evaluation/bench_routing.py` (restart llama-server
-  first; a one-turn difference is noise) and compare with the Step 28 baseline, 3 runs: 45/48
-  routes, 30/33 plans, 36/42 facts, 0.98 s to reply.
-- **Benchmark gap.** No turn mixes a command with a personal fact ("remind me, my sister's flight
-  lands at 6"), which the new extraction rule could wrongly skip. Add one to `routing_dataset.yaml`.
-- **Missed fact.** "I'm building a voice assistant called Karen" yields no fact in either prompt
-  layout (the reply is "That's me!").
+- **Step 28 news-routing rule is unverified.** It was changed but not benchmarked. Rerun
+  `evaluation/bench_routing.py` (restart llama-server first; a one-turn difference is noise) and
+  compare with the Step 28 baseline, 3 runs: 45/48 routes, 30/33 plans.
 - **Terminal agent in Docker.** `~/projects` doesn't exist in the container, so every command is
   refused there until `terminal.roots` points at a mounted folder.
 - **Ecosystem pages** (separate `ecosystem` repo): footers still cite the Step 28 branch; point
@@ -42,6 +37,29 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
 
 ## New features
 
+- **Episodic memory, read path verified live.** The conversation prompt now gets the 5 latest
+  episodes, but no run against Qwen3.5-9B yet. Replay the 2026-11-10 transcript ("what was the last
+  thing I asked you to do?", "and then?") and check the answers. Still open: topic search
+  ("did my email to Aditya go?", e.g. SQLite FTS5), and episodes for the supervisor's planning.
+- **Episodic memory, scope.** Every action step is recorded, read-only ones (time, battery) too;
+  the read path decides what to show. Filtering by `speaker_id` for family and guests is not done.
+- **Episodic memory, task episodes + reflection (design to discuss).** Today one task spread over
+  several turns (email fails on auth → "give it another try" → sent) is two unrelated rows, with no
+  lesson. Keep the step rows as the raw log; when a task finishes, an LLM reads its rows plus the
+  chat turns and writes one task episode as JSON (context, actions, outcome, lesson). The outcome
+  is copied from the rows, never generated. Open: how to detect a task's end and whether a turn
+  continues it (segmentation is an open research question), running reflection only on failed or
+  user-corrected tasks, a user-correction signal ("that's wrong"), and lessons feeding procedural memory.
+- **Conversation extraction (after the episodic read path).** Nothing said in conversation is kept
+  beyond the 10-turn window. Add one background LLM step per conversation turn that outputs zero or
+  more items tagged `fact` → semantic, `preference` → procedural, `event` → an `episodes` row with
+  agent `conversation` and no tool calls. Rules the old extractor lacked: never store questions
+  about memory or Karen's own claims, never store a request as a fact, update instead of duplicate.
+- **Semantic memory, rebuilt.** The old fact extraction was removed with the Qdrant stores (it filed
+  events and duplicates as facts). Rebuild with update/merge instead of append, timestamps and
+  speaker scope. Fed by the conversation extraction step.
+- **Procedural memory.** Doesn't exist yet. Preferences from conversation extraction ("sign my
+  emails as Aditya") become rules injected into the relevant agent's prompt.
 - **Production checkpointer.** Replace `InMemorySaver` with a Redis-backed saver (Redis already
   runs for Celery). Today a restart, including every deploy, drops in-flight interrupts and
   ReAct loops.

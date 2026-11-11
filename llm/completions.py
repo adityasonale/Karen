@@ -55,8 +55,3 @@ def converse(
             "conversation", *_prompts.conversation_with_content(query, memory, content, known_systems, identity)
         )
     return _complete("conversation", *_prompts.conversation(query, memory, known_systems, identity))
-
-
-def extract_memories(query: str, response: str) -> str:
-    """Semantic memory extraction: raw JSON list text of durable facts."""
-    return _complete("memory_extraction", *_prompts.memory_extraction(query, response)) or "[]"

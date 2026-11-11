@@ -67,3 +67,9 @@ Open work: `docs/backlog.md`.
 - **2026-11-09: session recall fixes.** "What did I ask before that?" looped (window of 3) and old
   episodes leaked in as current ("email to Aditya"). Window raised to 10; episodes already in the
   window are dropped from recall; the memory headers label past sessions vs this session.
+- **2026-11-11: episodic memory is an action log.** The Qdrant `episodic` and `semantic` stores and
+  fact extraction are gone: they stored raw chat (wrong answers included) and events as facts. Each
+  action step is now an `episodes` row (resolved task, reply, outcome) with its tool calls in
+  `episode_tool_calls`, recorded the same way for every tool; failures are `ToolException`s, so
+  the status is structured, not parsed. The conversation prompt sees the 5 latest episodes
+  (any session) as timestamped action lines above the recent conversation.

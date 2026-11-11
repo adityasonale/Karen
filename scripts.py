@@ -1,77 +1,43 @@
 """
 Test functions for inspecting Karen's internals.
 
-Run from the project root. The memory commands read the file-based Qdrant
-store, so Karen must NOT be running for those (single-process). The reminders
-command reads SQLite (data/karen.db) and is safe to run any time:
+Run from the project root. Both commands read SQLite (data/karen.db) and are
+safe to run while Karen is running:
 
-    python scripts.py episodic      # print episodic memory
-    python scripts.py semantic      # print semantic memory
-    python scripts.py memory        # print both memory stores
+    python scripts.py episodes      # print episodic memory (what Karen did)
     python scripts.py reminders     # print reminders from the database
 """
 
 import sys
 
 from notifications.notification_services import NotificationService
-from qdrant_client import QdrantClient
-
-QDRANT_PATH = "data/qdrant_db"
 
 
-def _get_client() -> QdrantClient:
-    return QdrantClient(path=QDRANT_PATH)
+def print_episodes():
+    """Print every episode (memory/episodic.py), oldest first."""
+    from database.database import SessionLocal
+    from database.models import Episode
 
+    db = SessionLocal()
+    try:
+        episodes = db.query(Episode).order_by(Episode.ts).all()
+        print("=" * 60)
+        print(f"EPISODES — {len(episodes)} total")
+        print("=" * 60)
 
-def _scroll_all(client: QdrantClient, collection_name: str):
-    """Yield every point in a collection."""
-    offset = None
-    while True:
-        points, offset = client.scroll(
-            collection_name=collection_name,
-            limit=50,
-            offset=offset,
-            with_payload=True,
-            with_vectors=False,
-        )
-        yield from points
-        if offset is None:
-            break
-
-
-def print_episodic_memory(client: QdrantClient = None):
-    """Print every conversation exchange stored in episodic memory."""
-    client = client or _get_client()
-
-    count = client.count(collection_name="episodic").count
-    print("=" * 60)
-    print(f"EPISODIC memory — {count} entries")
-    print("=" * 60)
-
-    for i, point in enumerate(_scroll_all(client, "episodic"), start=1):
-        timestamp = point.payload.get("timestamp", "?")
-        text = point.payload.get("text", str(point.payload))
-        print(f"\n[{i}] ({timestamp})")
-        for line in text.splitlines():
-            print(f"    {line}")
-    print()
-
-
-def print_semantic_memory(client: QdrantClient = None):
-    """Print every extracted fact stored in semantic memory."""
-    client = client or _get_client()
-
-    count = client.count(collection_name="semantic").count
-    print("=" * 60)
-    print(f"SEMANTIC memory — {count} entries")
-    print("=" * 60)
-
-    for i, point in enumerate(_scroll_all(client, "semantic"), start=1):
-        timestamp = point.payload.get("timestamp", "?")
-        fact = point.payload.get("fact", str(point.payload))
-        print(f"\n[{i}] ({timestamp})")
-        print(f"    {fact}")
-    print()
+        for e in episodes:
+            print(f"\n[{e.id}] {e.ts:%Y-%m-%d %H:%M:%S}  {e.agent}  ({e.outcome})")
+            print(f"    speaker: {e.speaker_id or '-'}   thread: {e.thread_id or '-'}")
+            if e.request:
+                print(f"    request:  {e.request}")
+            for call in e.tool_calls:
+                result = " ".join((call.result or "").split())[:120]
+                print(f"    tool:     {call.tool_name}({call.args}) -> {call.status}: {result}")
+            if e.response:
+                print(f"    response: {' '.join(e.response.split())[:200]}")
+        print()
+    finally:
+        db.close()
 
 
 def print_reminders():
@@ -112,9 +78,11 @@ def print_reminders():
 
 
 if __name__ == "__main__":
-    target = sys.argv[1] if len(sys.argv) > 1 else "memory"
+    target = sys.argv[1] if len(sys.argv) > 1 else "episodes"
 
-    if target == "reminders":
+    if target == "episodes":
+        print_episodes()
+    elif target == "reminders":
         print_reminders()
     elif target == "notifications":
         NotificationService().notify(
@@ -124,8 +92,4 @@ if __name__ == "__main__":
             channels=["email"]
         )
     else:
-        client = _get_client()
-        if target in ("episodic", "memory"):
-            print_episodic_memory(client)
-        if target in ("semantic", "memory"):
-            print_semantic_memory(client)
+        print(__doc__)

@@ -4,8 +4,6 @@ from ._shared import (
     karenIdentity,
     karenIdentityUnnamed,
     karenIdentityWho,
-    karenMemoryExtractionSystem,
-    karenMemoryExtractionUser,
     karenRouterSystem,
     karenRouter,
     karenSupervisorSystem,
@@ -87,9 +85,6 @@ class KarenPrompts:
 
     def supervisor(self, query: str, agents: str, memory: str = "") -> tuple[str, str]:
         return karenSupervisorSystem.format(agents=agents), karenSupervisor.format(query=query, memory=memory)
-
-    def memory_extraction(self, query: str, response: str) -> tuple[str, str]:
-        return karenMemoryExtractionSystem, karenMemoryExtractionUser.format(query=query, response=response)
 
 
 _default_prompts = KarenPrompts()

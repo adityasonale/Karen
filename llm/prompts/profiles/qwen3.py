@@ -13,7 +13,6 @@ class Qwen3Profile(PromptProfile):
         "router": "Answer with one word: conversation or action.",
         "supervisor": "Return only the JSON array.",
         "conversation": "Answer the query directly and briefly. No extra commentary.",
-        "memory_extraction": "Return only a JSON array.",
     }
 
     def request_extras(self, role: str, thinking: bool) -> dict:

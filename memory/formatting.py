@@ -7,7 +7,7 @@ conversation prompt sees "Assistant:".
 """
 from datetime import datetime
 
-from .long_term import Recalled
+from .episodic import RecalledEpisode
 from .short_term import Exchange
 
 
@@ -29,26 +29,41 @@ def recent_for_conversation(exchanges: list[Exchange]) -> str:
     return "\n".join(f"{_stamp(e.timestamp)}User: {e.query}\nAssistant: {e.response}" for e in exchanges)
 
 
-def recall_block(recent: list[Exchange], recalled: list[Recalled]) -> str:
+def _one_line(text: str, limit: int) -> str:
+    line = " ".join(text.split())
+    return line if len(line) <= limit else line[: limit - 1] + "…"
+
+
+def _episode_line(e: RecalledEpisode) -> str:
+    """One action as a line: when, which agent, the task, the outcome, the tools it used."""
+    what = _one_line(e.request or e.response or "", 160)
+    line = f"{_stamp(e.ts)}{e.agent}: {what} — {e.outcome}"
+    if e.outcome == "failed":
+        failed = next((c for c in e.tool_calls if c["status"] in ("error", "refused")), None)
+        if failed and failed["result"]:
+            line += f" ({_one_line(failed['result'], 120)})"
+    tools = list(dict.fromkeys(c["tool_name"].split("__")[-1] for c in e.tool_calls))
+    if tools:
+        line += f" [tools: {', '.join(tools)}]"
+    return line
+
+
+def recent_actions(episodes: list[RecalledEpisode]) -> str:
+    return "\n".join(_episode_line(e) for e in episodes)
+
+
+def recall_block(recent: list[Exchange], episodes: list[RecalledEpisode] = ()) -> str:
     """
-    The memory section of the conversation prompt: facts, then older
-    conversations, then the recent conversation, so the most recent exchanges
-    sit right above the query. Each exchange carries its date and time, so the
-    model can tell this session from an old one recalled by similarity. Empty
-    parts are left out.
+    The memory section of the conversation prompt: the actions Karen recently
+    carried out (episodic memory, across sessions), then the recent
+    conversation, so the latest exchanges sit right above the query. Every
+    line carries its date and time. Empty parts are left out.
     """
     parts = []
-
-    facts = [r.text for r in recalled if r.source == "semantic"]
-    if facts:
-        parts.append("Known facts about the user:\n" + "\n".join(facts))
-
-    older = [f"{_stamp(r.timestamp)}{r.text}" for r in recalled if r.source == "episodic"]
-    if older:
-        parts.append("Older conversations (past sessions):\n" + "\n".join(older))
-
+    actions = recent_actions(list(episodes))
+    if actions:
+        parts.append(f"Actions you recently carried out for the user (oldest first):\n{actions}")
     short_term = recent_for_conversation(recent)
     if short_term:
         parts.append(f"Recent conversation (this session):\n{short_term}")
-
     return "\n\n".join(parts)

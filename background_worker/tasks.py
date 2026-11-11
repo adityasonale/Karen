@@ -80,6 +80,17 @@ def fire_reminder(self, reminder_id: int):
         reminder.is_done = True
         db.commit()
 
+        # Episodic memory: Karen did this on its own, so no request, speaker or tool calls.
+        try:
+            from memory.episodic import EpisodicStore
+            EpisodicStore().add(
+                agent="reminder_scheduler", request=None,
+                response=f"Reminder '{reminder.title}' went off ({mode} mode).",
+                outcome="success", tool_calls=[], speaker_id=None, thread_id=None,
+            )
+        except Exception as e:
+            logger.error("Episodic memory save failed for reminder %d: %s", reminder_id, e)
+
     except Exception as e:
         db.rollback()
         logger.error("Error firing reminder %d: %s", reminder_id, e, exc_info=True)

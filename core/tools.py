@@ -72,6 +72,10 @@ class ToolSpec:
     def __post_init__(self):
         if self.risk not in RISK_LEVELS:
             raise ValueError(f"Tool '{self.tool.name}': risk must be one of {RISK_LEVELS}, got {self.risk!r}")
+        # A tool reports failure by raising ToolException. The model reads the
+        # message as the result, and the ToolMessage carries status="error",
+        # which is how episodic memory (memory/episodic.py) tells a failed call.
+        self.tool.handle_tool_error = True
 
     @property
     def name(self) -> str:

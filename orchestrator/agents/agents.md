@@ -192,7 +192,7 @@ stateDiagram-v2
 - Until Step 25 **every** non-ask call went to the approval gate, so `read_emails` showed "You are about to send this email: To: ?". The gate now follows each tool's risk — a new Veronica tool that sends or deletes must be `risk: high` in `tool_policy`
 - The interrupted node **re-runs from the top** on resume — everything before `interrupt()` must be side-effect-free
 - Every `tool_call` must eventually get a `ToolMessage` with the matching `tool_call_id`, or the next Groq call 400s — that's why decline paths inject a refusal ToolMessage instead of just looping back
-- Interrupt Q&A never reaches episodic/semantic memory (`store_memory` runs once at END, reads only `query`/`response`) — the final LLM reply should summarize what was sent so memory captures the content
+- Interrupt Q&A never reaches short-term memory (`store_memory` runs once at END, reads only `query`/`response`). Episodic memory doesn't depend on the reply: every tool call is stored with its args, result and status (`memory/episodic.py`), so a send is logged with its real to/subject/outcome
 - If Veronica is genuinely offline at startup, `tools` is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's LLM judgment, not a hard guarantee. Guardrail deferred (per-agent health checks rejected as unclean; needs a routing-level design). This is distinct from the name-mismatch bug above — that one's a code fix, already resolved; this one's an availability edge case, still open
 - Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
 - Future email tools join this agent by getting `group: email` in `config.yaml: tool_policy` — no code change, not a new agent
@@ -205,15 +205,15 @@ stateDiagram-v2
 
 **Architecture:** Single node, no LLM call — sits at the main graph's convergence point
 
-**Purpose:** Persists every exchange (query + response) to Karen's memory system, regardless of
-which agent produced the response. Replaces the old pattern where only `ConversationAgent`
-wrote memory — action routes (reminder, research, email, mcp_status) previously left no trace.
+**Purpose:** Persists every exchange (query + response) to short-term memory, regardless of
+which agent produced the response. What actions *did* is logged separately, as episodes, by the
+supervisor after each action step (`memory.record_step`, see the gotchas below).
 
 **Nodes:**
 
 | Node | Responsibility |
 |---|---|
-| `store_node` | Short-term write inline; dispatches long-term writes to the ThreadWorker |
+| `store_node` | Short-term write |
 
 **Tools:** none
 
@@ -221,12 +221,19 @@ wrote memory — action routes (reminder, research, email, mcp_status) previousl
 
 **Flow (inside `store_node`):**
 ```
+Read side (ConversationAgent → Memory.recall): the 5 latest episodes as one line each (time,
+agent, task, outcome, tools), then the recent conversation (memory/formatting.py: recall_block).
+
 Memory.remember (memory/memory.py) — the policy lives in the memory layer, not this node:
 0. no response                     — stop
 1. short-term append               — inline (instant; next query must see it)
-2. trivial-exchange guard          — conversation route + query < min_query_words (4) → stop here
-3. executor.dispatch(_store_long_term)   — background (ThreadWorker):
-       episodic write (embed + Qdrant)  →  fact extraction (LLM) + semantic write (Qdrant)
+
+SupervisorAgent._step → Memory.record_step, after each action step:
+1. tool_calls_from_messages(messages) — inline, no LLM: every answered tool call, the same
+       way for every agent (name, args, result, status ok/error/refused/declined)
+2. executor.dispatch(_store_episode)  — background (ThreadWorker): one `episodes` row (agent,
+       request, response, outcome) plus its `episode_tool_calls` rows (data/karen.db).
+       The Celery reminder task writes its own episode when a reminder fires.
 ```
 
 **Graph wiring (`builders.py: build_graph`):**
@@ -242,12 +249,7 @@ action_handler ─────┘
 stateDiagram-v2
     direction LR
     [*] --> ShortTermWrite
-    ShortTermWrite --> TrivialGuard
-    TrivialGuard --> [*]: skip (short query, conversation route)
-    TrivialGuard --> DispatchLongTerm: otherwise
-    DispatchLongTerm --> Episodic: (background thread)
-    Episodic --> Semantic: on success
-    Semantic --> [*]
+    ShortTermWrite --> [*]
 ```
 
 **Gotchas:**
@@ -256,12 +258,16 @@ stateDiagram-v2
 - Agents must set `state["response"]` — empty/missing response means nothing is stored
   (guard: `if not response: return state`)
 - Short-term memory is written for *every* exchange including greetings (needed for
-  conversational flow); only long-term storage is guarded
-- The word-count guard only applies to `route == "conversation"` — short action commands
-  ("remind me tonight") are still stored long-term
-- No LLM call in the node itself; fact extraction (`memory/extraction.py: FactExtractor`) runs
-  on the ThreadWorker inside `Memory._store_long_term`
-- If Karen dies immediately after responding, in-flight background writes are lost —
+  conversational flow)
+- Episodes are recorded in `SupervisorAgent._step`, not here: only there are the step's
+  ToolMessages still in `messages` (`_dispatch` clears them) and the resolved task known
+  (`step_task`, so "give it another try" is stored as the real request)
+- Nothing in memory/ knows a tool or agent name: a new agent or tool is recorded with no change.
+  A call's status is the ToolMessage's: a tool reports failure by **raising `ToolException`**
+  (ToolSpec sets `handle_tool_error`, so the model still reads the message), MCP's `isError` is
+  raised the same way (`mcp_client.call_tool`), and the gate marks refused/declined calls
+  (`artifact={"gate": ...}`). A tool that *returns* an error string is logged as `ok`
+- If Karen dies immediately after responding, in-flight episode writes are lost —
   accepted trade-off for zero hot-path latency
 ---
 
@@ -304,7 +310,7 @@ stateDiagram-v2
     Extract --> [*]
 ```
 
-**Prompts:** `karenMusicAgentSystem` (`llm/prompts/_shared.py`) — key lines: search-then-play for specific songs; "pick something sensible, do NOT ask" for vague requests; mention track + artist in the final response (that's what lands in episodic memory — makes "what was that song yesterday?" answerable).
+**Prompts:** `karenMusicAgentSystem` (`llm/prompts/_shared.py`) — key lines: search-then-play for specific songs; "pick something sensible, do NOT ask" for vague requests; mention track + artist in the final response (that lands in short-term memory; the episode also keeps the play call's args).
 
 **Gotchas:**
 - Route `music` must be in `interface/cli/cli_controller.py`'s print whitelist (the recurring gotcha — this is the third agent it's bitten)

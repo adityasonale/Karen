@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from dateutil.tz import tzlocal
 import dateparser
-from langchain_core.tools import tool
+from langchain_core.tools import tool, ToolException
 
 from database.database import SessionLocal
 from database.models import Reminder
@@ -46,13 +46,13 @@ def create_reminder(title: str, description: str, due_time: str, due_date: str =
     try:
         due_at = _parse_due_at(due_date, due_time)
     except (ValueError, OverflowError) as e:
-        return f"Failed to save reminder: could not parse date/time — {e}"
+        raise ToolException(f"Failed to save reminder: could not parse date/time — {e}")
 
     # Guardrail — reject reminders set in the past
     now = datetime.now(timezone.utc)
     if due_at <= now:
         local_due = due_at.astimezone(tzlocal())
-        return f"Cannot set a reminder for {local_due.strftime('%B %d, %Y at %I:%M %p')} — that time has already passed."
+        raise ToolException(f"Cannot set a reminder for {local_due.strftime('%B %d, %Y at %I:%M %p')} — that time has already passed.")
 
     db = SessionLocal()
     try:
@@ -76,7 +76,7 @@ def create_reminder(title: str, description: str, due_time: str, due_date: str =
         return f"Reminder '{title}' set for {local_due.strftime('%B %d, %Y at %I:%M %p')}."
     except Exception as e:
         db.rollback()
-        return f"Failed to save reminder: {str(e)}"
+        raise ToolException(f"Failed to save reminder: {str(e)}")
     finally:
         db.close()
 
@@ -119,7 +119,7 @@ def list_reminder(date_filter:str="") -> str:
                     end    = parsed.replace(hour=23, minute=59, second=59, microsecond=999999, tzinfo=timezone.utc)
                     query  = query.filter(Reminder.due_at.between(start, end))
                 except ValueError:
-                    return f"Could not parse date filter: {date_filter!r}"
+                    raise ToolException(f"Could not parse date filter: {date_filter!r}")
                 
         reminders = query.order_by(Reminder.due_at.asc()).all()
 
@@ -135,8 +135,10 @@ def list_reminder(date_filter:str="") -> str:
             )
         return "\n".join(lines)
 
+    except ToolException:
+        raise
     except Exception as e:
-        return f"Failed to list reminders: {str(e)}"
+        raise ToolException(f"Failed to list reminders: {str(e)}")
     finally:
         db.close()
 
@@ -156,15 +158,17 @@ def delete_reminder(reminder_id: int) -> str:
         ).first()
 
         if not reminder:
-            return f"Reminder with id {reminder_id} not found or already deleted."
+            raise ToolException(f"Reminder with id {reminder_id} not found or already deleted.")
 
         reminder.is_deleted = True
         db.commit()
 
         return f"Reminder '{reminder.title}' has been cancelled."
+    except ToolException:
+        raise
     except Exception as e:
         db.rollback()
-        return f"Failed to delete reminder: {str(e)}"
+        raise ToolException(f"Failed to delete reminder: {str(e)}")
     finally:
         db.close()
 
@@ -195,10 +199,10 @@ def update_reminder(
         ).first()
 
         if not reminder:
-            return f"Reminder with id {reminder_id} not found or already deleted."
+            raise ToolException(f"Reminder with id {reminder_id} not found or already deleted.")
 
         if not any([title, description, due_time]):
-            return "No fields to update — provide at least one of title, description, or due_time."
+            raise ToolException("No fields to update — provide at least one of title, description, or due_time.")
 
         if title:
             reminder.title = title
@@ -210,7 +214,7 @@ def update_reminder(
                 now    = datetime.now(timezone.utc)
                 if due_at <= now:
                     local_due = due_at.astimezone(tzlocal())
-                    return f"Cannot update reminder to {local_due.strftime('%B %d, %Y at %I:%M %p')} — that time has already passed."
+                    raise ToolException(f"Cannot update reminder to {local_due.strftime('%B %d, %Y at %I:%M %p')} — that time has already passed.")
                 
                 if reminder.celery_task_id:
                     from background_worker.worker import celery
@@ -223,7 +227,7 @@ def update_reminder(
                 reminder.celery_task_id = result.id
                 
             except (ValueError, OverflowError) as e:
-                return f"Failed to update reminder: could not parse date/time — {e}"
+                raise ToolException(f"Failed to update reminder: could not parse date/time — {e}")
 
         db.commit()
         db.refresh(reminder)
@@ -231,8 +235,10 @@ def update_reminder(
         local_due = reminder.due_at.astimezone(tzlocal())
         return f"Reminder '{reminder.title}' updated — due {local_due.strftime('%B %d, %Y at %I:%M %p')}."
 
+    except ToolException:
+        raise
     except Exception as e:
         db.rollback()
-        return f"Failed to update reminder: {str(e)}"
+        raise ToolException(f"Failed to update reminder: {str(e)}")
     finally:
         db.close()

@@ -12,7 +12,7 @@ from core.identity import ProfileDirectory
 from core.tools import ToolRegistry
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, LONG_TERM_MEM
+from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
 
@@ -47,23 +47,17 @@ class AppContainer:
 
         self.thread_worker = ThreadWorker(max_workers=4)
 
-        # Single QdrantClient shared across memory engine and document store
+        # QdrantClient for the document store
         qdrant_client = QdrantClient(path="data/qdrant_db")
 
-        # Single embedding model loaded once; shared across memory and document retrieval
+        # Single embedding model loaded once, for document retrieval
         embedding_service = EmbeddingServices()
         embed_fn = embedding_service.get_embeddings
 
         # Karen's memory layer (memory/): agents only ever see this object
         self.memory = Memory(
-            embed=embed_fn,
-            embedding_dim=MINILM_CONFIG['embedding_dim'],
-            qdrant_client=qdrant_client,
             executor=self.thread_worker,
             short_term_size=SHORT_TERM_MEM['short_term_mem_context_size'],
-            semantic_k=LONG_TERM_MEM.get('semantic_k', 5),
-            episodic_k=LONG_TERM_MEM.get('episodic_k', 5),
-            min_score=LONG_TERM_MEM.get('min_score', 0.35),
         )
 
         base_dir = config['document_paths']['base']

@@ -9,6 +9,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.sse import sse_client
 from mcp.types import Tool
+from langchain_core.tools import ToolException
 
 from utils.logger import get_logger
 
@@ -134,12 +135,16 @@ class MCPClient:
             raise KeyError(f"No active session for server '{server_name}'")
         try:
             result = await session.call_tool(tool_name, arguments)
-            return result.content
         except Exception:
             # Session is dead (server closed/crashed mid-connection) — evict it so
             # the next call reconnects instead of reusing a broken session forever.
             self._sessions.pop(server_name, None)
             raise
+        if result.isError:
+            # The tool ran and failed (the session is fine). Raised so the
+            # LangChain tool marks its ToolMessage status="error".
+            raise ToolException("\n".join(getattr(block, "text", str(block)) for block in result.content))
+        return result.content
 
     # ------------------------------------------------------------------
     # Sync-friendly wrappers — safe to call from any thread (they all

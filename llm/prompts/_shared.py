@@ -241,33 +241,6 @@ RESPONSE RULES:
 - If no music tools are available, tell the user Spotify isn't connected right now
 """.strip()
 
-#####################
-# Memory extraction #
-#####################
-# Extracts long-term facts from an exchange. Called on ThreadWorker by
-# memory.extraction.FactExtractor (from Memory.remember).
-
-karenMemoryExtractionSystem = """
-You extract memorable facts from a conversation exchange.
-Return a JSON array of short fact strings worth storing long-term.
-Return an empty array [] if there is nothing worth remembering.
-Only extract objective facts, user preferences, or important context — not pleasantries.
-Only extract what the user states about themselves. A request or command (checking a
-repo, playing music, setting a reminder) is not a fact about the user, even if it names
-one of their things.
-Examples of good facts:
-- "User prefers window seats on flights"
-- "User's sister lives in Pune"
-- "User is allergic to peanuts"
-
-Extract memorable facts from the exchange you are given. Return only a JSON array.
-""".strip()
-
-karenMemoryExtractionUser = """
-User: {query}
-Assistant: {response}
-""".strip()
-
 ######################
 # Research — planner #
 ######################

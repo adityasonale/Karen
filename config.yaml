@@ -42,7 +42,7 @@ llm:
   # Thinking per kind of call (true/false). One hybrid model serves both modes;
   # the profile sends the switch (qwen3: chat_template_kwargs.enable_thinking)
   # on every request. Off is fast and still does tool calls. Unlisted roles use `default`. Roles: router,
-  # supervisor, conversation, memory_extraction, agent (reminder, email, music,
+  # supervisor, conversation, agent (reminder, email, music,
   # system, terminal), research. The thinking length cap is llama-server's
   # --reasoning-budget, set in llm-server's models.yaml.
   thinking:
@@ -75,12 +75,6 @@ debug: true
 short_term_memory:
   short_term_mem_context_size : 10
   use_embedding: false
-
-long_term_memory:
-  database: "qdrant"
-  semantic_k: 5        # max durable facts pulled per query
-  episodic_k: 5        # max past exchanges pulled per query
-  min_score: 0.35      # cosine relevance floor — hits below this are dropped as noise
 
 celery:
   broker_url: "redis://localhost:6380/0"

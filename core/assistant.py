@@ -66,7 +66,7 @@ class VirtualAssistant:
             result = self.graph.invoke(Command(resume=query), config=config)
         else:
             speaker = self.container.profiles.get(speaker_id)
-            result = self.graph.invoke({"query": query, "speaker": speaker.as_state()}, config=config)
+            result = self.graph.invoke({"query": query, "speaker": speaker.as_state(), "thread_id": thread_id}, config=config)
 
         if result.get("__interrupt__"):
             question = result["__interrupt__"][0].value.get("question", "Approve this action? (yes/no)")

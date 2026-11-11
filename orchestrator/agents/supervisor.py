@@ -91,6 +91,17 @@ class SupervisorAgent:
                 state["untrusted_context"] = True
         state["agent_results"] = results
 
+        # Log that step as an episode (episodic memory). Its ToolMessages are
+        # still in `messages` here; _dispatch clears them for the next agent.
+        self.memory.record_step(
+            agent=state.get("route"),
+            task=state.get("step_task") or state.get("original_query", ""),
+            messages=state.get("messages", []),
+            response=last,
+            speaker_id=(state.get("speaker") or {}).get("id"),
+            thread_id=state.get("thread_id"),
+        )
+
         state["loop_count"] = state.get("loop_count", 0) + 1
 
         # Bounce hook (wrong-agent recovery) — DEFERRED. When agents learn to
@@ -120,6 +131,7 @@ class SupervisorAgent:
     def _dispatch(self, state: GraphState, step: dict, remaining: list[dict]) -> None:
         state["route"] = step["agent"]
         task = step.get("task") or state.get("original_query") or state["query"]
+        state["step_task"] = task
 
         prior = state.get("agent_results", [])
         if prior:

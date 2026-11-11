@@ -79,7 +79,6 @@ DISCORD_WEBHOOK_URL = os.getenv("DISCORD_URL")
 ##################################
 
 SHORT_TERM_MEM = cfg['short_term_memory']
-LONG_TERM_MEM = cfg['long_term_memory']
 
 ###################
 # Celery SETTINGS #
