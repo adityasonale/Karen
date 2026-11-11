@@ -1,34 +1,21 @@
-import redis
-
 from background_worker.worker import celery
 from celery import shared_task
-from settings import CELERY_BROKER_URL
+from settings import REMINDER_CHANNELS
 from background_worker.system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
 from utils.logger import get_logger
 
 
 logger = get_logger(__name__)
 
-def _get_karen_mode() -> str:
-    """Read current Karen mode from Redis."""
-    try:
-        r = redis.from_url(CELERY_BROKER_URL)
-        mode = r.get("karen_mode")
-        return mode.decode("utf-8") if mode else "online"
-    except Exception:
-        return "online"
-
 
 @celery.task(bind=True, max_retries=3)
 def fire_reminder(self, reminder_id: int):
     """
-    Fires when a reminder is due.
-    Reads current mode from Redis and notifies accordingly.
+    Fires when a reminder is due and delivers it on every channel in
+    config.yaml: reminders.channels (discord, speak, events).
     """
     from database.database import SessionLocal
     from database.models import Reminder
-
-    mode = _get_karen_mode()
 
     db = SessionLocal()
     try:
@@ -44,39 +31,38 @@ def fire_reminder(self, reminder_id: int):
 
         logger.info("Firing reminder: %s — %s", reminder.title, reminder.description)
 
-        if mode == "online":
+        # Each channel is independent: one failing doesn't stop the others.
+        if "discord" in REMINDER_CHANNELS:
             try:
-                from modules.response_module import Speaker
                 from notifications.notification_services import NotificationService
-                notification_service = NotificationService()
                 # The description often just repeats the title; send it only when it adds something.
                 same = (reminder.description or "").strip().lower() == reminder.title.strip().lower()
-                notification_service.notify(
+                NotificationService().notify(
                     title=f"🔔 Reminder: {reminder.title}",
                     message="" if same else reminder.description,
                     severity="info",
                     channels=["discord"]
                 )
-                speaker = Speaker()
-                speaker.speak(f"Reminder: {reminder.description}")
+            except Exception as e:
+                logger.error("Discord notification failed for reminder %d: %s", reminder_id, e)
+
+        if "speak" in REMINDER_CHANNELS:
+            try:
+                from modules.response_module import Speaker
+                Speaker().speak(f"Reminder: {reminder.description}")
             except Exception as e:
                 logger.error("TTS failed for reminder %d: %s", reminder_id, e)
 
-        elif mode == "chat":
+        if "events" in REMINDER_CHANNELS:
             try:
-                import requests
-                from settings import DISCORD_BOT_TOKEN
-                r = redis.from_url(CELERY_BROKER_URL)
-                channel_id = r.get("discord_channel_id")
-                if channel_id:
-                    channel_id = channel_id.decode("utf-8")
-                    requests.post(
-                        f"https://discord.com/api/v10/channels/{channel_id}/messages",
-                        headers={"Authorization": f"Bot {DISCORD_BOT_TOKEN}"},
-                        json={"content": f"🔔 **Reminder:** {reminder.title}\n{reminder.description}"}
-                    )
+                from datetime import timezone
+                from notifications.events import publish_event
+                # SQLite returns due_at as naive UTC; label it so clients can convert it.
+                due_at = reminder.due_at.replace(tzinfo=timezone.utc).isoformat()
+                publish_event("reminder", id=reminder.id, title=reminder.title,
+                              description=reminder.description, due_at=due_at)
             except Exception as e:
-                logger.error("Discord notification failed for reminder %d: %s", reminder_id, e)
+                logger.error("Event publish failed for reminder %d: %s", reminder_id, e)
 
         # Mark as done
         reminder.is_done = True
@@ -85,7 +71,7 @@ def fire_reminder(self, reminder_id: int):
         # Turn log: Karen did this on its own, so no query, speaker or tool calls.
         try:
             from memory.turns import TurnLog
-            said = f"Reminder '{reminder.title}' went off ({mode} mode)."
+            said = f"Reminder '{reminder.title}' went off."
             TurnLog().add(
                 route="reminder_scheduler", query=None, response=said,
                 steps=[{"agent": "reminder_scheduler", "task": None, "response": said,

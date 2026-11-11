@@ -91,11 +91,12 @@ CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", cfg["celery"]["broker_url"])
 CELERY_BACKEND_URL = os.getenv("CELERY_BACKEND_URL", cfg["celery"]["backend"])
 CELERY_TIMEZONE = cfg["celery"]["timezone"]
 
-###################
-# Runtime Settings #
-###################
+#############
+# Reminders #
+#############
 
-KAREN_MODE = "online"  # overwritten by container on startup
+# How a fired reminder reaches you, whatever --mode Karen runs in (config.yaml: reminders).
+REMINDER_CHANNELS = cfg.get("reminders", {}).get("channels", ["discord", "speak", "events"])
 
 ##################
 # Voice Settings #

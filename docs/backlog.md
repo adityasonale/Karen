@@ -69,7 +69,6 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
 - **Production checkpointer.** Replace `InMemorySaver` with a Redis-backed saver (Redis already
   runs for Celery). Today a restart, including every deploy, drops in-flight interrupts and
   ReAct loops.
-- **API-mode reminder notifications.** Webhook delivery (online → TTS and chat → Discord exist).
 - **Speaker identification.** Voice recognition next to `Listen()` (enrolled voices → id, confidence
   threshold); Discord user ids and API keys → ids; per-user memory (`memory.for_user(id)`); owner
   confirmation for outward actions even when the voice matched. The `PERMISSIONS` rows for

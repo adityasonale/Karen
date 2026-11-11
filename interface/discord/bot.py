@@ -1,8 +1,7 @@
 import asyncio
 import discord
 import json
-import redis
-from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN, CELERY_BROKER_URL
+from settings import ALLOWED_USERS, DISCORD_BOT_TOKEN
 from llm.prompts import addressed
 from utils.logger import get_logger
 
@@ -32,10 +31,6 @@ class DiscordBot:
         if message.author.id not in self.allowed_users:
             logger.warning("Unauthorized access attempt by %s (%s)", message.author, message.author.id)
             return
-
-        # Track last active channel for reminder notifications
-        r = redis.from_url(CELERY_BROKER_URL)
-        r.set("discord_channel_id", str(message.channel.id))
 
         query = message.content.strip()
 

@@ -1,6 +1,5 @@
 # container.py
 import os
-import redis
 from qdrant_client import QdrantClient
 import threading
 
@@ -12,7 +11,7 @@ from core.identity import ProfileDirectory
 from core.tools import ToolRegistry
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG, CELERY_BROKER_URL, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL
+from settings import MINILM_CONFIG, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
 
@@ -34,14 +33,6 @@ class AppContainer:
 
         # --- Always needed ---
         init_db()  # ensure all tables exist before anything else runs
-
-        # Update global mode in settings
-        import settings
-        settings.KAREN_MODE = mode
-
-        # Store current mode in Redis so Celery worker can read it at fire time
-        r = redis.from_url(CELERY_BROKER_URL)
-        r.set("karen_mode", mode)
 
         self._reschedule_pending_reminders()
 

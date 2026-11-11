@@ -88,3 +88,8 @@ Open work: `docs/backlog.md`.
   (2026-11-10), so reminders were queued in Redis but never fired. The worker is now an `ecosystem`
   entry (port-less services are supported) and a `worker` service in `docker-compose.yml`.
   Qdrant joined the `ecosystem` too (`docker start qdrant-ecosystem`), so it no longer needs a manual start.
+- **2026-11-11: an event stream for clients; reminders no longer depend on --mode.** `GET /events`
+  (SSE) streams what Karen publishes to Redis (`notifications/events.py`), starting with fired
+  reminders; `GET /reminders?fired_since=` catches a client up. Delivery is `config.yaml:
+  reminders.channels` (discord, speak, events) instead of the mode in Redis, so `api` mode no longer
+  drops reminders. Discord reminders always go to the webhook channel, not the last chat channel.

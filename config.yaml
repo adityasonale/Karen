@@ -123,6 +123,13 @@ personas:
 
 speak: false
 
+# How a fired reminder reaches you, whatever --mode Karen runs in (background_worker/tasks.py).
+#   discord: the webhook in .env (DISCORD_URL)
+#   speak:   TTS on the machine running the Celery worker (only if `speak` above is true)
+#   events:  the API's GET /events stream, for HUD/app clients
+reminders:
+  channels: [discord, speak, events]
+
 input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 
 # TerminalAgent (tools/terminal_tools.py): read-only, allowlisted commands, no shell.
