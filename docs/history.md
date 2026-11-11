@@ -67,6 +67,10 @@ Open work: `docs/backlog.md`.
 - **2026-11-09: session recall fixes.** "What did I ask before that?" looped (window of 3) and old
   episodes leaked in as current ("email to Aditya"). Window raised to 10; episodes already in the
   window are dropped from recall; the memory headers label past sessions vs this session.
+- **2026-11-10: one command starts the stack.** `python -m main` now starts the services listed in
+  `config.local.yaml: ecosystem` (Docker Desktop + Redis container, llm-server, then Veronica) and
+  waits for each port before Karen builds. Already-running services are reused; servers Karen
+  started stop when it exits (the Redis container stays up).
 - **2026-11-11: episodic memory is an action log.** The Qdrant `episodic` and `semantic` stores and
   fact extraction are gone: they stored raw chat (wrong answers included) and events as facts. Each
   action step is now an `episodes` row (resolved task, reply, outcome) with its tool calls in
@@ -80,3 +84,7 @@ Open work: `docs/backlog.md`.
 - **2026-11-11: Qdrant as a server.** Karen connects to the Qdrant server (`docker compose up -d qdrant`,
   `config.yaml: qdrant.url`, `QDRANT_URL` in Docker) instead of file mode, which allows one process:
   the Celery worker will write episode vectors while Karen runs. Documents re-index on first start.
+- **2026-11-11: reminders fire again.** Nothing ran the Celery worker since the one-command startup
+  (2026-11-10), so reminders were queued in Redis but never fired. The worker is now an `ecosystem`
+  entry (port-less services are supported) and a `worker` service in `docker-compose.yml`.
+  Qdrant joined the `ecosystem` too (`docker start qdrant-ecosystem`), so it no longer needs a manual start.

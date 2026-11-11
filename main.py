@@ -1,5 +1,6 @@
 import argparse
 from core.container import AppContainer
+from core.ecosystem import start_ecosystem
 from settings import CONFIG
 from utils.logger import get_logger
 
@@ -7,6 +8,7 @@ logger = get_logger(__name__)
 
 def main(mode):
     logger.info("Initializing system... Please hold on.")
+    start_ecosystem(CONFIG.get("ecosystem", []))
     container = AppContainer(CONFIG, mode=mode)
     container.init_mcp()
     container.build()

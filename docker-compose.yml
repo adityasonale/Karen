@@ -42,3 +42,21 @@ services:
       - redis
       - qdrant
     restart: unless-stopped
+
+  # Fires reminders at their due time. Same image and data as karen (reminders live
+  # in data/karen.db); only the command differs.
+  worker:
+    build: .
+    container_name: karen-worker
+    command: ["celery", "-A", "background_worker.worker", "worker", "-l", "info"]
+    env_file:
+      - .env
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379
+      - CELERY_BACKEND_URL=redis://redis:6379/1
+      - QDRANT_URL=http://qdrant:6333
+    volumes:
+      - ./data:/karen/data
+    depends_on:
+      - redis
+    restart: unless-stopped

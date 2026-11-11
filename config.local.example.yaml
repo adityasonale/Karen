@@ -22,6 +22,32 @@ profiles:
   owner:
     name: "Your Name"
 
+# Services to start before Karen, in this order (core/ecosystem.py). One already
+# listening on its port is left alone; ones Karen starts stop when Karen exits.
+# Output goes to logs/<name>.log. Leave this out where they run elsewhere.
+# ecosystem:
+#   - name: redis                     # Windows: start Docker Desktop, then the container
+#     cwd: D:/Projects/Karen
+#     command: [cmd, /c, docker desktop start && docker start redis-ecosystem]
+#     port: 6380
+#     startup_timeout: 180
+#   - name: qdrant                    # create once: docker run -d --name qdrant-ecosystem
+#     cwd: D:/Projects/Karen          #   -p 127.0.0.1:6333:6333 -p 127.0.0.1:6334:6334
+#     command: [docker, start, qdrant-ecosystem]  # -v D:/Projects/Karen/data/qdrant_storage:/qdrant/storage qdrant/qdrant:v1.17.1
+#     port: 6333
+#     startup_timeout: 60
+#   - name: celery-worker             # fires reminders; no port, so it's always started
+#     cwd: D:/Projects/Karen
+#     command: [D:/Projects/Karen/karen_venv/Scripts/celery.exe, -A, background_worker.worker, worker, --pool=solo, -l, info]
+#   - name: llm-server
+#     cwd: D:/Projects/llm-server
+#     command: [python, -m, uvicorn, main:app, --port, "8100"]
+#     port: 8100
+#   - name: veronica
+#     cwd: D:/Projects/Veronica
+#     command: [D:/Projects/Veronica/venv/Scripts/python.exe, -m, veronica.main]
+#     port: 8200
+
 # Anything else can be overridden the same way, e.g.:
 # llm:
 #   base_url: "http://192.168.1.20:8100/v1"
