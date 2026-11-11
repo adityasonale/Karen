@@ -6,6 +6,20 @@ services:
     container_name: redis
     restart: unless-stopped
 
+  # Vector store, as a server so Karen and the Celery worker can both use it
+  # (file mode allows one process). Version matches qdrant-client in
+  # requirements.txt. No API key, so the ports are bound to this machine only.
+  # On its own, for local runs: docker compose up -d qdrant
+  qdrant:
+    image: qdrant/qdrant:v1.17.1
+    container_name: qdrant
+    ports:
+      - "127.0.0.1:6333:6333"   # REST
+      - "127.0.0.1:6334:6334"   # gRPC
+    volumes:
+      - ./data/qdrant_storage:/qdrant/storage
+    restart: unless-stopped
+
   karen:
     build: .
     container_name: karen
