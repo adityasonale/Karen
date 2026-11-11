@@ -33,6 +33,14 @@ class MCPToolRegistry:
     def update(self, tools: list) -> None:
         self._tools = tools
 
+def _ignore_connection_reset(loop, context) -> None:
+    """Python 3.10's Windows Proactor loop logs a traceback when the server resets a
+    connection that is already closing (_call_connection_lost). Harmless, so drop it;
+    any other loop error is reported as usual."""
+    if isinstance(context.get("exception"), ConnectionResetError):
+        return
+    loop.default_exception_handler(context)
+
 class MCPClient:
     """
     MCP transports (SSE/stdio) use anyio task groups bound to the event
@@ -60,6 +68,7 @@ class MCPClient:
         def _run():
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
+            loop.set_exception_handler(_ignore_connection_reset)
             self._loop = loop
             ready.set()
             loop.run_forever()
