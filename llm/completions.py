@@ -1,6 +1,6 @@
 """
 The plain text-in/text-out LLM calls: router, supervisor, conversation and
-memory extraction. Each builds its messages from KarenPrompts and runs on a
+the episode builder. Each builds its messages from KarenPrompts and runs on a
 chat model configured for that role (see create_chat_model).
 
 Replaces the old get_llm_response(request_type, request_name, ...) string
@@ -39,6 +39,11 @@ def classify_route(query: str, memory: str = "", capabilities: str = "") -> str:
 def plan_actions(query: str, agents: str, memory: str = "") -> str:
     """Supervisor: the raw plan text (JSON array of {agent, task}); the caller parses it."""
     return _complete("supervisor", *_prompts.supervisor(query, agents, memory))
+
+
+def build_episodes(turns: str, earlier: str) -> str:
+    """Episode builder: the raw JSON text ({"episodes": [...], "skip": [...]}); memory/episodic.py parses it."""
+    return _complete("episodes", *_prompts.episodes(turns, earlier))
 
 
 def converse(

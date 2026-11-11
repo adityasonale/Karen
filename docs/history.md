@@ -73,3 +73,7 @@ Open work: `docs/backlog.md`.
   `episode_tool_calls`, recorded the same way for every tool; failures are `ToolException`s, so
   the status is structured, not parsed. The conversation prompt sees the 5 latest episodes
   (any session) as timestamped action lines above the recent conversation.
+- **2026-11-11: turn log and episodes.** Every exchange is now a `turns` row (the step rows became
+  `turn_steps`/`step_tool_calls` under it), and `python scripts.py build-episodes` groups unprocessed
+  turns into `episodes` (observation, action, outcome, tags, importance, parent) with one LLM call, so
+  "email failed → try again → sent" is one event. Status, agents and tools come from the steps, not the LLM.

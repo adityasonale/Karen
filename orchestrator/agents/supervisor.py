@@ -73,6 +73,7 @@ class SupervisorAgent:
 
         state["original_query"] = state["query"]
         state["agent_results"] = []
+        state["steps"] = []
         state["loop_count"] = 0
         state["response"] = ""
         state["untrusted_context"] = False
@@ -91,16 +92,14 @@ class SupervisorAgent:
                 state["untrusted_context"] = True
         state["agent_results"] = results
 
-        # Log that step as an episode (episodic memory). Its ToolMessages are
-        # still in `messages` here; _dispatch clears them for the next agent.
-        self.memory.record_step(
+        # Capture that step for the turn log; store_memory writes it with the turn.
+        # Its ToolMessages are still in `messages` here; _dispatch clears them.
+        state["steps"] = state.get("steps", []) + [self.memory.step(
             agent=state.get("route"),
             task=state.get("step_task") or state.get("original_query", ""),
             messages=state.get("messages", []),
             response=last,
-            speaker_id=(state.get("speaker") or {}).get("id"),
-            thread_id=state.get("thread_id"),
-        )
+        )]
 
         state["loop_count"] = state.get("loop_count", 0) + 1
 

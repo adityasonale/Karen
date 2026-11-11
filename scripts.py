@@ -1,16 +1,60 @@
 """
 Test functions for inspecting Karen's internals.
 
-Run from the project root. Both commands read SQLite (data/karen.db) and are
+Run from the project root. These read SQLite (data/karen.db) and are
 safe to run while Karen is running:
 
-    python scripts.py episodes      # print episodic memory (what Karen did)
-    python scripts.py reminders     # print reminders from the database
+    python scripts.py turns                     # print the turn log (every exchange)
+    python scripts.py episodes                  # print episodic memory (events)
+    python scripts.py build-episodes [--dry-run] # build episodes from new turns (calls the LLM)
+    python scripts.py reminders                 # print reminders from the database
 """
 
 import sys
 
 from notifications.notification_services import NotificationService
+
+
+def print_turns():
+    """Print the turn log (memory/turns.py), oldest first."""
+    from database.database import SessionLocal
+    from database.models import Turn
+
+    db = SessionLocal()
+    try:
+        turns = db.query(Turn).order_by(Turn.id).all()
+        print("=" * 60)
+        print(f"TURNS — {len(turns)} total")
+        print("=" * 60)
+
+        for t in turns:
+            built = f"episode {t.episode_id}" if t.episode_id else ("skipped" if t.processed else "not processed")
+            print(f"\n[{t.id}] {t.ts:%Y-%m-%d %H:%M:%S}  {t.route}  ({built})")
+            print(f"    speaker: {t.speaker_id or '-'}   thread: {t.thread_id or '-'}")
+            if t.query:
+                print(f"    user:  {' '.join(t.query.split())[:200]}")
+            for s in t.steps:
+                print(f"    step:  {s.agent} — {s.task}  ({s.outcome})")
+                for call in s.tool_calls:
+                    result = " ".join((call.result or "").split())[:120]
+                    print(f"           tool {call.tool_name}({call.args}) -> {call.status}: {result}")
+            if t.response:
+                print(f"    karen: {' '.join(t.response.split())[:200]}")
+        print()
+    finally:
+        db.close()
+
+
+def _print_episode(e: dict):
+    parent = f"   continues episode {e['parent_episode_id']}" if e.get("parent_episode_id") else ""
+    print(f"\n[{e.get('id', 'new')}] {e['started_at']:%Y-%m-%d %H:%M} → {e['ended_at']:%H:%M}  "
+          f"({e['status']}, importance {e['importance_score']}){parent}")
+    print(f"    speaker:     {e['speaker_id'] or '-'}   turns: {e['turn_ids']}")
+    print(f"    observation: {e['observation']}")
+    print(f"    action:      {e['action']}")
+    print(f"    outcome:     {e['outcome']}")
+    print(f"    context:     {e['context']}")
+    print(f"    tags:        {e['tags']}")
 
 
 def print_episodes():
@@ -20,24 +64,31 @@ def print_episodes():
 
     db = SessionLocal()
     try:
-        episodes = db.query(Episode).order_by(Episode.ts).all()
+        episodes = db.query(Episode).order_by(Episode.started_at, Episode.id).all()
         print("=" * 60)
         print(f"EPISODES — {len(episodes)} total")
         print("=" * 60)
-
         for e in episodes:
-            print(f"\n[{e.id}] {e.ts:%Y-%m-%d %H:%M:%S}  {e.agent}  ({e.outcome})")
-            print(f"    speaker: {e.speaker_id or '-'}   thread: {e.thread_id or '-'}")
-            if e.request:
-                print(f"    request:  {e.request}")
-            for call in e.tool_calls:
-                result = " ".join((call.result or "").split())[:120]
-                print(f"    tool:     {call.tool_name}({call.args}) -> {call.status}: {result}")
-            if e.response:
-                print(f"    response: {' '.join(e.response.split())[:200]}")
+            _print_episode({c.name: getattr(e, c.name) for c in e.__table__.columns}
+                           | {"turn_ids": [t.id for t in e.turns]})
         print()
     finally:
         db.close()
+
+
+def build_episodes(dry_run: bool):
+    """Build episodes from the turns not processed yet. A dry run shows one batch and saves nothing."""
+    from database.database import init_db
+    from memory.episodic import EpisodeBuilder
+
+    init_db()
+    episodes = EpisodeBuilder().run(dry_run=dry_run)
+    print("=" * 60)
+    print(f"{'DRY RUN — ' if dry_run else ''}{len(episodes)} episode(s) built")
+    print("=" * 60)
+    for e in episodes:
+        _print_episode(e)
+    print()
 
 
 def print_reminders():
@@ -80,8 +131,12 @@ def print_reminders():
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else "episodes"
 
-    if target == "episodes":
+    if target == "turns":
+        print_turns()
+    elif target == "episodes":
         print_episodes()
+    elif target == "build-episodes":
+        build_episodes(dry_run="--dry-run" in sys.argv)
     elif target == "reminders":
         print_reminders()
     elif target == "notifications":

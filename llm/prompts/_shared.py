@@ -116,6 +116,55 @@ User query:
 {query}
 """.strip()
 
+##################
+# Episodes       #
+##################
+# Episode builder (memory/episodic.py): groups logged turns into episodes and
+# writes their text. Status, agents, tools and times are filled in by code.
+
+karenEpisodesSystem = """
+You turn a log of conversation turns between a user and their assistant, Karen,
+into episodic memories.
+
+An episode is one event: one thing the user wanted and everything that happened
+around it, across as many turns as it took. Problems, retries and follow-up
+questions about the same thing belong to the same episode. A turn about
+something else starts a new episode.
+
+For each episode write:
+- "turns": the ids of its turns
+- "continues": the id of an earlier episode this one carries on (e.g. a retry of
+  a task that failed before), else null
+- "observation": what the user wanted and the situation, in one or two sentences
+- "action": what Karen did, in order, including errors, refusals and retries
+- "outcome": how it ended, in one sentence
+- "people": names of people involved, other than the user and Karen
+- "tags": one to five short lowercase keywords
+- "importance": 0.2 for a quick lookup, 0.5 for a normal task, 0.8 for something
+  personal, or for something sent, paid, deleted or scheduled
+
+Rules:
+- Describe only what the log shows. Karen's actions and their real results are
+  listed under each turn; if a tool failed, the episode must say so, even if
+  Karen's reply claims otherwise.
+- Every turn goes into exactly one episode or into "skip".
+- "skip": turns with nothing worth remembering: greetings, thanks, small talk,
+  questions about Karen herself, questions about what was said earlier.
+- Write in the third person ("the user asked…", "Karen sent…").
+
+Return only a JSON object:
+{{"episodes": [{{"turns": [1, 2], "continues": null, "observation": "...", "action": "...",
+"outcome": "...", "people": [], "tags": [], "importance": 0.5}}], "skip": [3]}}
+""".strip()
+
+karenEpisodes = """
+Earlier episodes:
+{earlier}
+
+Turns:
+{turns}
+""".strip()
+
 ########################
 # System — ReAct agent #
 ########################

@@ -7,7 +7,7 @@ conversation prompt sees "Assistant:".
 """
 from datetime import datetime
 
-from .episodic import RecalledEpisode
+from .turns import RecalledStep
 from .short_term import Exchange
 
 
@@ -34,7 +34,7 @@ def _one_line(text: str, limit: int) -> str:
     return line if len(line) <= limit else line[: limit - 1] + "…"
 
 
-def _episode_line(e: RecalledEpisode) -> str:
+def _episode_line(e: RecalledStep) -> str:
     """One action as a line: when, which agent, the task, the outcome, the tools it used."""
     what = _one_line(e.request or e.response or "", 160)
     line = f"{_stamp(e.ts)}{e.agent}: {what} — {e.outcome}"
@@ -48,11 +48,11 @@ def _episode_line(e: RecalledEpisode) -> str:
     return line
 
 
-def recent_actions(episodes: list[RecalledEpisode]) -> str:
+def recent_actions(episodes: list[RecalledStep]) -> str:
     return "\n".join(_episode_line(e) for e in episodes)
 
 
-def recall_block(recent: list[Exchange], episodes: list[RecalledEpisode] = ()) -> str:
+def recall_block(recent: list[Exchange], episodes: list[RecalledStep] = ()) -> str:
     """
     The memory section of the conversation prompt: the actions Karen recently
     carried out (episodic memory, across sessions), then the recent

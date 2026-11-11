@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, JSON, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, JSON, ForeignKey, Float
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from .database import Base
@@ -17,32 +17,77 @@ class Reminder(Base):
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
 
-class Episode(Base):
-    """One action step Karen ran (memory/episodic.py). Times are local, like the prompts show them."""
-    __tablename__ = "episodes"
+class Turn(Base):
+    """
+    One exchange, as it happened (memory/turns.py): the raw conversation log.
+    Episodes are built from these later (memory/episodic.py). Times are local,
+    like the prompts show them.
+    """
+    __tablename__ = "turns"
 
     id = Column(Integer, primary_key=True, index=True)
     ts = Column(DateTime, nullable=False, index=True)
     thread_id = Column(String, nullable=True)
     speaker_id = Column(String, nullable=True, index=True)
+    route = Column(String, nullable=False)                  # conversation | complete (action) | reminder_scheduler
+    query = Column(Text, nullable=True)                     # None when Karen acted on her own
+    response = Column(Text, nullable=True)
+    processed = Column(Boolean, nullable=False, default=False, index=True)   # read by the episode builder
+    episode_id = Column(Integer, ForeignKey("episodes.id"), nullable=True, index=True)
+
+    steps = relationship("TurnStep", back_populates="turn",
+                         order_by="TurnStep.id", cascade="all, delete-orphan")
+
+
+class TurnStep(Base):
+    """One action step run during a turn (one per agent the supervisor dispatched)."""
+    __tablename__ = "turn_steps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    turn_id = Column(Integer, ForeignKey("turns.id", ondelete="CASCADE"), nullable=False, index=True)
     agent = Column(String, nullable=False, index=True)      # the route that ran, e.g. "email"
-    request = Column(Text, nullable=True)                   # the resolved task from the supervisor plan
+    task = Column(Text, nullable=True)                      # the resolved task from the supervisor plan
     response = Column(Text, nullable=True)                  # the agent's reply
     outcome = Column(String, nullable=False)                # success | failed | cancelled
 
-    tool_calls = relationship("EpisodeToolCall", back_populates="episode",
-                              order_by="EpisodeToolCall.id", cascade="all, delete-orphan")
+    turn = relationship("Turn", back_populates="steps")
+    tool_calls = relationship("StepToolCall", back_populates="step",
+                              order_by="StepToolCall.id", cascade="all, delete-orphan")
 
 
-class EpisodeToolCall(Base):
-    """One tool call made during an episode, recorded the same way for every tool."""
-    __tablename__ = "episode_tool_calls"
+class StepToolCall(Base):
+    """One tool call made during a step, recorded the same way for every tool."""
+    __tablename__ = "step_tool_calls"
 
     id = Column(Integer, primary_key=True, index=True)
-    episode_id = Column(Integer, ForeignKey("episodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    step_id = Column(Integer, ForeignKey("turn_steps.id", ondelete="CASCADE"), nullable=False, index=True)
     tool_name = Column(String, nullable=False, index=True)
     args = Column(JSON, nullable=False, default=dict)
     result = Column(Text, nullable=True)                    # truncated
     status = Column(String, nullable=False)                 # ok | error | refused | declined
 
-    episode = relationship("Episode", back_populates="tool_calls")
+    step = relationship("TurnStep", back_populates="tool_calls")
+
+
+class Episode(Base):
+    """
+    One event, built from one or more turns by the episode builder
+    (memory/episodic.py), in Observation -> Action -> Outcome form.
+    """
+    __tablename__ = "episodes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    started_at = Column(DateTime, nullable=False, index=True)   # first turn's time
+    ended_at = Column(DateTime, nullable=False)                 # last turn's time
+    speaker_id = Column(String, nullable=True, index=True)
+    observation = Column(Text, nullable=False)                  # what the user wanted, the situation
+    action = Column(Text, nullable=False)                       # what Karen did, problems and retries included
+    outcome = Column(Text, nullable=False)                      # how it ended
+    status = Column(String, nullable=False)                     # success | failed | cancelled | partial | no_action
+    context = Column(JSON, nullable=False, default=dict)        # {"agents", "tools", "people"}
+    tags = Column(JSON, nullable=False, default=list)
+    importance_score = Column(Float, nullable=False, default=0.5)
+    parent_episode_id = Column(Integer, ForeignKey("episodes.id"), nullable=True)   # an earlier episode this continues
+    created_at = Column(DateTime, nullable=False, default=datetime.now)
+
+    turns = relationship("Turn", order_by="Turn.id")

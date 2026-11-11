@@ -42,7 +42,7 @@ llm:
   # Thinking per kind of call (true/false). One hybrid model serves both modes;
   # the profile sends the switch (qwen3: chat_template_kwargs.enable_thinking)
   # on every request. Off is fast and still does tool calls. Unlisted roles use `default`. Roles: router,
-  # supervisor, conversation, agent (reminder, email, music,
+  # supervisor, conversation, episodes, agent (reminder, email, music,
   # system, terminal), research. The thinking length cap is llama-server's
   # --reasoning-budget, set in llm-server's models.yaml.
   thinking:

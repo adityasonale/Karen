@@ -1,24 +1,26 @@
 """
 Memory: the one object the rest of Karen uses to remember and recall.
 
-Agents call these methods and never see the deque, the episodes table or how
-events are built:
+Agents call these methods and never see the deque, the turn log or how
+episodes are built:
 
     memory.recent(k)                         -> str   router (k=1), supervisor (k=3)
     memory.recall(query)                     -> str   conversation's memory section
-    memory.remember(query, response, route)          end of every turn
-    memory.record_step(...)                          supervisor, after each action step
+    memory.step(...)                         -> dict  supervisor, after each action step
+    memory.remember(query, response, ...)            end of every turn (store_memory)
     memory.clear_session()
 
-Write path: remember() appends to short-term memory. record_step() turns an
-action step into an episode (memory/episodic.py) and hands the write to the
-executor, so the reply is never held up by it.
+Write path: step() captures an action step as plain data, which the
+supervisor keeps in graph state. remember() appends the exchange to
+short-term memory and hands the turn, with its steps, to the executor for the
+turn log (memory/turns.py), so the reply is never held up by the write.
+Episodes are built from the turn log later (memory/episodic.py).
 """
 from typing import Protocol
 
-from .episodic import EpisodicStore, outcome, tool_calls_from_messages
 from .formatting import recall_block, recent_for_routing
 from .short_term import ShortTermMemory
+from .turns import TurnLog, step
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -33,17 +35,17 @@ class Memory:
     def __init__(
         self,
         executor: Executor,
-        episodic: EpisodicStore | None = None,
+        turns: TurnLog | None = None,
         *,
         short_term_size: int = 3,
         recent_episodes: int = 5,
     ):
         """
-        - executor: runs episode writes off the hot path (ThreadWorker)
-        - recent_episodes: how many of the latest episodes the conversation prompt sees
+        - executor: runs turn-log writes off the hot path (ThreadWorker)
+        - recent_episodes: how many of the latest action steps the conversation prompt sees
         """
         self._executor = executor
-        self._episodic = episodic or EpisodicStore()
+        self._turns = turns or TurnLog()
         self._short_term = ShortTermMemory(short_term_size)
         self._short_term_size = short_term_size
         self._recent_episodes = recent_episodes
@@ -55,9 +57,9 @@ class Memory:
         return recent_for_routing(self._short_term.last(k))
 
     def recall(self, query: str) -> str:
-        """Recent actions (episodes) and recent exchanges, as the conversation prompt's memory section."""
+        """Recent actions (action steps) and recent exchanges, as the conversation prompt's memory section."""
         try:
-            episodes = self._episodic.recent(self._recent_episodes)
+            episodes = self._turns.recent_steps(self._recent_episodes)
         except Exception as e:
             # Memory is an enhancement: a failed lookup must not fail the turn.
             logger.warning("Episodic memory lookup failed: %s", e)
@@ -66,28 +68,28 @@ class Memory:
 
     # ── write ───────────────────────────────────────────────────────────
 
-    def remember(self, query: str, response: str, route: str = "conversation") -> None:
+    def step(self, agent: str, task: str | None, messages: list, response: str | None) -> dict:
+        """One finished action step as plain data (agent = the route that ran it); goes into remember()."""
+        return step(agent, task, messages, response)
+
+    def remember(self, query: str, response: str, route: str = "conversation", steps: list[dict] = (),
+                 speaker_id: str | None = None, thread_id: str | None = None) -> None:
         if not response:
             return
         self._short_term.add(query, response)
-
-    def record_step(self, agent: str, task: str, messages: list, response: str,
-                    speaker_id: str | None, thread_id: str | None) -> None:
-        """Log one finished action step as an episode (agent = the route that ran it)."""
-        tool_calls = tool_calls_from_messages(messages)
         self._executor.dispatch(
-            self._store_episode,
-            agent=agent, request=task, response=response, outcome=outcome(tool_calls),
-            tool_calls=tool_calls, speaker_id=speaker_id, thread_id=thread_id,
+            self._store_turn,
+            route=route, query=query, response=response, steps=list(steps),
+            speaker_id=speaker_id, thread_id=thread_id,
         )
 
-    def _store_episode(self, **episode) -> None:
+    def _store_turn(self, **turn) -> None:
         """Runs on the executor."""
         try:
-            self._episodic.add(**episode)
+            self._turns.add(**turn)
         except Exception as e:
             # Memory is an enhancement: a failed write must not fail the turn.
-            logger.error("Episodic memory save failed: %s", e, exc_info=True)
+            logger.error("Turn log save failed: %s", e, exc_info=True)
 
     def clear_session(self) -> None:
         self._short_term.clear()

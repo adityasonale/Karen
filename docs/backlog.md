@@ -38,22 +38,28 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
 ## New features
 
 - **Episodic memory, read path verified live.** The conversation prompt now gets the 5 latest
-  episodes, but no run against Qwen3.5-9B yet. Replay the 2026-11-10 transcript ("what was the last
+  action steps, but no run against Qwen3.5-9B yet. Replay the 2026-11-10 transcript ("what was the last
   thing I asked you to do?", "and then?") and check the answers. Still open: topic search
   ("did my email to Aditya go?", e.g. SQLite FTS5), and episodes for the supervisor's planning.
 - **Episodic memory, scope.** Every action step is recorded, read-only ones (time, battery) too;
   the read path decides what to show. Filtering by `speaker_id` for family and guests is not done.
-- **Episodic memory, task episodes + reflection (design to discuss).** Today one task spread over
-  several turns (email fails on auth → "give it another try" → sent) is two unrelated rows, with no
-  lesson. Keep the step rows as the raw log; when a task finishes, an LLM reads its rows plus the
-  chat turns and writes one task episode as JSON (context, actions, outcome, lesson). The outcome
-  is copied from the rows, never generated. Open: how to detect a task's end and whether a turn
-  continues it (segmentation is an open research question), running reflection only on failed or
-  user-corrected tasks, a user-correction signal ("that's wrong"), and lessons feeding procedural memory.
+- **Episode builder, prompt checked on Qwen3.5-9B.** `python scripts.py build-episodes --dry-run`
+  over real turns; check grouping (a retry joins its task), skips, and that failures are reported.
+  The builder sees whole batches, so running it mid-conversation splits an event in two (the second
+  half links back through `continues`).
+- **Episode builder in the background.** Run it without the script, e.g. a periodic Celery task.
+  Waiting for an idle gap is ruled out (an assistant is never idle for long); open: how often, and
+  how to avoid cutting an event that's still going.
+- **Recall from episodes.** The conversation prompt still shows action steps; switch it to episodes,
+  then add the article's scoring (embedding of observation/action/outcome, recency with a 24 h
+  half-life, importance, access count; weights 0.4/0.2/0.2/0.1/0.1), which adds `embedding`,
+  `access_count` and `last_accessed` to `episodes`.
+- **Episode compression.** From the article: summarise or merge old, rarely recalled, low-importance
+  episodes (after 30 days). Also open: a lesson field, and lessons feeding procedural memory.
 - **Conversation extraction (after the episodic read path).** Nothing said in conversation is kept
-  beyond the 10-turn window. Add one background LLM step per conversation turn that outputs zero or
-  more items tagged `fact` → semantic, `preference` → procedural, `event` → an `episodes` row with
-  agent `conversation` and no tool calls. Rules the old extractor lacked: never store questions
+  beyond the 10-turn window except as episodes. Add one background LLM step per conversation turn
+  that outputs zero or more items tagged `fact` → semantic, `preference` → procedural (events are
+  covered by the episode builder). Rules the old extractor lacked: never store questions
   about memory or Karen's own claims, never store a request as a fact, update instead of duplicate.
 - **Semantic memory, rebuilt.** The old fact extraction was removed with the Qdrant stores (it filed
   events and duplicates as facts). Rebuild with update/merge instead of append, timestamps and

@@ -27,7 +27,9 @@ class GraphState(TypedDict, total=False):
     original_query: str       # the full user request, preserved while per-agent
                               # sub-tasks temporarily overwrite `query` during the loop
     step_task: str            # the current step's task as planned, before earlier
-                              # output is prepended; episodic memory records it
+                              # output is prepended; the turn log records it
+    steps: List[dict]         # this turn's finished action steps (memory.step),
+                              # written with the turn by store_memory
 
     untrusted_context: bool   # True if any agent result so far came from an
                               # untrusted source (e.g. web research)

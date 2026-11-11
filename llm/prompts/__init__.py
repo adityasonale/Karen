@@ -8,6 +8,8 @@ from ._shared import (
     karenRouter,
     karenSupervisorSystem,
     karenSupervisor,
+    karenEpisodesSystem,
+    karenEpisodes,
 )
 
 # (system_prompt, reply_rules, user_conversation_template, user_context_template, address_rules, term_of_address)
@@ -21,7 +23,7 @@ PERSONALITY_TEMPLATES: dict = {
 class KarenPrompts:
     """
     Builds the (system, user) message pair for every non-agent LLM call:
-    router, supervisor, conversation and memory extraction. ReAct agents keep
+    router, supervisor, conversation and the episode builder. ReAct agents keep
     their own system prompts in _shared.py.
 
     Prompts live here, in Karen — llm-server is prompt-agnostic and only sees
@@ -85,6 +87,9 @@ class KarenPrompts:
 
     def supervisor(self, query: str, agents: str, memory: str = "") -> tuple[str, str]:
         return karenSupervisorSystem.format(agents=agents), karenSupervisor.format(query=query, memory=memory)
+
+    def episodes(self, turns: str, earlier: str) -> tuple[str, str]:
+        return karenEpisodesSystem.format(), karenEpisodes.format(turns=turns, earlier=earlier)
 
 
 _default_prompts = KarenPrompts()
