@@ -93,3 +93,8 @@ Open work: `docs/backlog.md`.
   reminders; `GET /reminders?fired_since=` catches a client up. Delivery is `config.yaml:
   reminders.channels` (discord, speak, events) instead of the mode in Redis, so `api` mode no longer
   drops reminders. Discord reminders always go to the webhook channel, not the last chat channel.
+- **2026-11-12: model calls through the gateway.** `llm.base_url` now points at the LiteLLM gateway
+  (`~/projects/gateway`, :4000) instead of llm-server directly; `LLM_SERVER_API_KEY` holds Karen's
+  gateway key. The ecosystem launcher starts the gateway after llm-server.
+- **2026-11-12: separate benchmark key.** `bench_routing.py` defaults to `BENCH_API_KEY` (gateway key
+  `bench`, no limit), so benchmark bursts don't count against Karen's 60 rpm limit.

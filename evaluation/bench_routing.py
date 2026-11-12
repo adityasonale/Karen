@@ -23,7 +23,8 @@ Results are saved next to this script, in evaluation/results/ (gitignored).
 
 Restart llama-server before each run so both start with a cold cache (the
 first turn is reported separately anyway). By default requests go through
-llm-server (config.yaml llm.base_url + LLM_SERVER_API_KEY), like Karen's own.
+the gateway (config.yaml llm.base_url) with BENCH_API_KEY, falling back to
+LLM_SERVER_API_KEY.
 --base-url http://127.0.0.1:<port>/v1 talks to a llama-server directly.
 
 What it leaves out: the ReAct agents' own calls (their prompts are the same in
@@ -271,7 +272,8 @@ def main() -> None:
     ap.add_argument("--label", help="name for this run, e.g. main or branch")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--base-url", default=LLM_CONFIG["base_url"])
-    ap.add_argument("--api-key", default=LLM_SERVER_API_KEY)
+    # Its own gateway key (no rate limit), so benchmark bursts don't count against Karen's.
+    ap.add_argument("--api-key", default=os.getenv("BENCH_API_KEY") or LLM_SERVER_API_KEY)
     ap.add_argument("--model", default=LLM_CONFIG["model"])
     ap.add_argument("--profile", help="prompt profile to use (default: config.yaml llm.prompt_profile)")
     ap.add_argument("--dataset", default=str(DATASET))

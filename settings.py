@@ -51,9 +51,9 @@ GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 # LLM Config #
 ##############
 
-# All LLM calls go to llm-server's OpenAI-compatible endpoint (see llm/client.py).
+# All LLM calls go to the gateway's OpenAI-compatible endpoint (see llm/client.py).
 # LLM_SERVER_URL overrides llm.base_url (e.g. in docker-compose); the API key is
-# one of llm-server's API_KEYS and lives only in .env.
+# Karen's virtual key from the gateway and lives only in .env.
 LLM_CONFIG = dict(cfg["llm"])
 LLM_CONFIG["base_url"] = os.getenv("LLM_SERVER_URL", LLM_CONFIG["base_url"])
 LLM_SERVER_API_KEY = os.getenv("LLM_SERVER_API_KEY")

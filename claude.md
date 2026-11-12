@@ -88,7 +88,7 @@ This file holds only instructions and rules.
 
 **Config, secrets, logging**
 - Read config only through `settings.CONFIG`. Machine paths go in `config.local.yaml`, never `config.yaml`.
-- Secrets live only in `.env` (`LLM_SERVER_API_KEY`, `VERONICA_API_KEY`, `KAREN_SERVER_ACCESS_KEY`),
+- Secrets live only in `.env` (`LLM_SERVER_API_KEY`, `BENCH_API_KEY`, `VERONICA_API_KEY`, `KAREN_SERVER_ACCESS_KEY`),
   never in `config.yaml`. The API never returns raw exception text.
 - Use `get_logger(__name__)`; no `print()`.
 
@@ -96,7 +96,8 @@ This file holds only instructions and rules.
 - Install into `karen_venv` (Python 3.10) from `requirements.txt`; Docker uses
   `requirements.docker.txt`. Keep torch/torchvision/torchaudio on matching cu121 builds, and don't
   unpin `datasets` (see `docs/backlog.md`).
-- llm-server runs on port **8100** (Karen's API mode uses 8000). Karen's Redis is **6380**, not 6379.
+- Model calls go through the gateway on port **4000** (LiteLLM, `~/projects/gateway`), which forwards
+  to llm-server on **8100**. Karen's API mode uses 8000. Karen's Redis is **6380**, not 6379.
 - Qdrant runs as a server (`docker compose up -d qdrant`, port **6333**, `config.yaml: qdrant.url`).
   Start it before Karen; never open it in file mode (`QdrantClient(path=...)`).
 - There are no migrations: a schema change means deleting `data/karen.db`. Say so before doing it.

@@ -29,7 +29,7 @@ def create_chat_model(role: str = "agent", **overrides) -> ChatOpenAI:
     """
     if not LLM_SERVER_API_KEY:
         raise RuntimeError(
-            "LLM_SERVER_API_KEY is not set — add one of llm-server's API_KEYS to Karen's .env."
+            "LLM_SERVER_API_KEY is not set — add Karen's gateway key to Karen's .env."
         )
 
     kwargs = {
