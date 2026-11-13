@@ -1,6 +1,6 @@
 from background_worker.worker import celery
 from celery import shared_task
-from settings import REMINDER_CHANNELS
+from settings import EPISODES, REMINDER_CHANNELS
 from background_worker.system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
 from utils.logger import get_logger
 
@@ -87,6 +87,25 @@ def fire_reminder(self, reminder_id: int):
         raise self.retry(exc=e, countdown=60)
     finally:
         db.close()
+
+@celery.task
+def build_episodes():
+    """
+    Beat runs this every episodes.build_every_minutes: one LLM call over the
+    oldest unprocessed turns, cut at a pause of episodes.gap_minutes (memory/episodic.py).
+    Runs on the memory worker (queue `memory`), never the reminder worker; one
+    batch per run keeps each run to one LLM call.
+    """
+    from datetime import timedelta
+    from database.database import init_db
+    from memory.episodic import EpisodeBuilder
+
+    init_db()
+    episodes = EpisodeBuilder().run(gap=timedelta(minutes=EPISODES["gap_minutes"]), max_batches=1)
+    if episodes:
+        logger.info("Built %d episode(s) from turns %s", len(episodes),
+                    [i for e in episodes for i in e["turn_ids"]])
+
 
 @shared_task
 def collect_cpu_metrics():

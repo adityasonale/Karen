@@ -34,6 +34,11 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   an unused legacy field.
 - **ragas shim.** Remove `evaluation/__init__.py`'s `ChatVertexAI` stub once ragas stops importing
   `langchain_community.chat_models.vertexai`.
+- **Email agent loses the draft on an edit request.** At the send confirmation, "add a few things
+  from your side" is read as a decline (`cancelled`), and the draft isn't kept, so the next turn's
+  email step says it can't see one. On "create the draft again" the recipient became "your owner"
+  instead of the address used earlier. Only re-typing the whole request worked (2026-11-13 log,
+  turns 13–19). Related to the interrupt hijack above.
 
 ## New features
 
@@ -45,11 +50,8 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   the read path decides what to show. Filtering by `speaker_id` for family and guests is not done.
 - **Episode builder, prompt checked on Qwen3.5-9B.** `python scripts.py build-episodes --dry-run`
   over real turns; check grouping (a retry joins its task), skips, and that failures are reported.
-  The builder sees whole batches, so running it mid-conversation splits an event in two (the second
-  half links back through `continues`).
-- **Episode builder in the background.** Run it without the script, e.g. a periodic Celery task.
-  Waiting for an idle gap is ruled out (an assistant is never idle for long); open: how often, and
-  how to avoid cutting an event that's still going.
+  Check live that the gap rule keeps a back-and-forth in one episode, that importance varies now
+  the example no longer says 0.5, and that `people` lists a message's recipient.
 - **Recall from episodes.** The conversation prompt still shows action steps; switch it to episodes,
   then add the article's scoring (embedding of observation/action/outcome, recency with a 24 h
   half-life, importance, access count; weights 0.4/0.2/0.2/0.1/0.1), which adds `embedding`,
@@ -77,6 +79,10 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
 - **Terminal agent phase 2.** Separate high-risk tools that need approval: run tests, start/stop
   services.
 - **Continuous inbox monitoring.** A background poller plus cache, not a graph node.
+- **System monitoring on a schedule.** The CPU/memory/network/battery/process tasks in
+  `background_worker/tasks.py` were never run (beat wasn't started) and were taken off the beat
+  schedule when beat came on for episodes: they return `HealthIssue` dataclasses the JSON result
+  serializer can't encode, and nothing acts on an issue. Make them JSON-safe and notify, then reschedule.
 - **Single agent loop** (agreed target). Reads every tool and its labels from `ToolRegistry`; its
   policy node is `gate_node`'s logic; `ToolSpec.group` picks tools per turn.
 - **llm-server** (separate repo): log prompt tokens, cached tokens and prompt time per call,

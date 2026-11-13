@@ -57,7 +57,12 @@ def tool_calls_from_messages(messages: list) -> list[dict]:
 
 
 def outcome(tool_calls: list[dict]) -> str:
-    """failed if any call failed or was refused, cancelled if the user declined one, else success."""
+    """
+    no_action if the step made no tool call (the agent only replied), failed if
+    any call failed or was refused, cancelled if the user declined one, else success.
+    """
+    if not tool_calls:
+        return "no_action"
     statuses = {call["status"] for call in tool_calls}
     if statuses & {"error", "refused"}:
         return "failed"

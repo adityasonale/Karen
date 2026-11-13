@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from celery import Celery
 from celery.schedules import crontab
-from settings import CELERY_BACKEND_URL, CELERY_BROKER_URL, CELERY_TIMEZONE
+from settings import CELERY_BACKEND_URL, CELERY_BROKER_URL, CELERY_TIMEZONE, EPISODES
 
 celery = Celery(
     "background_worker",
@@ -27,26 +27,18 @@ celery.conf.update(
 )
 
 celery.conf.beat_schedule_filename = str(os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime", "beat","celerybeat-schedule"))
+# The folder is gitignored, so a fresh checkout (the Docker build) doesn't have it.
+os.makedirs(os.path.dirname(celery.conf.beat_schedule_filename), exist_ok=True)
+
+# The episode builder has its own queue and worker, so reminders on the default
+# queue never wait behind an LLM call. Exactly one beat may run: a celery-beat
+# process on Windows (-B doesn't work there), -B on the memory worker in Docker. The system-monitoring tasks in tasks.py are
+# not scheduled (see docs/backlog.md).
+celery.conf.task_routes = {"background_worker.tasks.build_episodes": {"queue": "memory"}}
 
 celery.conf.beat_schedule = {
-    "cpu-monitor": {
-        "task": "background_worker.tasks.collect_cpu_metrics",
-        "schedule": 10.0,
-    },
-    "memory-monitor": {
-        "task": "background_worker.tasks.collect_memory_metrics",
-        "schedule": 10.0,
-    },
-    "network-monitor": {
-        "task": "background_worker.tasks.collect_network_metrics",
-        "schedule": 10.0,
-    },
-    "process-monitor": {
-        "task": "background_worker.tasks.collect_process_metrics",
-        "schedule": 30.0,
-    },
-    "battery-monitor": {
-        "task": "background_worker.tasks.collect_battery_metrics",
-        "schedule": 60.0,
+    "build-episodes": {
+        "task": "background_worker.tasks.build_episodes",
+        "schedule": EPISODES["build_every_minutes"] * 60.0,
     },
 }

@@ -11,10 +11,12 @@ episodes and write the text fields, and saves them. What the log already
 knows is never left to the LLM: the status comes from the steps' outcomes,
 agents and tools from the steps, times and speaker from the turns.
 
-Run by hand for now: `python scripts.py build-episodes [--dry-run]`.
+Run in the background by Celery beat (background_worker/tasks.py: build_episodes),
+one batch per tick, cut at a pause so an event isn't split while it's going on
+(settled()); by hand: `python scripts.py build-episodes [--dry-run]`.
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from utils import strip_code_fences
 from utils.logger import get_logger
@@ -59,13 +61,28 @@ def status(turns: list) -> str:
     """
     From the steps, never the LLM: the outcome of the last turn that ran an
     action (a failure that was retried and then worked is a success), partial
-    if that turn's steps disagree, no_action if no turn ran one.
+    if that turn's steps disagree, no_action if no turn ran one. A step that
+    made no tool call (the agent only replied) is not an action.
     """
-    acted = [t for t in turns if t.steps]
-    if not acted:
+    def acted(turn) -> set[str]:
+        return {s.outcome for s in turn.steps if s.outcome != "no_action"}
+
+    last = next((acted(t) for t in reversed(turns) if acted(t)), None)
+    if not last:
         return "no_action"
-    outcomes = {s.outcome for s in acted[-1].steps}
-    return outcomes.pop() if len(outcomes) == 1 else "partial"
+    return last.pop() if len(last) == 1 else "partial"
+
+
+def settled(turns: list, next_ts: datetime | None, now: datetime, gap: timedelta, full: bool) -> list:
+    """
+    The batch cut at its last pause: the turns up to the last one followed by at
+    least `gap` of quiet (until the next turn, or until now for the newest), so a
+    stretch of back-and-forth, maybe still going on, is never split. A full batch
+    with no pause is taken whole; its event carries on in the next batch.
+    """
+    after = [t.ts for t in turns[1:]] + [next_ts or now]
+    end = max((i + 1 for i, (t, a) in enumerate(zip(turns, after)) if a - t.ts >= gap), default=0)
+    return turns if end == 0 and full else turns[:end]
 
 
 def _strings(value) -> list[str]:
@@ -109,7 +126,7 @@ def parse(raw: str, turns: list, earlier_ids: set[int]) -> tuple[list[dict], set
         claimed.update(ids)
         its_turns = sorted((by_id[i] for i in ids), key=lambda t: t.id)
         steps = [s for t in its_turns for s in t.steps]
-        speakers = {t.speaker_id for t in its_turns}
+        speakers = {t.speaker_id for t in its_turns if t.speaker_id}   # Karen's own turns have none
         continues = item.get("continues")
         episodes.append({
             "turn_ids": [t.id for t in its_turns],
@@ -149,19 +166,26 @@ class EpisodeBuilder:
         self._session_factory = session_factory
         self._complete = complete
 
-    def run(self, dry_run: bool = False) -> list[dict]:
+    def run(self, dry_run: bool = False, gap: timedelta | None = None,
+            max_batches: int | None = None) -> list[dict]:
         """
-        Build episodes from every unprocessed turn, a batch at a time. Returns
-        the episodes made. A dry run does one batch and saves nothing.
+        Build episodes from unprocessed turns, a batch at a time. Returns the
+        episodes made. A dry run does one batch and saves nothing.
+
+        - gap: cut each batch at its last pause at least this long (settled()),
+          so an event still going on isn't split; None takes every turn
+        - max_batches: stop after this many LLM calls (None: until none are left)
         """
         made = []
+        batches = 0
         while True:
-            episodes, done = self._batch(save=not dry_run)
+            episodes, done = self._batch(save=not dry_run, gap=gap)
             made.extend(episodes)
-            if dry_run or not done:
+            batches += 1
+            if dry_run or not done or batches == max_batches:
                 return made
 
-    def _batch(self, save: bool) -> tuple[list[dict], int]:
+    def _batch(self, save: bool, gap: timedelta | None = None) -> tuple[list[dict], int]:
         """One LLM call over the oldest unprocessed turns. Returns (episodes, turns processed)."""
         from database.models import Episode, Turn
 
@@ -169,6 +193,9 @@ class EpisodeBuilder:
         try:
             turns = (db.query(Turn).filter(Turn.processed.is_(False))
                      .order_by(Turn.id).limit(_BATCH).all())
+            if turns and gap is not None:
+                after = db.query(Turn.ts).filter(Turn.id > turns[-1].id).order_by(Turn.id).first()
+                turns = settled(turns, after[0] if after else None, datetime.now(), gap, len(turns) == _BATCH)
             if not turns:
                 return [], 0
             earlier = db.query(Episode).order_by(Episode.id.desc()).limit(_EARLIER).all()
@@ -184,6 +211,16 @@ class EpisodeBuilder:
                 logger.warning("Episode builder left turns %s unprocessed", left)
             if not save:
                 return episodes, 0
+
+            # Claim the turns first: if another run (the background task, or the
+            # script) processed any of them meanwhile, save nothing.
+            claim = [i for e in episodes for i in e["turn_ids"]] + list(skipped)
+            taken = (db.query(Turn).filter(Turn.id.in_(claim), Turn.processed.is_(False))
+                     .update({Turn.processed: True}, synchronize_session=False))
+            if taken != len(claim):
+                db.rollback()
+                logger.warning("Episode builder: turns %s were processed by another run; batch dropped", claim)
+                return [], 0
 
             by_id = {t.id: t for t in turns}
             for e in episodes:

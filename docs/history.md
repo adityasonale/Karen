@@ -98,3 +98,14 @@ Open work: `docs/backlog.md`.
   gateway key. The ecosystem launcher starts the gateway after llm-server.
 - **2026-11-12: separate benchmark key.** `bench_routing.py` defaults to `BENCH_API_KEY` (gateway key
   `bench`, no limit), so benchmark bursts don't count against Karen's 60 rpm limit.
+- **2026-11-13: episodes built in the background.** A separate Celery worker (`memory-worker`, queue
+  `memory`) builds episodes every 15 min, one LLM call per run (`config.yaml: episodes`). Its own worker because a hung
+  LLM call (300 s timeout, 2 retries) would otherwise hold up reminders on the solo-pool worker.
+  Beat is its own `celery-beat` process on Windows (`-B` isn't supported there), `-B` in Docker.
+  A run claims its turns before saving, so the task and the script can't make duplicates.
+  Monitoring left the beat schedule.
+- **2026-11-13: episodes cut at pauses; truer status.** A batch now ends at its last pause of at least
+  `episodes.gap_minutes` (5), so a back-and-forth stays one episode; a minimum age cut today's email
+  exchange into three. A step with no tool call is `no_action` and doesn't count as an action, Karen's
+  own turns no longer blank an episode's speaker, and Veronica's `{"error"}` results now arrive as
+  failed calls. Builder prompt: no 0.5 to copy for importance; recipients count as people.

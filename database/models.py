@@ -48,7 +48,7 @@ class TurnStep(Base):
     agent = Column(String, nullable=False, index=True)      # the route that ran, e.g. "email"
     task = Column(Text, nullable=True)                      # the resolved task from the supervisor plan
     response = Column(Text, nullable=True)                  # the agent's reply
-    outcome = Column(String, nullable=False)                # success | failed | cancelled
+    outcome = Column(String, nullable=False)                # success | failed | cancelled | no_action
 
     turn = relationship("Turn", back_populates="steps")
     tool_calls = relationship("StepToolCall", back_populates="step",

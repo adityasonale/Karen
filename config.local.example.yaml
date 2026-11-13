@@ -39,6 +39,12 @@ profiles:
 #   - name: celery-worker             # fires reminders; no port, so it's always started
 #     cwd: D:/Projects/Karen
 #     command: [D:/Projects/Karen/karen_venv/Scripts/celery.exe, -A, background_worker.worker, worker, --pool=solo, -l, info]
+#   - name: memory-worker             # builds episodes (queue memory)
+#     cwd: D:/Projects/Karen
+#     command: [D:/Projects/Karen/karen_venv/Scripts/celery.exe, -A, background_worker.worker, worker, -Q, memory, -n, memory@%h, --pool=solo, -l, info]
+#   - name: celery-beat               # schedules the episode build; own process (-B fails on Windows)
+#     cwd: D:/Projects/Karen
+#     command: [D:/Projects/Karen/karen_venv/Scripts/celery.exe, -A, background_worker.worker, beat, -l, info]
 #   - name: llm-server
 #     cwd: D:/Projects/llm-server
 #     command: [python, -m, uvicorn, main:app, --port, "8100"]

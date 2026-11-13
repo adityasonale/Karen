@@ -138,7 +138,8 @@ For each episode write:
 - "observation": what the user wanted and the situation, in one or two sentences
 - "action": what Karen did, in order, including errors, refusals and retries
 - "outcome": how it ended, in one sentence
-- "people": names of people involved, other than the user and Karen
+- "people": people involved other than the user and Karen, including anyone a
+  message went to (their name, or their address if no name is given)
 - "tags": one to five short lowercase keywords
 - "importance": 0.2 for a quick lookup, 0.5 for a normal task, 0.8 for something
   personal, or for something sent, paid, deleted or scheduled
@@ -154,7 +155,7 @@ Rules:
 
 Return only a JSON object:
 {{"episodes": [{{"turns": [1, 2], "continues": null, "observation": "...", "action": "...",
-"outcome": "...", "people": [], "tags": [], "importance": 0.5}}], "skip": [3]}}
+"outcome": "...", "people": [], "tags": [], "importance": <0.2, 0.5 or 0.8>}}], "skip": [3]}}
 """.strip()
 
 karenEpisodes = """

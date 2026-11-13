@@ -98,6 +98,13 @@ CELERY_TIMEZONE = cfg["celery"]["timezone"]
 # How a fired reminder reaches you, whatever --mode Karen runs in (config.yaml: reminders).
 REMINDER_CHANNELS = cfg.get("reminders", {}).get("channels", ["discord", "speak", "events"])
 
+############
+# Episodes #
+############
+
+# The background episode builder (config.yaml: episodes): how often, and how old a turn must be.
+EPISODES = cfg["episodes"]
+
 ##################
 # Voice Settings #
 ##################

@@ -129,6 +129,14 @@ speak: false
 reminders:
   channels: [discord, speak, events]
 
+# Episode builder (memory/episodic.py), run by Celery beat in the memory worker
+# (background_worker/tasks.py: build_episodes). Each run makes one LLM call over
+# the oldest new turns, cut at the last pause of at least gap_minutes, so an
+# event still going on (a run of back-and-forth) isn't split in two.
+episodes:
+  build_every_minutes: 15
+  gap_minutes: 5
+
 input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 
 # TerminalAgent (tools/terminal_tools.py): read-only, allowlisted commands, no shell.
