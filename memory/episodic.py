@@ -19,6 +19,8 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+import numpy as np
+
 from utils import strip_code_fences
 from utils.logger import get_logger
 
@@ -161,24 +163,58 @@ class RecalledEpisode:
     status: str
 
 
+def _embedding_text(e) -> str:
+    return f"{e.observation} {e.action} {e.outcome}"
+
+
+def _cosine(a, b) -> float:
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    norm = np.linalg.norm(a) * np.linalg.norm(b)
+    return float(a @ b / norm) if norm else 0.0
+
+
 class EpisodeLog:
     """Reads episodes from data/karen.db for recall."""
 
-    def __init__(self, session_factory=None):
+    def __init__(self, session_factory=None, embed=None):
+        """
+        - embed(text) -> vector: Karen's embedding model (the one documents use).
+          Without it, recall is by recency only.
+        """
         if session_factory is None:
             from database.database import SessionLocal
             session_factory = SessionLocal
         self._session_factory = session_factory
+        self._embed = embed
 
-    def recent(self, k: int) -> list[RecalledEpisode]:
-        """The k latest episodes (by when they ended), oldest first."""
+    def recall(self, query: str, recent: int, similar: int, threshold: float) -> list[RecalledEpisode]:
+        """
+        The `recent` latest episodes (by when they ended), which answer "what
+        did I ask last?" and "and then?", plus up to `similar` older ones most
+        like the query (cosine >= threshold). Oldest first.
+
+        Embeddings are made here, the first time an episode is a candidate,
+        and saved: the episode builder runs in the memory worker, which
+        doesn't load the embedding model (it would take a second copy on the GPU).
+        """
         from database.models import Episode
 
         db = self._session_factory()
         try:
-            rows = db.query(Episode).order_by(Episode.ended_at.desc(), Episode.id.desc()).limit(k).all()
+            rows = db.query(Episode).order_by(Episode.ended_at.desc(), Episode.id.desc()).all()
+            chosen, older = rows[:recent], rows[recent:]
+            if self._embed and similar and older and query.strip():
+                missing = [e for e in older if e.embedding is None]
+                for e in missing:
+                    e.embedding = [float(x) for x in self._embed(_embedding_text(e))]
+                if missing:
+                    db.commit()
+                q = self._embed(query)
+                scored = sorted(((_cosine(q, e.embedding), e.id, e) for e in older), reverse=True)
+                chosen += [e for score, _, e in scored[:similar] if score >= threshold]
+            chosen.sort(key=lambda e: (e.ended_at, e.id))
             return [RecalledEpisode(e.started_at, e.ended_at, e.observation, e.action, e.outcome, e.status)
-                    for e in reversed(rows)]
+                    for e in chosen]
         finally:
             db.close()
 

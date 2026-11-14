@@ -222,7 +222,8 @@ turn log later, by `python scripts.py build-episodes` (`memory/episodic.py`).
 
 **Flow (inside `store_node`):**
 ```
-Read side (ConversationAgent → Memory.recall): the 5 latest episodes as one line each (time, status,
+Read side (ConversationAgent → Memory.recall): the 3 latest episodes plus up to 3 older ones similar
+to the query (MiniLM cosine >= 0.3, embeddings made and stored at recall), one line each (time, status,
 observation, what Karen did, outcome), then the action steps of turns not built into an episode yet
 (time, agent, task, outcome, tools), then the recent conversation (memory/formatting.py: recall_block).
 

@@ -113,3 +113,8 @@ Open work: `docs/backlog.md`.
   episodes (observation, what Karen did, outcome, status), then the action steps of turns not built
   into an episode yet, then the recent conversation. Before, it showed the 5 latest raw steps, so one
   multi-turn event filled every slot and pushed older ones out.
+- **2026-11-15: episodes recalled by similarity.** Recall shows the 3 latest episodes (for "what did
+  I ask last?") plus up to 3 older ones whose MiniLM embedding is at least 0.3 cosine-similar to the
+  message, so "did my email to Aditya go?" finds it days later. Karen embeds an episode the first time
+  it's a candidate and stores it (`episodes.embedding`); the memory worker loads no model, which would
+  put a second copy on the GPU. Existing databases need `ALTER TABLE episodes ADD COLUMN embedding JSON`.

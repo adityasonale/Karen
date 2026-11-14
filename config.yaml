@@ -136,6 +136,12 @@ reminders:
 episodes:
   build_every_minutes: 15
   gap_minutes: 5
+  # Recall (memory/episodic.py: EpisodeLog.recall): the latest recall_recent
+  # episodes, plus up to recall_similar older ones whose embedding (MiniLM)
+  # is at least similarity_threshold cosine-similar to the message.
+  recall_recent: 3
+  recall_similar: 3
+  similarity_threshold: 0.3
 
 input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 

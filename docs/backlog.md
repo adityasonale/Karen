@@ -52,11 +52,11 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   over real turns; check grouping (a retry joins its task), skips, and that failures are reported.
   Check live that the gap rule keeps a back-and-forth in one episode, that importance varies now
   the example no longer says 0.5, and that `people` lists a message's recipient.
-- **Recall by relevance.** Recall shows the latest episodes; pick them by the article's scoring
-  instead (embedding of observation/action/outcome, recency with a 24 h half-life, importance,
-  access count; weights 0.4/0.2/0.2/0.1/0.1), which adds `embedding`, `access_count` and
-  `last_accessed` to `episodes`. Importance is 0.5 on every episode so far (the model doesn't vary
-  it); set it in code from the tools used, or drop it, before it gets a weight.
+- **Recall scoring, the rest.** Recall is the latest 3 episodes plus up to 3 older ones by cosine
+  similarity (>= 0.3, calibrated on 4 episodes and 6 questions; retune on more). Still open from the
+  article: weigh in importance and access count (adds `access_count`, `last_accessed`). Importance is
+  0.5 on every episode so far (the model doesn't vary it); set it in code from the tools used, or
+  drop it, before it gets a weight. Each recall loads every episode; fine for thousands.
 - **Episode compression.** From the article: summarise or merge old, rarely recalled, low-importance
   episodes (after 30 days). Also open: a lesson field, and lessons feeding procedural memory.
 - **Conversation extraction (after the episodic read path).** Nothing said in conversation is kept

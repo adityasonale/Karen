@@ -62,8 +62,8 @@ def _event(e: RecalledEpisode) -> str:
 def recall_block(recent: list[Exchange], episodes: list[RecalledEpisode] = (),
                  steps: list[RecalledStep] = ()) -> str:
     """
-    The memory section of the conversation prompt, oldest to newest: recent
-    events (episodes, across sessions), then the actions not in an episode yet
+    The memory section of the conversation prompt, oldest to newest: events
+    (the latest episodes plus older ones related to the query, across sessions), then the actions not in an episode yet
     (turns the episode builder hasn't reached), then the recent conversation,
     so the latest exchanges sit right above the query. Every line carries its
     date and time. Empty parts are left out.
@@ -71,7 +71,7 @@ def recall_block(recent: list[Exchange], episodes: list[RecalledEpisode] = (),
     parts = []
     if episodes:
         events = "\n".join(_event(e) for e in episodes)
-        parts.append(f"Recent events you were part of (oldest first):\n{events}")
+        parts.append(f"Events you were part of: the latest, and earlier ones related to this message (oldest first):\n{events}")
     actions = recent_actions(list(steps))
     if actions:
         heading = "Actions you carried out since then" if episodes else "Actions you recently carried out for the user"

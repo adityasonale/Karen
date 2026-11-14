@@ -11,7 +11,7 @@ from core.identity import ProfileDirectory
 from core.tools import ToolRegistry
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
-from settings import MINILM_CONFIG, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL
+from settings import MINILM_CONFIG, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL, EPISODES
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
 
@@ -45,10 +45,15 @@ class AppContainer:
         embedding_service = EmbeddingServices()
         embed_fn = embedding_service.get_embeddings
 
-        # Karen's memory layer (memory/): agents only ever see this object
+        # Karen's memory layer (memory/): agents only ever see this object.
+        # Episodes are matched to the query with the same embedding model.
         self.memory = Memory(
             executor=self.thread_worker,
+            embed=embed_fn,
             short_term_size=SHORT_TERM_MEM['short_term_mem_context_size'],
+            recent_episodes=EPISODES["recall_recent"],
+            similar_episodes=EPISODES["recall_similar"],
+            similarity_threshold=EPISODES["similarity_threshold"],
         )
 
         base_dir = config['document_paths']['base']

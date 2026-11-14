@@ -16,9 +16,9 @@ short-term memory and hands the turn, with its steps, to the executor for the
 turn log (memory/turns.py), so the reply is never held up by the write.
 Episodes are built from the turn log later (memory/episodic.py).
 
-Read path: recall() shows the latest episodes, then the action steps of turns
-not built into an episode yet (so what Karen just did is never missing), then
-the session's recent exchanges.
+Read path: recall() shows the latest episodes plus older ones similar to the
+query, then the action steps of turns not built into an episode yet (so what
+Karen just did is never missing), then the session's recent exchanges.
 """
 from typing import Protocol
 
@@ -43,21 +43,30 @@ class Memory:
         turns: TurnLog | None = None,
         episodes: EpisodeLog | None = None,
         *,
+        embed=None,
         short_term_size: int = 3,
-        recent_episodes: int = 5,
+        recent_episodes: int = 3,
+        similar_episodes: int = 3,
+        similarity_threshold: float = 0.3,
         recent_steps: int = 5,
     ):
         """
         - executor: runs turn-log writes off the hot path (ThreadWorker)
+        - embed(text) -> vector: the embedding model, to match episodes to the
+          query (without it, recall is by recency only)
         - recent_episodes: how many of the latest episodes the conversation prompt sees
+        - similar_episodes, similarity_threshold: up to this many older episodes
+          like the query, at or above this cosine similarity
         - recent_steps: how many action steps of not-yet-built turns it sees
         """
         self._executor = executor
         self._turns = turns or TurnLog()
-        self._episodes = episodes or EpisodeLog()
+        self._episodes = episodes or EpisodeLog(embed=embed)
         self._short_term = ShortTermMemory(short_term_size)
         self._short_term_size = short_term_size
         self._recent_episodes = recent_episodes
+        self._similar_episodes = similar_episodes
+        self._similarity_threshold = similarity_threshold
         self._recent_steps = recent_steps
 
     # ── read ────────────────────────────────────────────────────────────
@@ -67,9 +76,10 @@ class Memory:
         return recent_for_routing(self._short_term.last(k))
 
     def recall(self, query: str) -> str:
-        """Recent episodes, actions not in an episode yet, and recent exchanges: the conversation prompt's memory section."""
+        """Recent and related episodes, actions not in an episode yet, and recent exchanges: the conversation prompt's memory section."""
         try:
-            episodes = self._episodes.recent(self._recent_episodes)
+            episodes = self._episodes.recall(query, self._recent_episodes, self._similar_episodes,
+                                             self._similarity_threshold)
             steps = self._turns.recent_steps(self._recent_steps, unprocessed_only=True)
         except Exception as e:
             # Memory is an enhancement: a failed lookup must not fail the turn.
