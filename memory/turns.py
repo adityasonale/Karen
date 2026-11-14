@@ -124,14 +124,20 @@ class TurnLog:
         finally:
             db.close()
 
-    def recent_steps(self, k: int) -> list[RecalledStep]:
-        """The k most recent action steps, oldest first."""
+    def recent_steps(self, k: int, unprocessed_only: bool = False) -> list[RecalledStep]:
+        """
+        The k most recent action steps, oldest first. unprocessed_only: only
+        steps of turns the episode builder hasn't processed yet (the rest are
+        in episodes).
+        """
         from database.models import Turn, TurnStep
 
         db = self._session_factory()
         try:
-            rows = (db.query(TurnStep, Turn.ts).join(Turn)
-                    .order_by(Turn.ts.desc(), TurnStep.id.desc()).limit(k).all())
+            query = db.query(TurnStep, Turn.ts).join(Turn)
+            if unprocessed_only:
+                query = query.filter(Turn.processed.is_(False))
+            rows = query.order_by(Turn.ts.desc(), TurnStep.id.desc()).limit(k).all()
             return [
                 RecalledStep(
                     ts=ts, agent=s.agent, request=s.task, response=s.response, outcome=s.outcome,

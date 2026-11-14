@@ -7,6 +7,7 @@ conversation prompt sees "Assistant:".
 """
 from datetime import datetime
 
+from .episodic import RecalledEpisode
 from .turns import RecalledStep
 from .short_term import Exchange
 
@@ -52,17 +53,29 @@ def recent_actions(episodes: list[RecalledStep]) -> str:
     return "\n".join(_episode_line(e) for e in episodes)
 
 
-def recall_block(recent: list[Exchange], episodes: list[RecalledStep] = ()) -> str:
+def _event(e: RecalledEpisode) -> str:
+    """One episode as a line: when, how it ended, what was wanted, what Karen did, the outcome."""
+    return (f"[{e.started_at:%Y-%m-%d %H:%M} to {e.ended_at:%H:%M}] ({e.status}) {_one_line(e.observation, 300)} "
+            f"What you did: {_one_line(e.action, 600)} Outcome: {_one_line(e.outcome, 200)}")
+
+
+def recall_block(recent: list[Exchange], episodes: list[RecalledEpisode] = (),
+                 steps: list[RecalledStep] = ()) -> str:
     """
-    The memory section of the conversation prompt: the actions Karen recently
-    carried out (episodic memory, across sessions), then the recent
-    conversation, so the latest exchanges sit right above the query. Every
-    line carries its date and time. Empty parts are left out.
+    The memory section of the conversation prompt, oldest to newest: recent
+    events (episodes, across sessions), then the actions not in an episode yet
+    (turns the episode builder hasn't reached), then the recent conversation,
+    so the latest exchanges sit right above the query. Every line carries its
+    date and time. Empty parts are left out.
     """
     parts = []
-    actions = recent_actions(list(episodes))
+    if episodes:
+        events = "\n".join(_event(e) for e in episodes)
+        parts.append(f"Recent events you were part of (oldest first):\n{events}")
+    actions = recent_actions(list(steps))
     if actions:
-        parts.append(f"Actions you recently carried out for the user (oldest first):\n{actions}")
+        heading = "Actions you carried out since then" if episodes else "Actions you recently carried out for the user"
+        parts.append(f"{heading} (oldest first):\n{actions}")
     short_term = recent_for_conversation(recent)
     if short_term:
         parts.append(f"Recent conversation (this session):\n{short_term}")

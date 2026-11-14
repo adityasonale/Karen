@@ -43,7 +43,7 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
 ## New features
 
 - **Episodic memory, read path verified live.** The conversation prompt now gets the 5 latest
-  action steps, but no run against Qwen3.5-9B yet. Replay the 2026-11-10 transcript ("what was the last
+  episodes plus the steps of turns not built yet, but no run against Qwen3.5-9B yet. Replay the 2026-11-10 transcript ("what was the last
   thing I asked you to do?", "and then?") and check the answers. Still open: topic search
   ("did my email to Aditya go?", e.g. SQLite FTS5), and episodes for the supervisor's planning.
 - **Episodic memory, scope.** Every action step is recorded, read-only ones (time, battery) too;
@@ -52,10 +52,11 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   over real turns; check grouping (a retry joins its task), skips, and that failures are reported.
   Check live that the gap rule keeps a back-and-forth in one episode, that importance varies now
   the example no longer says 0.5, and that `people` lists a message's recipient.
-- **Recall from episodes.** The conversation prompt still shows action steps; switch it to episodes,
-  then add the article's scoring (embedding of observation/action/outcome, recency with a 24 h
-  half-life, importance, access count; weights 0.4/0.2/0.2/0.1/0.1), which adds `embedding`,
-  `access_count` and `last_accessed` to `episodes`.
+- **Recall by relevance.** Recall shows the latest episodes; pick them by the article's scoring
+  instead (embedding of observation/action/outcome, recency with a 24 h half-life, importance,
+  access count; weights 0.4/0.2/0.2/0.1/0.1), which adds `embedding`, `access_count` and
+  `last_accessed` to `episodes`. Importance is 0.5 on every episode so far (the model doesn't vary
+  it); set it in code from the tools used, or drop it, before it gets a weight.
 - **Episode compression.** From the article: summarise or merge old, rarely recalled, low-importance
   episodes (after 30 days). Also open: a lesson field, and lessons feeding procedural memory.
 - **Conversation extraction (after the episodic read path).** Nothing said in conversation is kept

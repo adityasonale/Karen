@@ -109,3 +109,7 @@ Open work: `docs/backlog.md`.
   exchange into three. A step with no tool call is `no_action` and doesn't count as an action, Karen's
   own turns no longer blank an episode's speaker, and Veronica's `{"error"}` results now arrive as
   failed calls. Builder prompt: no 0.5 to copy for importance; recipients count as people.
+- **2026-11-15: recall from episodes.** The conversation prompt's memory now shows the 5 latest
+  episodes (observation, what Karen did, outcome, status), then the action steps of turns not built
+  into an episode yet, then the recent conversation. Before, it showed the 5 latest raw steps, so one
+  multi-turn event filled every slot and pushed older ones out.

@@ -15,9 +15,14 @@ supervisor keeps in graph state. remember() appends the exchange to
 short-term memory and hands the turn, with its steps, to the executor for the
 turn log (memory/turns.py), so the reply is never held up by the write.
 Episodes are built from the turn log later (memory/episodic.py).
+
+Read path: recall() shows the latest episodes, then the action steps of turns
+not built into an episode yet (so what Karen just did is never missing), then
+the session's recent exchanges.
 """
 from typing import Protocol
 
+from .episodic import EpisodeLog
 from .formatting import recall_block, recent_for_routing
 from .short_term import ShortTermMemory
 from .turns import TurnLog, step
@@ -36,19 +41,24 @@ class Memory:
         self,
         executor: Executor,
         turns: TurnLog | None = None,
+        episodes: EpisodeLog | None = None,
         *,
         short_term_size: int = 3,
         recent_episodes: int = 5,
+        recent_steps: int = 5,
     ):
         """
         - executor: runs turn-log writes off the hot path (ThreadWorker)
-        - recent_episodes: how many of the latest action steps the conversation prompt sees
+        - recent_episodes: how many of the latest episodes the conversation prompt sees
+        - recent_steps: how many action steps of not-yet-built turns it sees
         """
         self._executor = executor
         self._turns = turns or TurnLog()
+        self._episodes = episodes or EpisodeLog()
         self._short_term = ShortTermMemory(short_term_size)
         self._short_term_size = short_term_size
         self._recent_episodes = recent_episodes
+        self._recent_steps = recent_steps
 
     # ── read ────────────────────────────────────────────────────────────
 
@@ -57,14 +67,15 @@ class Memory:
         return recent_for_routing(self._short_term.last(k))
 
     def recall(self, query: str) -> str:
-        """Recent actions (action steps) and recent exchanges, as the conversation prompt's memory section."""
+        """Recent episodes, actions not in an episode yet, and recent exchanges: the conversation prompt's memory section."""
         try:
-            episodes = self._turns.recent_steps(self._recent_episodes)
+            episodes = self._episodes.recent(self._recent_episodes)
+            steps = self._turns.recent_steps(self._recent_steps, unprocessed_only=True)
         except Exception as e:
             # Memory is an enhancement: a failed lookup must not fail the turn.
             logger.warning("Episodic memory lookup failed: %s", e)
-            episodes = []
-        return recall_block(self._short_term.last(self._short_term_size), episodes)
+            episodes, steps = [], []
+        return recall_block(self._short_term.last(self._short_term_size), episodes, steps)
 
     # ── write ───────────────────────────────────────────────────────────
 

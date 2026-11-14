@@ -16,6 +16,7 @@ one batch per tick, cut at a pause so an event isn't split while it's going on
 (settled()); by hand: `python scripts.py build-episodes [--dry-run]`.
 """
 import json
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from utils import strip_code_fences
@@ -147,6 +148,39 @@ def parse(raw: str, turns: list, earlier_ids: set[int]) -> tuple[list[dict], set
 
     skipped = {i for i in data.get("skip") or [] if isinstance(i, int) and i in by_id} - claimed
     return episodes, skipped
+
+
+@dataclass(frozen=True)
+class RecalledEpisode:
+    """An episode as the read path sees it (plain data, no database session)."""
+    started_at: datetime
+    ended_at: datetime
+    observation: str
+    action: str
+    outcome: str
+    status: str
+
+
+class EpisodeLog:
+    """Reads episodes from data/karen.db for recall."""
+
+    def __init__(self, session_factory=None):
+        if session_factory is None:
+            from database.database import SessionLocal
+            session_factory = SessionLocal
+        self._session_factory = session_factory
+
+    def recent(self, k: int) -> list[RecalledEpisode]:
+        """The k latest episodes (by when they ended), oldest first."""
+        from database.models import Episode
+
+        db = self._session_factory()
+        try:
+            rows = db.query(Episode).order_by(Episode.ended_at.desc(), Episode.id.desc()).limit(k).all()
+            return [RecalledEpisode(e.started_at, e.ended_at, e.observation, e.action, e.outcome, e.status)
+                    for e in reversed(rows)]
+        finally:
+            db.close()
 
 
 class EpisodeBuilder:
