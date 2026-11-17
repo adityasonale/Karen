@@ -102,6 +102,12 @@ class ToolRegistry:
         from tools.catalog import LOCAL_TOOLS
         return cls(LOCAL_TOOLS, mcp_tools, config.get("tool_policy"))
 
+    def register(self, spec: ToolSpec) -> None:
+        """Add a local tool built at startup from a service (search_documents needs the retriever)."""
+        if any(s.name == spec.name for s in self._local):
+            raise ValueError(f"Duplicate local tool name: {spec.name!r}")
+        self._local.append(spec)
+
     def specs(self) -> list[ToolSpec]:
         """Every tool available right now: local first, then the connected MCP tools."""
         mcp = [self._mcp_spec(tool) for tool in self._mcp_tools.get()]

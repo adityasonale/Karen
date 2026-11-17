@@ -9,7 +9,9 @@ ask_user interrupt and the tool-round cap are AgentBase's, unchanged.
 
 Research stays its own agent (thinking on, web content kept out of this loop's
 context until it is summarised), called as the `research` tool. Veronica's
-status check (ping + reconnect) is the `check_connection` tool.
+status check (ping + reconnect) is the `check_connection` tool. Document
+search is the registry's `search_documents` tool (tools/document_tools.py),
+called when a question needs it instead of on every turn.
 
 Selected by config.yaml `orchestration: loop`; the supervisor graph stays the default.
 """

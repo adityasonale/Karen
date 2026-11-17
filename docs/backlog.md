@@ -84,8 +84,9 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   `background_worker/tasks.py` were never run (beat wasn't started) and were taken off the beat
   schedule when beat came on for episodes: they return `HealthIssue` dataclasses the JSON result
   serializer can't encode, and nothing acts on an issue. Make them JSON-safe and notify, then reschedule.
-- **Single agent loop** (agreed target). Reads every tool and its labels from `ToolRegistry`; its
-  policy node is `gate_node`'s logic; `ToolSpec.group` picks tools per turn.
+- **Single agent loop**: built (`orchestrator/loop.py`, `orchestration: loop`). Left: benchmark it with
+  `search_documents` and document questions; pick tools per turn by `ToolSpec.group`; then remove the
+  router, supervisor and `conversation_graph`.
 - **llm-server** (separate repo): log prompt tokens, cached tokens and prompt time per call,
   tagged by kind of call; translate a generic thinking on/off into each model's own flag in
   `models.yaml`, so Karen stays model-agnostic.

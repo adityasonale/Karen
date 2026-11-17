@@ -118,3 +118,7 @@ Open work: `docs/backlog.md`.
   message, so "did my email to Aditya go?" finds it days later. Karen embeds an episode the first time
   it's a candidate and stores it (`episodes.embedding`); the memory worker loads no model, which would
   put a second copy on the GPU. Existing databases need `ALTER TABLE episodes ADD COLUMN embedding JSON`.
+- **2026-11-17: document search in the loop.** The single loop had no document retrieval, which the
+  router graph runs on every chat turn. `search_documents` (`tools/document_tools.py`) wraps the
+  HybridRetriever with the same similarity gate; the model calls it when needed. Medium risk, so guests
+  are refused; output is untrusted. Registered at startup via `ToolRegistry.register`.

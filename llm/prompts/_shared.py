@@ -330,6 +330,10 @@ Terminal:
   or wildcards. Paths are relative to {roots}; use cwd="Karen" for git in the Karen project.
   Secrets are blocked. If a command is refused, adjust once, then tell the user
 
+Documents:
+- Use search_documents when a question is about the user's own documents or notes. Answer from the
+  passages it returns; if it finds nothing, say so instead of guessing
+
 Research:
 - Use research for anything that needs current or web information
 """

@@ -8,9 +8,10 @@ from document_services.document_loader import DocumentLoader
 from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
 from memory import Memory
 from core.identity import ProfileDirectory
-from core.tools import ToolRegistry
+from core.tools import ToolRegistry, ToolSpec
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
+from tools.document_tools import make_search_documents
 from settings import MINILM_CONFIG, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL, EPISODES
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
@@ -109,6 +110,11 @@ class AppContainer:
 
         # Every tool Karen can call — local + MCP — with its labels (core/tools.py)
         self.tools = ToolRegistry.from_config(config, self.mcp_tool_registry)
+        # The owner's documents: private, so medium (guests are refused). Text from files: untrusted.
+        self.tools.register(ToolSpec(
+            make_search_documents(self.retriever, config["similarity_threshold"]),
+            group="documents", risk="medium", untrusted_output=True,
+        ))
 
     def _reschedule_pending_reminders(self):
         """
