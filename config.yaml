@@ -28,10 +28,6 @@ document_paths:
 
 # Every LLM call goes through the gateway (~/projects/gateway, LiteLLM on 4000),
 # which forwards local models to llm-server (8100). Karen's own API uses 8000.
-# How a turn is run: "supervisor" (router → supervisor plan → one agent per step)
-# or "loop" (one model with every tool, orchestrator/loop.py). Under evaluation.
-orchestration: loop
-
 llm:
   base_url: "http://localhost:4000/v1"   # LLM_SERVER_URL env var overrides
   model: "qwen3.5-9b"                    # a model name from llm-server's models.yaml
@@ -44,9 +40,8 @@ llm:
   prompt_profile: qwen3
   # Thinking per kind of call (true/false). One hybrid model serves both modes;
   # the profile sends the switch (qwen3: chat_template_kwargs.enable_thinking)
-  # on every request. Off is fast and still does tool calls. Unlisted roles use `default`. Roles: router,
-  # supervisor, conversation, episodes, agent (reminder, email, music,
-  # system, terminal), research. The thinking length cap is llama-server's
+  # on every request. Off is fast and still does tool calls. Unlisted roles use `default`. Roles: loop,
+  # episodes, research. The thinking length cap is llama-server's
   # --reasoning-budget, set in llm-server's models.yaml.
   thinking:
     default: false
@@ -65,8 +60,6 @@ minilm:
   embedding_dim: 384
 
 similarity_threshold: 0.3
-
-# Action agents are registered in code: orchestrator/agents/registry.py
 
 hybrid_search:
   k: 5                  # final docs returned to the LLM
@@ -149,7 +142,7 @@ episodes:
 
 input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)
 
-# TerminalAgent (tools/terminal_tools.py): read-only, allowlisted commands, no shell.
+# Terminal tool run_command (tools/terminal_tools.py): read-only, allowlisted commands, no shell.
 # Paths must resolve inside `roots`; anything matching `deny` (a name, or a/b for
 # trailing components) can't be read, and recursive grep skips it. Override per
 # machine in config.local.yaml (e.g. Windows paths). Leaving deny out uses the

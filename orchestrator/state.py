@@ -1,4 +1,4 @@
-from typing import List, TypedDict, Tuple, Literal, Annotated, Optional
+from typing import List, TypedDict, Literal, Annotated, Optional
 from typing_extensions import NotRequired
 from langgraph.graph.message import add_messages
 from langchain_core.messages import BaseMessage
@@ -6,33 +6,20 @@ from langchain_core.messages import BaseMessage
 
 class GraphState(TypedDict, total=False):
     query: str
-    context: str
-    content: str
     response: str
-    # "conversation" | "action" (router) | an action agent's route name (see
-    # agents/registry.py) | "complete". A plain str, since agent routes come
-    # from the registry rather than a hand-kept Literal.
+    # "conversation" (no tool ran) or "complete" (an action turn): set by the
+    # loop's finish node, read by store_memory.
     route: str
-    score_info: List[Tuple[float, str]]
     thread_id: str
     speaker: dict             # who is talking: core.identity.Profile.as_state()
                               # {id, name, relationship}, set by VirtualAssistant.run
-    memory: List[Tuple[str, str]]
-    reminder: dict
     messages: Annotated[list[BaseMessage], add_messages]
-    
-    plan: List[dict]          # remaining steps: [{"agent": str, "task": str}, ...]
-    agent_results: List[str]
-    loop_count: int
-    original_query: str       # the full user request, preserved while per-agent
-                              # sub-tasks temporarily overwrite `query` during the loop
-    step_task: str            # the current step's task as planned, before earlier
-                              # output is prepended; the turn log records it
-    steps: List[dict]         # this turn's finished action steps (memory.step),
+
+    steps: List[dict]         # this turn's action steps (memory.step),
                               # written with the turn by store_memory
 
-    untrusted_context: bool   # True if any agent result so far came from an
-                              # untrusted source (e.g. web research)
+    untrusted_context: bool   # True once a tool with untrusted output (web
+                              # research, files, documents) ran this turn
 
 class ResearchAgentState(TypedDict):
     # ---- Required at initialisation ----

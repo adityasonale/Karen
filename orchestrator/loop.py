@@ -1,8 +1,9 @@
 """
 The single agent loop (decision #25): one model sees every tool and decides,
-call by call, whether to answer, call a tool or ask the user. It replaces the
-router, the supervisor's fixed plan and the per-agent prompts; the gate, the
-ask_user interrupt and the tool-round cap are AgentBase's, unchanged.
+call by call, whether to answer, call a tool or ask the user. It replaced the
+router, the supervisor's fixed plan and the per-agent prompts (git tag
+supervisor-final); the gate, the ask_user interrupt and the tool-round cap are
+AgentBase's.
 
     START → start → agent → gate → tools → agent … → finish → store_memory → END
                           ↘ ask (ask_user) → agent
@@ -12,8 +13,6 @@ context until it is summarised), called as the `research` tool. Veronica's
 status check (ping + reconnect) is the `check_connection` tool. Document
 search is the registry's `search_documents` tool (tools/document_tools.py),
 called when a question needs it instead of on every turn.
-
-Selected by config.yaml `orchestration: loop`; the supervisor graph stays the default.
 """
 from datetime import datetime
 
@@ -116,7 +115,7 @@ class LoopAgent(AgentBase):
         acted = any(isinstance(m, ToolMessage) for m in messages)
         update = {"response": response, "route": "complete" if acted else "conversation"}
         if acted:
-            # One step for the turn log (memory/turns.py), as the supervisor records per agent
+            # One step for the turn log (memory/turns.py)
             update["steps"] = [self.memory.step(agent=self.name, task=state["query"], messages=messages,
                                                 response=response)]
         return update

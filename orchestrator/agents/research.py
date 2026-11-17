@@ -7,7 +7,6 @@ from langgraph.graph import StateGraph, END
 
 from llm.client import create_chat_model
 from ..state import ResearchAgentState
-from .base import ActionAgent
 from ..wrappers import ResearchAgentWrapper
 from tools.search_tools import extract_json
 from utils import wrap_untrusted
@@ -18,12 +17,12 @@ from llm.prompts._shared import (
 )
 
 
-class ResearchAgent(ActionAgent):
-    name = "research"
-    description = "user wants to research a topic, look up information, or get facts from the web"
-    capability = "Research — look up information on the web"
-    # Output is built from web results — later plan steps receive it marked as data.
-    untrusted_output = True
+class ResearchAgent:
+    """
+    Web research as its own plan-and-execute agent, with thinking on. The loop
+    calls it as the `research` tool (orchestrator/loop.py), which marks the
+    answer untrusted, so raw web pages never enter the loop's context.
+    """
 
     @classmethod
     def from_container(cls, container):

@@ -29,7 +29,7 @@ class PromptProfile:
     reminders: dict[str, str] = {}
 
     def messages(self, role: str, system: str, user: str) -> list[tuple[str, str]]:
-        """(role, content) pairs for one plain call: router, supervisor, conversation."""
+        """(role, content) pairs for one plain (non-tool) call, e.g. the episode builder."""
         reminder = self.reminders.get(role)
         if reminder:
             user = f"{user.rstrip()}\n\n{reminder}"

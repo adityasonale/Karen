@@ -1,19 +1,11 @@
 """
 The one place memory becomes prompt text.
-
-Two renderings of recent exchanges exist on purpose, because the prompts were
-tuned with them: routing calls (router, supervisor) see "Karen:", the
-conversation prompt sees "Assistant:".
 """
 from datetime import datetime
 
 from .episodic import RecalledEpisode
 from .turns import RecalledStep
 from .short_term import Exchange
-
-
-def recent_for_routing(exchanges: list[Exchange]) -> str:
-    return "\n".join(f"User: {e.query}\nKaren: {e.response}" for e in exchanges)
 
 
 def _stamp(when: datetime | str | None) -> str:

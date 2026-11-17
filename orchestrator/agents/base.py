@@ -1,5 +1,4 @@
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command, interrupt
 
@@ -20,61 +19,20 @@ _TOOL_LIMIT_NOTE = (
 )
 
 
-class ActionAgent:
+class AgentBase:
     """
-    The contract every action agent implements. An agent that fills this in
-    and is listed in registry.ACTION_AGENTS is fully wired: the supervisor
-    offers it, action_handler routes to it, and VirtualAssistant builds it.
-    Nothing else needs editing to add one.
+    Shared plumbing for a tool-calling agent (the single loop, orchestrator/loop.py):
+    tool binding from the tool registry and the gate every tool call passes
+    through. The subclass supplies the nodes and the graph.
 
-    - name / description: what the supervisor sees when planning. `name` is
-      also the route value and the graph node name ("<name>_graph").
-    - extra_routes: further {route_name: description} entries the supervisor
-      may pick that should run this same agent.
-    - untrusted_output: True if the agent's response carries external content
-      (e.g. web results); later steps then receive it marked as data.
-    - capability: optional user-facing phrase for what Karen can do through this
-      agent, shown in the persona's "Known Systems" (see core/capabilities.py).
-      Agents whose abilities come from MCP tools (email, music) leave it empty —
-      those are listed from the live tools instead.
-    - from_container(): gathers the agent's own dependencies.
-    - build(checkpointer): returns the LangGraph node — a compiled subgraph or
-      a plain callable.
+    Subclasses set:
+    - name: recorded with the turn's steps
+    - can_ask: also bind the asks_user tools (ask_user), answered by ask_node
+    - approval_prompt / declined_message / approval_fields /
+      describe_call(): how the approval question reads
     """
 
     name: str = ""
-    description: str = ""
-    extra_routes: dict[str, str] = {}
-    untrusted_output: bool = False
-    capability: str = ""
-
-    @classmethod
-    def from_container(cls, container) -> "ActionAgent":
-        raise NotImplementedError
-
-    def build(self, checkpointer):
-        raise NotImplementedError
-
-    @classmethod
-    def routes(cls) -> dict[str, str]:
-        """Every route name this agent answers to, with its supervisor description."""
-        return {cls.name: cls.description, **cls.extra_routes}
-
-
-class AgentBase(ActionAgent):
-    """
-    Shared plumbing for ReAct agents (reminder, system, music, email): tool
-    binding from the tool registry, the ReAct graph, and the gate every tool
-    call passes through. Each agent keeps its own agent_node (its prompt).
-
-    Subclasses set:
-    - tool_group: the registry group whose tools the agent binds
-    - can_ask: also bind the asks_user tools (ask_user), answered by ask_node
-    - approval_prompt / declined_message / approval_fields /
-      describe_call(): how the approval question reads (EmailAgent overrides)
-    """
-
-    tool_group: str = ""
     can_ask: bool = False
     approval_prompt: str = "Go ahead? (yes/no)"
     declined_message: str = "User declined this action. Do not run it. Ask what they'd like to change."
@@ -90,35 +48,8 @@ class AgentBase(ActionAgent):
         self._bind_tools()
 
     def _bind_tools(self):
-        """Bind the group's tools. MCP groups are empty while Veronica is down — retried on first use."""
-        tools = self.tool_registry.group(self.tool_group)
-        if tools:
-            self.tools = tools
-            asking = self.tool_registry.asking_tools() if self.can_ask else []
-            # ask_user is bound to the LLM but never in the ToolNode: ask_node answers it
-            self.llm = self._base_llm.bind_tools(tools + asking)
-            self.tool_node = ToolNode(tools)
-        return tools
-
-    def build_react_graph(self, checkpointer):
-        """
-        agent → gate → tools → agent … → extract → END
-                     ↘ ask (ask_user) → agent
-        The gate decides per call, from the tool's risk and who is speaking:
-        run, ask for approval first, or refuse. It routes with Command(goto=...).
-        """
-        builder = StateGraph(GraphState)
-        builder.add_node("agent", self.agent_node)
-        builder.add_node("gate", self.gate_node)
-        builder.add_node("ask", self.ask_node)
-        builder.add_node("tools", self.tools_node)
-        builder.add_node("extract", self.extract_response)
-        builder.set_entry_point("agent")
-        builder.add_conditional_edges("agent", self.should_continue, {"ask": "ask", "gate": "gate", "end": "extract"})
-        # tools loops back to agent so the LLM can react to the tool result
-        builder.add_edge("tools", "agent")
-        builder.add_edge("extract", END)
-        return builder.compile(checkpointer=checkpointer)
+        """Set self.tools, self.llm (bound) and self.tool_node. The subclass decides which tools."""
+        raise NotImplementedError
 
     def should_continue(self, state: GraphState) -> str:
         last_message = state["messages"][-1]
@@ -140,8 +71,8 @@ class AgentBase(ActionAgent):
         - otherwise → run
 
         Approval is the strongest control against a prompt injection reaching an
-        outward action: web content can flow into an agent through multi-step
-        plans, and no prompt-level defence is reliable.
+        outward action: web content can flow into later steps of a turn, and no
+        prompt-level defence is reliable.
 
         Everything before interrupt() must be side-effect-free — this node
         re-runs from the top on resume.
@@ -226,10 +157,6 @@ class AgentBase(ActionAgent):
         return Command(goto="agent", update={"messages": [
             ToolMessage(content=str(answer), tool_call_id=tool_call["id"])
         ]})
-
-    def extract_response(self, state: GraphState) -> dict:
-        last_message = state["messages"][-1]
-        return {"response": last_message.content}
 
     def _invoke_with_retry(self, messages):
         # Retries (connection errors, 429, 5xx — incl. llm-server's 503 when the

@@ -1,28 +1,33 @@
 """
 What Karen can do, built at call time rather than hand-maintained.
 
-- Karen's own capabilities come from the action agents that declare one
-  (ActionAgent.capability, see orchestrator/agents/registry.py).
+- Karen's own capabilities are listed in INTERNAL_CAPABILITIES below; add
+  one when a new kind of local tool is added.
 - External capabilities come from the live MCP tool registry, grouped by
   server. The registry is refreshed when a server reconnects (MCPStatusAgent),
   so this always reflects the tools Karen can actually call right now. A
   configured server with no tools loaded is reported as unavailable.
 
-Two renderings feed the prompts:
-- known_systems(): the "Known Systems" block appended to the persona's
-  system prompt, so conversation knows what Karen and each server can do.
-- action_capabilities(): the flat list for the router's rule "using or
-  querying any of these capabilities is an action" — Karen's own and the
-  external tools.
+known_systems() renders the "Known Systems" block in the loop's system
+prompt, so the model knows what Karen and each server can do.
 """
 from collections import defaultdict
 
-from orchestrator.agents.registry import ACTION_AGENTS
 from llm.prompts._shared import karenKnownSystems
 
 # MCP tool names are namespaced "<server>__<tool>" by mcp_tool_adapter
 _SEPARATOR = "__"
 _MAX_DESCRIPTION = 120
+
+# What Karen does with its own tools (tools/catalog.py). Email and music come
+# from Veronica's live MCP tools instead.
+INTERNAL_CAPABILITIES = [
+    "Reminders — create, list, update, delete scheduled reminders",
+    "Research — look up information on the web",
+    "System — time, date, battery level",
+    "Terminal — read-only commands in the projects folder (files, git, disk, processes)",
+    "Documents — search the user's own documents and notes",
+]
 
 
 def _short(description: str) -> str:
@@ -34,13 +39,12 @@ def _short(description: str) -> str:
 
 class CapabilityCatalog:
 
-    def __init__(self, mcp_tool_registry, mcp_servers: list[str], agents=ACTION_AGENTS):
+    def __init__(self, mcp_tool_registry, mcp_servers: list[str]):
         self._registry = mcp_tool_registry
         self._servers = list(mcp_servers)   # configured MCP server names (config.yaml)
-        self._agents = agents
 
     def internal(self) -> list[str]:
-        return [agent.capability for agent in self._agents if agent.capability]
+        return INTERNAL_CAPABILITIES
 
     def external(self) -> dict[str, list[str]]:
         """{server: ["tool — what it does", ...]} for every configured server (empty list = no tools loaded)."""
@@ -69,10 +73,3 @@ class CapabilityCatalog:
             internal="; ".join(self.internal()) or "none",
             external="\n".join(lines) or "none",
         )
-
-    def action_capabilities(self) -> str:
-        # Karen's own capabilities too: without them the router read "what time
-        # is it?" and "latest news on X" as conversation, since only Veronica's
-        # tools were listed (measured with evaluation/bench_routing.py).
-        external = [tool for tools in self.external().values() for tool in tools]
-        return "; ".join(self.internal() + external)

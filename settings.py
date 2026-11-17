@@ -128,5 +128,5 @@ INPUT_MODE = cfg.get("input_mode", "voice")
 
 VERONICA_API_KEY = os.environ.get("VERONICA_API_KEY")
 
-# What Karen can do is no longer listed here: it is built live from the action
-# agents (ActionAgent.capability) and the MCP tools — see core/capabilities.py.
+# What Karen can do is no longer listed here: see core/capabilities.py
+# (Karen's own capabilities plus the live MCP tools).

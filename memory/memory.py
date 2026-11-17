@@ -4,14 +4,13 @@ Memory: the one object the rest of Karen uses to remember and recall.
 Agents call these methods and never see the deque, the turn log or how
 episodes are built:
 
-    memory.recent(k)                         -> str   router (k=1), supervisor (k=3)
-    memory.recall(query)                     -> str   conversation's memory section
-    memory.step(...)                         -> dict  supervisor, after each action step
+    memory.recall(query)                     -> str   the loop prompt's memory section
+    memory.step(...)                         -> dict  the loop, once per action turn
     memory.remember(query, response, ...)            end of every turn (store_memory)
     memory.clear_session()
 
-Write path: step() captures an action step as plain data, which the
-supervisor keeps in graph state. remember() appends the exchange to
+Write path: step() captures an action turn's tool calls as plain data, which
+the loop keeps in graph state. remember() appends the exchange to
 short-term memory and hands the turn, with its steps, to the executor for the
 turn log (memory/turns.py), so the reply is never held up by the write.
 Episodes are built from the turn log later (memory/episodic.py).
@@ -23,7 +22,7 @@ Karen just did is never missing), then the session's recent exchanges.
 from typing import Protocol
 
 from .episodic import EpisodeLog
-from .formatting import recall_block, recent_for_routing
+from .formatting import recall_block
 from .short_term import ShortTermMemory
 from .turns import TurnLog, step
 from utils.logger import get_logger
@@ -71,12 +70,8 @@ class Memory:
 
     # ── read ────────────────────────────────────────────────────────────
 
-    def recent(self, k: int) -> str:
-        """The last k exchanges as routing-prompt text ("" if none)."""
-        return recent_for_routing(self._short_term.last(k))
-
     def recall(self, query: str) -> str:
-        """Recent and related episodes, actions not in an episode yet, and recent exchanges: the conversation prompt's memory section."""
+        """Recent and related episodes, actions not in an episode yet, and recent exchanges: the loop prompt's memory section."""
         try:
             episodes = self._episodes.recall(query, self._recent_episodes, self._similar_episodes,
                                              self._similarity_threshold)

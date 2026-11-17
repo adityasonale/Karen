@@ -40,13 +40,13 @@ class Turn(Base):
 
 
 class TurnStep(Base):
-    """One action step run during a turn (one per agent the supervisor dispatched)."""
+    """One action step run during a turn (the loop records one per action turn)."""
     __tablename__ = "turn_steps"
 
     id = Column(Integer, primary_key=True, index=True)
     turn_id = Column(Integer, ForeignKey("turns.id", ondelete="CASCADE"), nullable=False, index=True)
-    agent = Column(String, nullable=False, index=True)      # the route that ran, e.g. "email"
-    task = Column(Text, nullable=True)                      # the resolved task from the supervisor plan
+    agent = Column(String, nullable=False, index=True)      # who ran it: "loop" (older rows: the agent, e.g. "email")
+    task = Column(Text, nullable=True)                      # the request (older rows: the supervisor's planned task)
     response = Column(Text, nullable=True)                  # the agent's reply
     outcome = Column(String, nullable=False)                # success | failed | cancelled | no_action
 

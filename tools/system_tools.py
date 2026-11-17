@@ -34,7 +34,7 @@ def get_battery_level() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Tools for SystemAgent. Docstrings and return values are read by the LLM.
+# System tools. Docstrings and return values are read by the LLM.
 # ---------------------------------------------------------------------------
 
 @tool

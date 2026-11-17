@@ -14,9 +14,7 @@ class ResearchAgentWrapper:
         })
 
         final = result.get("answer", "I couldn't find an answer to that.")
-        # Report through `response`, like every other agent: the supervisor
-        # collects it into agent_results and, because research is
-        # untrusted_output, marks the context untrusted for later steps.
+        # The loop's research tool reads `response` and marks it untrusted.
         return {
             "response": final,
             "messages": [AIMessage(content=final)],

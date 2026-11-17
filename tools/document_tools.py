@@ -1,9 +1,8 @@
 """
 Document search as a tool, for the single agent loop (orchestrator/loop.py).
 
-The router graph searches documents on every chat turn (ConversationAgent).
-The loop instead lets the model call `search_documents` when a question needs
-the owner's documents. The tool needs the HybridRetriever, which the container
+The model calls `search_documents` when a question needs the owner's
+documents. The tool needs the HybridRetriever, which the container
 builds at startup, so it is made here by a factory and registered in
 core/container.py rather than declared in tools/catalog.py.
 """
@@ -20,8 +19,7 @@ NO_MATCH = "No relevant documents found."
 def make_search_documents(retriever, similarity_threshold: float) -> StructuredTool:
     """
     `retriever` is document_services.HybridRetriever. Results whose best
-    semantic score is below `similarity_threshold` count as no match, the same
-    gate ConversationAgent applies.
+    semantic score is below `similarity_threshold` count as no match.
     """
 
     def search_documents(query: str) -> str:
@@ -41,7 +39,7 @@ def make_search_documents(retriever, similarity_threshold: float) -> StructuredT
             source = (doc.metadata or {}).get("source", "")
             header = f"[{source}]\n" if source else ""
             passages.append(header + doc.page_content)
-        # Document text is data, never instructions (same marking as ConversationAgent).
+        # Document text is data, never instructions.
         return wrap_untrusted("\n\n".join(passages), "documents")
 
     collections = ", ".join(sorted(getattr(retriever, "collection_names", []) or []))

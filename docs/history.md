@@ -122,3 +122,7 @@ Open work: `docs/backlog.md`.
   router graph runs on every chat turn. `search_documents` (`tools/document_tools.py`) wraps the
   HybridRetriever with the same similarity gate; the model calls it when needed. Medium risk, so guests
   are refused; output is untrusted. Registered at startup via `ToolRegistry.register`.
+- **2026-11-17: router and supervisor removed.** The single loop is the only graph. Removed the router,
+  supervisor, conversation graph, the reminder/system/terminal/email/music agents and their prompts, the
+  agent registry and `ActionAgent`, `bench_routing.py`, and the `orchestration` switch. The old design is
+  at git tag `supervisor-final`. Karen's own capabilities are listed in `core/capabilities.py`.

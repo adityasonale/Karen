@@ -2,8 +2,8 @@
 Karen's single path to an LLM: llm-server's OpenAI-compatible
 /v1/chat/completions, through LangChain's ChatOpenAI.
 
-Every call — the router, supervisor, conversation, memory extraction, and the
-ReAct agents' tool-calling loops — goes through create_chat_model(). Which
+Every call — the agent loop, research, and the episode builder — goes
+through create_chat_model(). Which
 model serves it is llm-server's concern; Karen only names it (e.g.
 "qwen3.5-9b") in config.yaml.
 """

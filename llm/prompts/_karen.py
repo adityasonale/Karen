@@ -22,34 +22,14 @@ Boundaries:
 """
 
 # Reply rules: instructions, so they go in the system prompt with the persona
-# (KarenPrompts._persona_system). The user templates below carry only this
-# turn's data: content, memory and the query.
+# (KarenPrompts.loop). This turn's data (today, memory, the query) goes in the
+# user message.
 rules = """
 Rules:
 - Answer the query directly. No extra commentary.
 - Short, clear, formal responses.
 - For math: provide only the final answer unless steps are requested.
 - If information is missing, ask one clarification question.
-"""
-
-# The per-turn user message. Query last, after everything else.
-user_conversation = """
-Memory:
-{memory}
-
-Query:
-{query}
-"""
-
-user_context = """
-Content:
-{content}
-
-Memory:
-{memory}
-
-Query:
-{query}
 """
 
 # How this persona addresses each kind of speaker (see core/identity.py).

@@ -38,7 +38,7 @@ These guidelines lean toward caution over speed. For trivial tasks, use judgment
 - "Add validation" → write tests for invalid input, then make them pass.
 - "Fix the bug" → reproduce it first (a test or script), then make it pass.
 - "Refactor X" → the same checks pass before and after. In this repo that usually means an
-  offline harness with a stubbed LLM, and `evaluation/bench_routing.py` for prompt changes.
+  offline harness with a stubbed LLM; prompt changes need an agent benchmark run.
 - For multi-step work, state a short plan with a check per step: `1. [step] → verify: [check]`.
 
 The guidelines are working if diffs carry fewer unneeded changes, fewer rewrites come from
@@ -55,9 +55,10 @@ This file holds only instructions and rules.
 
 **Graph and agents**
 - Every branch ends at `store_memory`, never `END`. That's what guarantees every exchange lands in memory.
-- Add an action agent only in `orchestrator/agents/registry.py: ACTION_AGENTS` (implements
-  `ActionAgent`). Nothing else needs registering.
-- Agents report only through `state["response"]`; only the supervisor writes `agent_results`.
+- A turn is one agent loop (`orchestrator/loop.py`) over every tool in `ToolRegistry`. A new
+  ability is a tool (`tools/catalog.py`, or `tool_policy` for MCP), not a new graph node. A separate
+  agent only when it earns it (its own multi-step workflow, or isolating untrusted content: research),
+  exposed to the loop as one tool.
 - An interrupted node **re-runs from the top** on resume, so keep code before `interrupt()`
   side-effect free. Every `tool_call` must be answered by a `ToolMessage` with a matching id.
 - Interfaces call only `VirtualAssistant.run(query, thread_id, speaker_id)` and branch on

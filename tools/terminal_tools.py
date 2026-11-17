@@ -1,5 +1,5 @@
 """
-Read-only terminal access for TerminalAgent: an allowlist, not a shell.
+Read-only terminal access (the run_command tool): an allowlist, not a shell.
 
 The restriction is enforced here, in code, not in the prompt:
 - No shell. Commands run as an argv list (shell=False), so pipes, ;, &&,

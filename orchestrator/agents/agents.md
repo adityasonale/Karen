@@ -1,37 +1,42 @@
 # Karen — Agents Reference
 
+A turn is one agent loop (`orchestrator/loop.py`). The router, supervisor, conversation graph and
+the reminder/system/terminal/email/music agents were removed; they are at git tag `supervisor-final`.
+
 ---
 
-## AgentBase (`base.py`)
+## LoopAgent (`orchestrator/loop.py`) and AgentBase (`base.py`)
 
-**Not an agent itself** — the shared base for every ReAct agent (`ReminderAgent`, `SystemAgent`,
-`MusicAgent`, `EmailAgent`). Owns: binding the agent's tool group from the tool registry
-(`tool_group`, `can_ask` → also `ask_user`; MCP groups rebind on first use if Veronica was down),
-the one ReAct graph (`build_react_graph`), `should_continue`, **`gate_node`** (the risk check every
-tool call passes), `ask_node`, `tools_node`, `extract_response`, `_invoke_with_retry`. Each subclass
-keeps only its own `agent_node` (its prompt) and, if it wants, how an approval question reads.
+**LoopAgent** is the whole turn: one model, every tool. **AgentBase** is its shared plumbing:
+`should_continue`, **`gate_node`** (the risk check every tool call passes), `ask_node`,
+`tools_node`, `_invoke_with_retry`. LoopAgent supplies `_bind_tools` and the nodes below.
 
 ```
-agent → should_continue ─ "ask"  → ask  (interrupt: question → answer as ToolMessage) → agent
-                        ─ "gate" → gate ─ run      → tools → agent
-                                        ─ approve  → interrupt "…? (yes/no)" → yes: tools / no: agent
-                                        ─ refuse   → "Not allowed" ToolMessages → agent
-                        ─ "end"  → extract → END
+start → agent → should_continue ─ "ask"  → ask  (interrupt: question → answer as ToolMessage) → agent
+                                ─ "gate" → gate ─ run      → tools → agent
+                                                ─ approve  → interrupt "…? (yes/no)" → yes: tools / no: agent
+                                                ─ refuse   → "Not allowed" ToolMessages → agent
+                                ─ "end"  → finish → store_memory → END
 ```
+- `start`: rebinds tools (every registry tool except `ask_user`, `search_tool` and
+  `veronica__ping`, and MCP tools with no `tool_policy` entry; plus `research` and
+  `check_connection`), builds the prompt (`KarenPrompts.loop`: persona, reply rules, tool rules,
+  known systems, identity; user turn: today, `memory.recall(query)`, query) and drops the last
+  turn's messages
+- `tools`: runs the calls; a tool with `untrusted_output` (or `research`) sets `untrusted_context`
+- `finish`: `response` from the last message; `route` is `"complete"` if any tool ran, else
+  `"conversation"`; an action turn records one step (`memory.step`)
 - `gate_node` asks `ToolRegistry.decide(tool, speaker relationship)` for each call
   (`core/tools.py: PERMISSIONS`; owner: low/medium run, high approve; family: high refused;
   guest: only low). One refused call → none of the message's calls run; every call still gets a
   `ToolMessage` (the next LLM call fails otherwise)
-- Approval question: `describe_call()` per call (generic: "You are about to run <tool>:" + sanitized
+- Approval question: `describe_call()` per call ("You are about to run <tool>:" + sanitized
   args), hidden-character warning over `approval_fields` (or all args), the web-research warning
   when `untrusted_context` is set, then `approval_prompt`. Declining → `declined_message`
 - Tool-round cap: after `_MAX_TOOL_ROUNDS` (5) tool-calling replies since the last user message,
   `_invoke_with_retry` calls the model with **no tools bound** plus a "limit reached, answer now"
   note (sent with that call only, never stored). A model that keeps retrying refused calls ends
   with a reply instead of hitting the graph's `recursion_limit` (25; one round = 3 steps)
-
-To add a new ReAct agent: subclass `AgentBase`, set `tool_group`, write `agent_node` — the gate,
-ask and tool plumbing come for free.
 
 ---
 
@@ -93,7 +98,7 @@ stateDiagram-v2
 
 ## MCPStatusAgent
 
-**Architecture:** Single node — no ReAct loop, no subgraph
+**Architecture:** A plain class; the loop calls `check_node` through its `check_connection` tool
 
 **Purpose:** Reports whether an MCP server (e.g. Veronica) is online by pinging its `ping` tool **live, at the moment the user asks**.
 
@@ -107,11 +112,11 @@ stateDiagram-v2
 
 **Tools:** calls the server's `ping` MCP tool directly via `MCPClient` (not via ToolNode/LLM — no LLM call in this agent at all)
 
-**Constructor:** `MCPStatusAgent(mcp_client, default_server: str = "veronica")`
+**Constructor:** `MCPStatusAgent(mcp_client, mcp_tool_registry, default_server: str = "veronica")`; on success it also reloads Veronica's tools into the registry
 
 **Flow:**
 ```
-check_node → END
+check_connection tool → check_node → "online" / "offline" text as the tool result
 ```
 
 **State Diagram:**
@@ -130,84 +135,16 @@ stateDiagram-v2
 - If `mcp_client` is `None` (no MCP servers configured), responds with a fixed "nothing to check" message instead of erroring
 - "Offline" covers every failure mode identically: never connected at startup ("No active session"), died since, or hung — all raise from `call_tool_sync` and land in the except
 - If the server is *hung* (not down), the response takes as long as the MCP call timeout — accepted trade: a slow truthful answer beats an instant stale one
-- Route `mcp_status` must be added to `interface/cli/cli_controller.py`'s print whitelist or the response is silently dropped (action-side routes never go through `speak_node`)
-
----
-
-## EmailAgent
-
-**Architecture:** ReAct + human-in-the-loop (started as a copy of `ReminderAgent`'s ReAct shape, then gained the two interrupt gates — this is now the template for any agent with irreversible actions)
-
-**Purpose:** Reads and sends email via Veronica's email tools. Asks the user for missing info via `ask_user` interrupts, and pauses for approval before every send (`send_email` is high risk). Since Step 26 the gate and ask nodes are `AgentBase`'s; this class sets `tool_group = "email"`, `can_ask = True`, and how a send reads (`describe_call`, `approval_prompt = "Send it? (yes/no)"`, `declined_message`, `approval_fields = ("to","cc","subject","body")`).
-
-**Nodes:**
-
-| Node | Responsibility |
-|---|---|
-| `agent_node` | Seeds system prompt + query on first turn; otherwise continues the ReAct loop or appends a new user turn |
-| `should_continue` | (AgentBase) an `asks_user` tool → `ask`; any other tool call → `gate`; plain text → `end` |
-| `ask_node` | Intercepts `ask_user` calls: `interrupt()` with the question, delivers the user's answer as the `ToolMessage` result, `Command(goto="agent")` |
-| `gate_node` | (AgentBase) owner + `send_email` (high) → `interrupt()` showing to/cc/subject/body of every send in the message; yes-variants → `Command(goto="tools")` (runs all the message's calls), anything else → a "user declined" `ToolMessage` for every call + `Command(goto="agent")`. `read_emails` (medium) runs straight away for the owner |
-| `tool_node` (`ToolNode`) | Executes whichever MCP tool the LLM called |
-| `extract_response` | Reads the final `AIMessage.content` into `state["response"]` |
-
-**Tools:**
-- The registry's `email` group (`config.yaml: tool_policy`): `veronica__read_emails(max_results, query)` (medium) and `veronica__send_email(to, subject, body, cc="")` (high)
-- `ask_user(question)` (`tools/interaction_tools.py`) — **dummy** tool: bound to the LLM (`bind_tools(self.tools + registry.asking_tools())`) but deliberately NOT in `ToolNode(self.tools)`. The LLM can *request* it; only `ask_node` can *answer* it. `bind_tools` controls what the LLM can ask for, `ToolNode` controls what can execute — the asymmetry is the safety property.
-
-**Key State Fields:** uses `GraphState.messages` directly — no dedicated `EmailState`/subgraph.
-
-**Flow:**
-```
-agent → should_continue ─ "ask"  → ask  — interrupt(), resume → agent
-                        ─ "gate" → gate — send_email: interrupt(), yes → tools / no → agent
-                                          read_emails: → tools
-                        ─ "end"  → extract → END
-tools → agent (loop back)
-```
-`ask` and `gate` have no static out-edges — they route via `Command(goto=...)`.
-
-**State Diagram:**
-```mermaid
-%%{init: {'state': {'nodeSpacing': 120, 'rankSpacing': 120}}}%%
-stateDiagram-v2
-    direction LR
-    [*] --> Agent
-    Agent --> Ask: ask_user call
-    Agent --> Gate: tool_call
-    Gate --> Tools: read, or send approved
-    Gate --> Agent: declined / refused
-    Agent --> Extract: plain text
-    Ask --> Agent: answered
-    Tools --> Agent: result
-    Extract --> [*]
-```
-(full detail on each transition is in the Flow/Nodes text above — the diagram is deliberately terse to avoid overlapping edge labels)
-
-**Prompts:** `karenEmailAgentSystem` (`llm/prompts/_shared.py`) — tells the LLM to call `ask_user` for missing info instead of inventing values, and that `to` must be a real email address. Tool docstrings and tool *return values* are LLM-facing prompt text too — write them as instructions.
-
-**Gotchas:**
-- Tool name is `send_emails` (plural) on Veronica's side → namespaced as `veronica__send_emails` by the MCP adapter. The prompt must use this exact namespaced name — it originally said just `send_emails`, which the LLM sometimes followed instead of the correct schema name (models usually follow the real tool schema over prompt prose, but not always), producing `tool_use_failed: attempted to call tool 'send_emails' which was not in request.tools`. Fixed by correcting the prompt string; still hardcoded, so it'll go stale again if Veronica's server name in `config.yaml` ever changes
-- `should_continue` checks `tool_calls[0]["name"]` — `tool_calls` is a **list of dicts**; comparing the list itself to a string silently never matches (bit us: ask_user calls fell through to `confirm`, which rendered `To: ?` from `{"question": ...}` args)
-- Until Step 25 **every** non-ask call went to the approval gate, so `read_emails` showed "You are about to send this email: To: ?". The gate now follows each tool's risk — a new Veronica tool that sends or deletes must be `risk: high` in `tool_policy`
-- The interrupted node **re-runs from the top** on resume — everything before `interrupt()` must be side-effect-free
-- Every `tool_call` must eventually get a `ToolMessage` with the matching `tool_call_id`, or the next Groq call 400s — that's why decline paths inject a refusal ToolMessage instead of just looping back
-- Interrupt Q&A never reaches short-term memory (`store_memory` runs once at END, reads only `query`/`response`). The turn log doesn't depend on the reply: every tool call is stored with its args, result and status (`memory/turns.py`), so a send is logged with its real to/subject/outcome
-- If Veronica is genuinely offline at startup, `tools` is empty and `bind_tools([])` means the LLM has nothing to call — the prompt tells it to say email isn't connected, but that's LLM judgment, not a hard guarantee. Guardrail deferred (per-agent health checks rejected as unclean; needs a routing-level design). This is distinct from the name-mismatch bug above — that one's a code fix, already resolved; this one's an availability edge case, still open
-- Route `email` must be in `interface/cli/cli_controller.py`'s print whitelist (same gotcha as `MCPStatusAgent`)
-- Future email tools join this agent by getting `group: email` in `config.yaml: tool_policy` — no code change, not a new agent
-- Continuous/proactive inbox monitoring would NOT belong here — that's a background-poller problem, not a ReAct agent (no query to trigger a graph invocation)
-- Every ReAct agent has the gate and ask nodes now (AgentBase). Giving ReminderAgent clarifying questions (fixes its multi-turn routing bug) is `can_ask = True` plus a prompt line. The CLI resume loop already handles any interrupt — zero interface changes.
 
 ---
 
 ## MemoryAgent
 
-**Architecture:** Single node, no LLM call — sits at the main graph's convergence point
+**Architecture:** Single node, no LLM call — the loop's last node before `END`
 
 **Purpose:** Persists every exchange (query + response) to short-term memory and to the turn
-log, regardless of which agent produced the response. An action turn is written with the steps
-the supervisor captured (`state["steps"]`, see the gotchas below). Episodes are built from the
+log. An action turn is written with the step the loop captured (`state["steps"]`, see the gotchas
+below). Episodes are built from the
 turn log later, by `python scripts.py build-episodes` (`memory/episodic.py`).
 
 **Nodes:**
@@ -222,15 +159,14 @@ turn log later, by `python scripts.py build-episodes` (`memory/episodic.py`).
 
 **Flow (inside `store_node`):**
 ```
-Read side (ConversationAgent → Memory.recall): the 3 latest episodes plus up to 3 older ones similar
+Read side (LoopAgent.start_node → Memory.recall): the 3 latest episodes plus up to 3 older ones similar
 to the query (MiniLM cosine >= 0.3, embeddings made and stored at recall), one line each (time, status,
 observation, what Karen did, outcome), then the action steps of turns not built into an episode yet
 (time, agent, task, outcome, tools), then the recent conversation (memory/formatting.py: recall_block).
 
-SupervisorAgent._step → Memory.step, after each action step (inline, no LLM):
-   tool_calls_from_messages(messages): every answered tool call, the same way for every
-   agent (name, args, result, status ok/error/refused/declined) → appended to state["steps"]
-   (_plan resets it each action turn)
+LoopAgent.finish_node → Memory.step, once per action turn (inline, no LLM):
+   tool_calls_from_messages(messages): every answered tool call (name, args, result,
+   status ok/error/refused/declined) → state["steps"] (start_node resets it each turn)
 
 Memory.remember (memory/memory.py) — the policy lives in the memory layer, not this node:
 0. no response                     — stop
@@ -241,11 +177,9 @@ Memory.remember (memory/memory.py) — the policy lives in the memory layer, not
        writes its own turn when a reminder fires.
 ```
 
-**Graph wiring (`builders.py: build_graph`):**
+**Graph wiring (`loop.py: build_graph`):**
 ```
-conversation_graph ─┐
-                    ├→ store_memory → END
-action_handler ─────┘
+finish → store_memory → END
 ```
 
 **State Diagram:**
@@ -258,19 +192,17 @@ stateDiagram-v2
 ```
 
 **Gotchas:**
-- **All main-graph branches must end at `store_memory`, not `END`** — a new top-level node
-  edged straight to `END` silently bypasses memory
-- Agents must set `state["response"]` — empty/missing response means nothing is stored
+- **Every branch must end at `store_memory`, not `END`** — a new node edged straight to `END`
+  silently bypasses memory
+- The loop must set `state["response"]` — empty/missing response means nothing is stored
   (guard: `if not response: return state`)
 - Short-term memory is written for *every* exchange including greetings (needed for
   conversational flow)
-- Steps are captured in `SupervisorAgent._step`, not here: only there are the step's
-  ToolMessages still in `messages` (`_dispatch` clears them) and the resolved task known
-  (`step_task`, so "give it another try" is stored as the real request). They ride in
-  `state["steps"]` to this node, which writes them with the turn
+- The step is captured in `LoopAgent.finish_node`, not here, while the turn's ToolMessages are
+  in `messages`. It rides in `state["steps"]` to this node, which writes it with the turn
 - `state["steps"]` survives on the checkpointed thread after an action turn; that's why
   store_node ignores it unless `route == "complete"`
-- Nothing in memory/ knows a tool or agent name: a new agent or tool is recorded with no change.
+- Nothing in memory/ knows a tool name: a new tool is recorded with no change.
   A call's status is the ToolMessage's: a tool reports failure by **raising `ToolException`**
   (ToolSpec sets `handle_tool_error`, so the model still reads the message), MCP's `isError` is
   raised the same way (`mcp_client.call_tool`), and the gate marks refused/declined calls
@@ -279,84 +211,13 @@ stateDiagram-v2
   accepted trade-off for zero hot-path latency
 ---
 
-## MusicAgent
+## Adding an ability
 
-**Architecture:** ReAct, same shape as every AgentBase agent. Its tools are low/medium risk, so for the owner nothing asks first, and it doesn't bind `ask_user` (`can_ask = False`). A guest is refused the medium ones (play, pause, skip, queue).
+Add a **tool**: a LangChain `@tool` plus one `ToolSpec` (group, risk, labels) in `tools/catalog.py`,
+or a `config.yaml: tool_policy` entry for an MCP tool. The loop binds every registry tool on the
+next turn and the gate applies its risk; nothing else needs registering. If it needs a startup
+service (like `search_documents` and the retriever), build it in `core/container.py` and add it
+with `ToolRegistry.register`. Add its rules to `karenLoopRules` only if the model misuses it.
 
-**Purpose:** Controls Spotify playback via Veronica's music tools — play, pause, skip, queue, search, and report what's playing.
-
-**Why no approval (design decision, now encoded as risk):** the cost-benefit test — *what's the worst case of acting without asking?* For email it's an irreversible send (→ high risk, asks first). For music it's the wrong track playing for ten seconds; the conversation itself is the correction mechanism ("no, the other one"), which is cheaper than answering an interrupt. Same for clarifying questions: instead of `ask_user`, the prompt tells the LLM to *pick something sensible* for vague requests — a wrong pick costs less than a round-trip. If the LLM genuinely can't proceed, its plain-text question ends the run (Scenario-A style) and the memory-aware supervisor routes the follow-up back.
-
-**Nodes:**
-
-| Node | Responsibility |
-|---|---|
-| `agent_node` | Seeds system prompt + query on first turn (no `{today}` — music has no temporal reasoning); otherwise continues the loop or appends a new user turn |
-| `should_continue` / `gate_node` | (AgentBase) tool calls → `gate` → run for the owner (low/medium); plain text → `end` |
-| `tool_node` (`ToolNode`) | Executes the called MCP tool |
-| `extract_response` | Final `AIMessage.content` → `state["response"]` |
-
-**Tools:** the registry's `music` group (`config.yaml: tool_policy`; `MusicAgent.TOOL_NAMES` was removed in Step 25):
-`veronica__search_track`, `veronica__play`, `veronica__pause`, `veronica__next_track`, `veronica__add_to_queue`, `veronica__now_playing`
-
-**Flow:**
-```
-agent → should_continue → tools → agent (loop back)
-                        → end   → extract → END
-```
-Multi-step example: "play Bohemian Rhapsody" → `search_track` → LLM reads results → `play(uri)` → done. This output-dependent chaining is why it's ReAct and not extract-then-execute.
-
-**State Diagram:**
-```mermaid
-%%{init: {'state': {'nodeSpacing': 100, 'rankSpacing': 100}}}%%
-stateDiagram-v2
-    direction LR
-    [*] --> Agent
-    Agent --> Tools: tool_calls
-    Agent --> Extract: plain text
-    Tools --> Agent: result
-    Extract --> [*]
-```
-
-**Prompts:** `karenMusicAgentSystem` (`llm/prompts/_shared.py`) — key lines: search-then-play for specific songs; "pick something sensible, do NOT ask" for vague requests; mention track + artist in the final response (that lands in short-term memory; the turn log also keeps the play call's args).
-
-**Gotchas:**
-- Route `music` must be in `interface/cli/cli_controller.py`'s print whitelist (the recurring gotcha — this is the third agent it's bitten)
-- Routing depends on the **capability registry** (`settings.py: EXTERNAL_SYSTEMS`): "what's playing?" reads as a conversation-style question; the router only classifies it as an action because the registry lists "report what's playing" as a capability. Add future tools to the registry or their question-phrased queries will misroute
-- Same Veronica-offline crash path as EmailAgent: prompt promises tools that aren't bound → Groq 400 (deferred guardrail applies here too)
-- Tool names in the prompt use the `veronica__` namespaced form — that's what the LLM actually sees (adapter renames `{server}__{tool}`); Veronica's own logs show bare names
-
-## Adding an agent
-
-Implement `ActionAgent` (`base.py`) and add the class to `ACTION_AGENTS` in `registry.py` —
-that's the whole registration. See "Adding an action agent" in the project `claude.md`.
-
-Before adding an agent, check whether a **tool** is enough: a new tool in an existing group
-(`tools/catalog.py`, or `config.yaml: tool_policy` for MCP) is picked up by that group's agent
-with no code change. Agents take their tools from `container.tools` by group — see "Tool
-registry" in `claude.md`. The direction (agreed, not built) is a single agent loop over all
-tools, with separate agents only where they earn it (research).
-
-## TerminalAgent (`terminal.py`)
-ReAct (`AgentBase.build_react_graph`, `tool_group = "terminal"`), one tool: `run_command(command,
-arguments, cwd)` from `tools/terminal_tools.py`. **Read-only, and restricted in the tool, not the
-prompt**: an allowlist (`df uptime ps ports du ls find head wc grep git`) where each command checks
-its own arguments, `shell=False`, paths resolved (symlinks followed) inside `terminal.roots`
-(`~/projects`), `terminal.deny` names refused (and excluded from recursive grep), git run with
-`core.fsmonitor=false`/no pager/no external diff or textconv, a 10s timeout, a 4000-character cap and a minimal env.
-- `run_command` is **medium** risk: it runs for the owner and family and is refused for guests. Output
-  is wrapped with `wrap_untrusted`, and the agent is `untrusted_output = True`
-- The parameter is `arguments`, not `args`: LangChain's `@tool` reserves `args` (it fails with `v__args`)
-- Refusals come back as `"Refused: <reason>"` text so the model can adjust, not as exceptions
-- Unix tools are skipped on Windows (`available_commands()`); `git` works on both
-- Self-check: `python -m tools.terminal_tools` covers escapes, symlinks, secrets, dangerous flags,
-  grep exclusions and the output cap
-- Adding a command: a `Command(binary, builder)` in `COMMANDS` whose builder validates every
-  argument. Never add an interpreter, a shell, a network tool or anything that writes. A command
-  that changes state belongs in a separate tool at risk `high`
-
-## SystemAgent (`system.py`)
-ReAct (`AgentBase.build_react_graph`, `tool_group = "system"`). All its tools are low risk, so they run for anyone.
-Tools from `tools/system_tools.py`, bound as the registry's `system` group: `current_time`, `current_date`, `battery_status`
-(`battery_status` reports "no battery" on desktops). Replaced the old `general_action` route,
-which sent system requests to the reminder agent.
+A separate agent only when it earns it (its own multi-step workflow, or isolating untrusted
+content, like research), exposed to the loop as one tool.

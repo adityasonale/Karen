@@ -5,14 +5,10 @@ from .base import PromptProfile
 class Qwen3Profile(PromptProfile):
     name = "qwen3"
 
-    # Measured with evaluation/bench_routing.py on Qwen3.5-9B: with the
-    # instructions only in the system message, the router once answered "play"
-    # instead of "action", and conversation replies doubled in length and
-    # volunteered things nobody asked for (an invented battery level).
+    # On Qwen3.5-9B, instructions only in the system message were followed
+    # loosely (the old router once answered "play" instead of "action"), so
+    # plain calls repeat the output format after the query.
     reminders = {
-        "router": "Answer with one word: conversation or action.",
-        "supervisor": "Return only the JSON array.",
-        "conversation": "Answer the query directly and briefly. No extra commentary.",
         "episodes": "Return only the JSON object.",
     }
 
