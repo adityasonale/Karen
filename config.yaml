@@ -28,6 +28,10 @@ document_paths:
 
 # Every LLM call goes through the gateway (~/projects/gateway, LiteLLM on 4000),
 # which forwards local models to llm-server (8100). Karen's own API uses 8000.
+# How a turn is run: "supervisor" (router → supervisor plan → one agent per step)
+# or "loop" (one model with every tool, orchestrator/loop.py). Under evaluation.
+orchestration: loop
+
 llm:
   base_url: "http://localhost:4000/v1"   # LLM_SERVER_URL env var overrides
   model: "qwen3.5-9b"                    # a model name from llm-server's models.yaml

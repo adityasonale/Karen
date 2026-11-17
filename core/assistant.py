@@ -20,6 +20,11 @@ class VirtualAssistant:
             mcp_servers=[s["name"] for s in self.container.config.get("mcp_servers") or []],
         )
 
+        if self.container.config.get("orchestration") == "loop":
+            from orchestrator.loop import LoopAgent
+            loop = LoopAgent.from_container(self.container, capabilities)
+            return loop.build_graph(MemoryAgent(self.container.memory))
+
         router = RouterAgent(
             memory=self.container.memory,
             capabilities=capabilities,
