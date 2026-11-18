@@ -21,6 +21,12 @@ logger = get_logger(__name__)
 
 _started: list[tuple[str, subprocess.Popen]] = []
 
+# Karen's own secrets (settings.py loads them from .env into os.environ). Kept out of
+# services' environments: Docker Compose prefers the caller's environment over a
+# project's .env, so the gateway would take Karen's LLM_SERVER_API_KEY as its own
+# llm-server key and every model call would get a 401.
+_KAREN_SECRETS = ("LLM_SERVER_API_KEY", "BENCH_API_KEY", "VERONICA_API_KEY", "KAREN_SERVER_ACCESS_KEY")
+
 
 def _port_open(host: str, port: int) -> bool:
     try:
@@ -47,6 +53,7 @@ def start_ecosystem(services: list[dict]) -> None:
         return
     atexit.register(_stop_started)
     os.makedirs("logs", exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in _KAREN_SECRETS}
 
     for svc in services:
         name, host, port = svc["name"], svc.get("host", "127.0.0.1"), svc.get("port")
@@ -61,7 +68,7 @@ def start_ecosystem(services: list[dict]) -> None:
         group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32"
                  else {"start_new_session": True})
         with open(log_path, "ab") as log:
-            proc = subprocess.Popen(svc["command"], cwd=svc["cwd"], stdout=log,
+            proc = subprocess.Popen(svc["command"], cwd=svc["cwd"], env=env, stdout=log,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **group)
         _started.append((name, proc))
 

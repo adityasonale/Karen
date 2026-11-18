@@ -126,3 +126,7 @@ Open work: `docs/backlog.md`.
   supervisor, conversation graph, the reminder/system/terminal/email/music agents and their prompts, the
   agent registry and `ActionAgent`, `bench_routing.py`, and the `orchestration` switch. The old design is
   at git tag `supervisor-final`. Karen's own capabilities are listed in `core/capabilities.py`.
+- **2026-11-18: services no longer inherit Karen's secrets.** `start_ecosystem` passed Karen's
+  environment (with `.env` loaded) to the services it starts; Docker Compose prefers that over the
+  gateway's own `.env`, so LiteLLM used Karen's `LLM_SERVER_API_KEY` upstream and every call got a 401.
+  `core/ecosystem.py` now strips Karen's `.env` secrets from the child environment.
