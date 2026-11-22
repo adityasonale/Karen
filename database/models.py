@@ -34,6 +34,7 @@ class Turn(Base):
     response = Column(Text, nullable=True)
     processed = Column(Boolean, nullable=False, default=False, index=True)   # read by the episode builder
     episode_id = Column(Integer, ForeignKey("episodes.id"), nullable=True, index=True)
+    facts_processed = Column(Boolean, nullable=False, default=False, index=True)   # read by the fact extractor
 
     steps = relationship("TurnStep", back_populates="turn",
                          order_by="TurnStep.id", cascade="all, delete-orphan")
@@ -92,3 +93,22 @@ class Episode(Base):
     created_at = Column(DateTime, nullable=False, default=datetime.now)
 
     turns = relationship("Turn", order_by="Turn.id")
+
+
+class Fact(Base):
+    """
+    Something true about the user or their world, said in conversation, kept
+    by the fact extractor (memory/semantic.py). A fact that changes is never
+    edited: the old row gets superseded_at and the new one points back to it.
+    This table is the record; current facts' vectors are in Qdrant (karen_facts).
+    """
+    __tablename__ = "facts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    text = Column(Text, nullable=False)                         # one self-contained sentence
+    speaker_id = Column(String, nullable=True, index=True)      # who said it
+    said_at = Column(DateTime, nullable=False)                  # time of the latest turn it came from
+    source_turn_ids = Column(JSON, nullable=False, default=list)
+    replaces_id = Column(Integer, ForeignKey("facts.id"), nullable=True)   # the fact this one updated
+    superseded_at = Column(DateTime, nullable=True, index=True)  # set when updated or retracted; null = current
+    created_at = Column(DateTime, nullable=False, default=datetime.now)

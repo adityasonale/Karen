@@ -1,6 +1,6 @@
 from background_worker.worker import celery
 from celery import shared_task
-from settings import EPISODES, REMINDER_CHANNELS
+from settings import EPISODES, FACTS, REMINDER_CHANNELS
 from background_worker.system_monitoring import BatteryEvaluator, CPUHealthEvaluator, NetworkHealthEvaluator, MemoryHealthEvaluator, MonitoringService as monitoring_service
 from utils.logger import get_logger
 
@@ -105,6 +105,27 @@ def build_episodes():
     if episodes:
         logger.info("Built %d episode(s) from turns %s", len(episodes),
                     [i for e in episodes for i in e["turn_ids"]])
+
+
+@celery.task
+def extract_facts():
+    """
+    Beat runs this every facts.extract_every_minutes: one LLM call over the
+    oldest turns the fact extractor hasn't read, cut at a pause of
+    facts.gap_minutes (memory/semantic.py). Memory worker only, like build_episodes.
+    Embeds with MiniLM on the CPU and writes the vectors to Qdrant (karen_facts).
+    """
+    from datetime import timedelta
+    from qdrant_client import QdrantClient
+    from database.database import init_db
+    from memory.semantic import FactExtractor, FactIndex, cpu_embed
+    from settings import QDRANT_URL
+
+    init_db()
+    index = FactIndex(QdrantClient(url=QDRANT_URL), cpu_embed())
+    changes = FactExtractor(index).run(gap=timedelta(minutes=FACTS["gap_minutes"]), max_batches=1)
+    if changes:
+        logger.info("Fact changes: %s", [(c["op"], c["id"], c.get("new_id")) for c in changes])
 
 
 @shared_task

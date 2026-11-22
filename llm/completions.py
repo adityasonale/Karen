@@ -1,5 +1,5 @@
 """
-The plain text-in/text-out LLM call: the episode builder. It builds its
+The plain text-in/text-out LLM calls: the episode builder and the fact extractor. It builds its
 messages from KarenPrompts and runs on a chat model configured for that role
 (see create_chat_model). The agent loop calls its model directly.
 
@@ -31,3 +31,8 @@ def _complete(role: str, system: str, user: str) -> str:
 def build_episodes(turns: str, earlier: str) -> str:
     """Episode builder: the raw JSON text ({"episodes": [...], "skip": [...]}); memory/episodic.py parses it."""
     return _complete("episodes", *_prompts.episodes(turns, earlier))
+
+
+def extract_facts(turns: str, known: str) -> str:
+    """Fact extractor: the raw JSON text ({"facts": [...]}); memory/semantic.py parses it."""
+    return _complete("facts", *_prompts.facts(turns, known))

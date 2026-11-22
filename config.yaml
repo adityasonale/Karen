@@ -41,7 +41,7 @@ llm:
   # Thinking per kind of call (true/false). One hybrid model serves both modes;
   # the profile sends the switch (qwen3: chat_template_kwargs.enable_thinking)
   # on every request. Off is fast and still does tool calls. Unlisted roles use `default`. Roles: loop,
-  # episodes, research. The thinking length cap is llama-server's
+  # episodes, facts, research. The thinking length cap is llama-server's
   # --reasoning-budget, set in llm-server's models.yaml.
   thinking:
     default: false
@@ -138,6 +138,19 @@ episodes:
   # is at least similarity_threshold cosine-similar to the message.
   recall_recent: 3
   recall_similar: 3
+  similarity_threshold: 0.3
+
+# Fact extractor (memory/semantic.py), run by Celery beat in the memory worker
+# (background_worker/tasks.py: extract_facts): one LLM call over the oldest turns
+# it hasn't read, cut at a pause like episodes, adding, updating or retracting
+# facts from what the user said. The facts table is the record; current facts'
+# vectors go to the Qdrant collection karen_facts (MiniLM on the worker's CPU).
+facts:
+  extract_every_minutes: 15
+  gap_minutes: 5
+  # Recall (memory/semantic.py: FactLog.recall): up to recall_similar current
+  # facts at least similarity_threshold cosine-similar (MiniLM, searched in Qdrant) to the message.
+  recall_similar: 5
   similarity_threshold: 0.3
 
 input_mode: "text"  # "voice" (mic via Listen()) or "text" (typed input(), for testing)

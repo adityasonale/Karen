@@ -15,14 +15,18 @@ short-term memory and hands the turn, with its steps, to the executor for the
 turn log (memory/turns.py), so the reply is never held up by the write.
 Episodes are built from the turn log later (memory/episodic.py).
 
-Read path: recall() shows the latest episodes plus older ones similar to the
-query, then the action steps of turns not built into an episode yet (so what
+Facts (semantic memory) are extracted from the turn log in the background too
+(memory/semantic.py).
+
+Read path: recall() shows the known facts similar to the query, the latest
+episodes plus older ones similar to the query, then the action steps of turns not built into an episode yet (so what
 Karen just did is never missing), then the session's recent exchanges.
 """
 from typing import Protocol
 
 from .episodic import EpisodeLog
 from .formatting import recall_block
+from .semantic import FactLog
 from .short_term import ShortTermMemory
 from .turns import TurnLog, step
 from utils.logger import get_logger
@@ -41,6 +45,7 @@ class Memory:
         executor: Executor,
         turns: TurnLog | None = None,
         episodes: EpisodeLog | None = None,
+        facts: FactLog | None = None,
         *,
         embed=None,
         short_term_size: int = 3,
@@ -48,6 +53,8 @@ class Memory:
         similar_episodes: int = 3,
         similarity_threshold: float = 0.3,
         recent_steps: int = 5,
+        similar_facts: int = 5,
+        fact_threshold: float = 0.3,
     ):
         """
         - executor: runs turn-log writes off the hot path (ThreadWorker)
@@ -57,21 +64,26 @@ class Memory:
         - similar_episodes, similarity_threshold: up to this many older episodes
           like the query, at or above this cosine similarity
         - recent_steps: how many action steps of not-yet-built turns it sees
+        - similar_facts, fact_threshold: up to this many current facts like the
+          query, at or above this cosine similarity
         """
         self._executor = executor
         self._turns = turns or TurnLog()
         self._episodes = episodes or EpisodeLog(embed=embed)
+        self._facts = facts or FactLog()
         self._short_term = ShortTermMemory(short_term_size)
         self._short_term_size = short_term_size
         self._recent_episodes = recent_episodes
         self._similar_episodes = similar_episodes
         self._similarity_threshold = similarity_threshold
         self._recent_steps = recent_steps
+        self._similar_facts = similar_facts
+        self._fact_threshold = fact_threshold
 
     # ── read ────────────────────────────────────────────────────────────
 
     def recall(self, query: str) -> str:
-        """Recent and related episodes, actions not in an episode yet, and recent exchanges: the loop prompt's memory section."""
+        """Related facts, recent and related episodes, actions not in an episode yet, and recent exchanges: the loop prompt's memory section."""
         try:
             episodes = self._episodes.recall(query, self._recent_episodes, self._similar_episodes,
                                              self._similarity_threshold)
@@ -80,7 +92,12 @@ class Memory:
             # Memory is an enhancement: a failed lookup must not fail the turn.
             logger.warning("Episodic memory lookup failed: %s", e)
             episodes, steps = [], []
-        return recall_block(self._short_term.last(self._short_term_size), episodes, steps)
+        try:
+            facts = self._facts.recall(query, self._similar_facts, self._fact_threshold)
+        except Exception as e:
+            logger.warning("Fact lookup failed: %s", e)
+            facts = []
+        return recall_block(self._short_term.last(self._short_term_size), episodes, steps, facts)
 
     # ── write ───────────────────────────────────────────────────────────
 

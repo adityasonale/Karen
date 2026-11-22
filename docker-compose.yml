@@ -61,7 +61,7 @@ services:
       - redis
     restart: unless-stopped
 
-  # Builds episodes from the turn log (queue memory), so reminders never wait on an
+  # Builds episodes and facts from the turn log (queue memory), so reminders never wait on an
   # LLM call. Beat runs here (-B), and only here. Needs the gateway, like karen.
   memory-worker:
     build: .
@@ -73,10 +73,12 @@ services:
       - LLM_SERVER_URL=http://host.docker.internal:4000/v1
       - CELERY_BROKER_URL=redis://redis:6379
       - CELERY_BACKEND_URL=redis://redis:6379/1
+      - QDRANT_URL=http://qdrant:6333
     volumes:
       - ./data:/karen/data
     extra_hosts:
       - "host.docker.internal:host-gateway"   # needed on Linux (the GCP VM)
     depends_on:
       - redis
+      - qdrant
     restart: unless-stopped

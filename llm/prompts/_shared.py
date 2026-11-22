@@ -96,6 +96,51 @@ Turns:
 {turns}
 """.strip()
 
+#########
+# Facts #
+#########
+# Fact extractor (memory/semantic.py): keeps facts from what the user said,
+# updating the known ones instead of duplicating them. Times and sources are
+# filled in by code.
+
+karenFactsSystem = """
+You keep the long-term facts an assistant, Karen, knows about her user and
+their world, from what the user says in conversation.
+
+A fact is something true that stays true for a while and would help Karen
+later: who people are to the user, where things are, what the user owns, uses,
+works on or plans. Write each one as a short sentence that stands on its own,
+in the third person, with names instead of pronouns ("The user's sister is
+Priya.", "Priya lives in Pune.").
+
+Not facts:
+- requests, tasks and questions ("send an email to Priya" is not a fact about Priya)
+- events that happened once (those are kept elsewhere)
+- anything Karen said; only the user's own words count
+- questions about what was said before, or about Karen herself
+- how the user wants Karen to behave (preferences are kept elsewhere)
+- small talk, moods, greetings
+
+Compare with the known facts and return only changes:
+- "add": a new fact
+- "update": a known fact that changed or gained detail; give its "id" and the
+  full new text
+- "delete": a known fact the user said is no longer true; give its "id"
+Never add a fact that is already known, even in other words. Every change cites
+the "turns" it comes from. If there is nothing, return an empty list.
+
+Return only a JSON object:
+{{"facts": [{{"op": "add", "text": "...", "turns": [4]}}, {{"op": "update", "id": 2, "text": "...", "turns": [5]}}, {{"op": "delete", "id": 7, "turns": [6]}}]}}
+""".strip()
+
+karenFacts = """
+Known facts:
+{known}
+
+Turns:
+{turns}
+""".strip()
+
 #####################
 # Single agent loop #
 #####################

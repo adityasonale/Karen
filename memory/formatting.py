@@ -4,6 +4,7 @@ The one place memory becomes prompt text.
 from datetime import datetime
 
 from .episodic import RecalledEpisode
+from .semantic import RecalledFact
 from .turns import RecalledStep
 from .short_term import Exchange
 
@@ -52,15 +53,19 @@ def _event(e: RecalledEpisode) -> str:
 
 
 def recall_block(recent: list[Exchange], episodes: list[RecalledEpisode] = (),
-                 steps: list[RecalledStep] = ()) -> str:
+                 steps: list[RecalledStep] = (), facts: list[RecalledFact] = ()) -> str:
     """
-    The memory section of the conversation prompt, oldest to newest: events
+    The memory section of the conversation prompt. First the known facts related
+    to the message (each with the date it was said), then, oldest to newest: events
     (the latest episodes plus older ones related to the query, across sessions), then the actions not in an episode yet
     (turns the episode builder hasn't reached), then the recent conversation,
     so the latest exchanges sit right above the query. Every line carries its
     date and time. Empty parts are left out.
     """
     parts = []
+    if facts:
+        known = "\n".join(f"[{f.said_at:%Y-%m-%d}] {f.text}" for f in facts)
+        parts.append(f"What you know about the user and their world, related to this message (date it was said):\n{known}")
     if episodes:
         events = "\n".join(_event(e) for e in episodes)
         parts.append(f"Events you were part of: the latest, and earlier ones related to this message (oldest first):\n{events}")

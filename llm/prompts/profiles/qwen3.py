@@ -10,6 +10,7 @@ class Qwen3Profile(PromptProfile):
     # plain calls repeat the output format after the query.
     reminders = {
         "episodes": "Return only the JSON object.",
+        "facts": "Return only the JSON object.",
     }
 
     def request_extras(self, role: str, thinking: bool) -> dict:

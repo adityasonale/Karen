@@ -105,6 +105,9 @@ REMINDER_CHANNELS = cfg.get("reminders", {}).get("channels", ["discord", "speak"
 # Episodes (config.yaml: episodes): how the background builder runs, and how many recall shows.
 EPISODES = cfg["episodes"]
 
+# Facts (config.yaml: facts): how the background extractor runs, and how many recall shows.
+FACTS = cfg["facts"]
+
 ##################
 # Voice Settings #
 ##################

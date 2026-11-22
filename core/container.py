@@ -7,12 +7,13 @@ from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
 from memory import Memory
+from memory.semantic import FactIndex, FactLog
 from core.identity import ProfileDirectory
 from core.tools import ToolRegistry, ToolSpec
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
 from tools.document_tools import make_search_documents
-from settings import MINILM_CONFIG, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL, EPISODES
+from settings import MINILM_CONFIG, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL, EPISODES, FACTS
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
 
@@ -47,14 +48,18 @@ class AppContainer:
         embed_fn = embedding_service.get_embeddings
 
         # Karen's memory layer (memory/): agents only ever see this object.
-        # Episodes are matched to the query with the same embedding model.
+        # Episodes and facts are matched to the query with the same embedding model;
+        # facts through their Qdrant collection (karen_facts), episodes in Python.
         self.memory = Memory(
             executor=self.thread_worker,
+            facts=FactLog(FactIndex(qdrant_client, embed_fn)),
             embed=embed_fn,
             short_term_size=SHORT_TERM_MEM['short_term_mem_context_size'],
             recent_episodes=EPISODES["recall_recent"],
             similar_episodes=EPISODES["recall_similar"],
             similarity_threshold=EPISODES["similarity_threshold"],
+            similar_facts=FACTS["recall_similar"],
+            fact_threshold=FACTS["similarity_threshold"],
         )
 
         base_dir = config['document_paths']['base']

@@ -130,3 +130,7 @@ Open work: `docs/backlog.md`.
   environment (with `.env` loaded) to the services it starts; Docker Compose prefers that over the
   gateway's own `.env`, so LiteLLM used Karen's `LLM_SERVER_API_KEY` upstream and every call got a 401.
   `core/ecosystem.py` now strips Karen's `.env` secrets from the child environment.
+- **2026-11-21: semantic memory rebuilt.** A `facts` table (the record) indexed in Qdrant (`karen_facts`,
+  re-synced from the table each run), fed by a fact extractor on the memory worker (`memory/semantic.py`,
+  beat task `extract_facts`, MiniLM on its CPU): one LLM call per settled batch, user's words only, returning
+  add/update/delete against the related known facts. Recall adds up to 5 similar facts above the events.

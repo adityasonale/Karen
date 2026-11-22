@@ -7,6 +7,8 @@ safe to run while Karen is running:
     python scripts.py turns                     # print the turn log (every exchange)
     python scripts.py episodes                  # print episodic memory (events)
     python scripts.py build-episodes [--dry-run] # build episodes from new turns (calls the LLM)
+    python scripts.py facts                     # print semantic memory (current and superseded facts)
+    python scripts.py extract-facts [--dry-run] # extract facts from new turns (calls the LLM; needs Qdrant)
     python scripts.py reminders                 # print reminders from the database
 """
 
@@ -91,6 +93,47 @@ def build_episodes(dry_run: bool):
     print()
 
 
+def print_facts():
+    """Print every fact (memory/semantic.py), oldest first; superseded ones are marked."""
+    from database.database import SessionLocal, init_db
+    from database.models import Fact
+
+    init_db()
+    db = SessionLocal()
+    try:
+        facts = db.query(Fact).order_by(Fact.said_at, Fact.id).all()
+        print("=" * 60)
+        print(f"FACTS — {sum(f.superseded_at is None for f in facts)} current, {len(facts)} total")
+        print("=" * 60)
+        for f in facts:
+            state = f"superseded {f.superseded_at:%Y-%m-%d %H:%M}" if f.superseded_at else "current"
+            replaces = f", replaces {f.replaces_id}" if f.replaces_id else ""
+            print(f"\n[{f.id}] {f.said_at:%Y-%m-%d %H:%M}  ({state}{replaces})  turns {f.source_turn_ids}")
+            print(f"    {f.text}")
+        print()
+    finally:
+        db.close()
+
+
+def extract_facts(dry_run: bool):
+    """Extract facts from the turns not read yet. A dry run shows one batch and saves nothing."""
+    from qdrant_client import QdrantClient
+    from database.database import init_db
+    from memory.semantic import FactExtractor, FactIndex, cpu_embed
+    from settings import QDRANT_URL
+
+    init_db()
+    changes = FactExtractor(FactIndex(QdrantClient(url=QDRANT_URL), cpu_embed())).run(dry_run=dry_run)
+    print("=" * 60)
+    print(f"{'DRY RUN — ' if dry_run else ''}{len(changes)} fact change(s)")
+    print("=" * 60)
+    for c in changes:
+        target = f" fact {c['id']}" if c["id"] else ""
+        print(f"\n{c['op']}{target}  ({c['said_at']:%Y-%m-%d %H:%M}, turns {c['turn_ids']})")
+        print(f"    {c['text']}")
+    print()
+
+
 def print_reminders():
     """Print every reminder in the database (SQLite), newest due first."""
     from datetime import timezone
@@ -137,6 +180,10 @@ if __name__ == "__main__":
         print_episodes()
     elif target == "build-episodes":
         build_episodes(dry_run="--dry-run" in sys.argv)
+    elif target == "facts":
+        print_facts()
+    elif target == "extract-facts":
+        extract_facts(dry_run="--dry-run" in sys.argv)
     elif target == "reminders":
         print_reminders()
     elif target == "notifications":

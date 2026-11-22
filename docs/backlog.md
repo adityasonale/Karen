@@ -51,16 +51,15 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   drop it, before it gets a weight. Each recall loads every episode; fine for thousands.
 - **Episode compression.** From the article: summarise or merge old, rarely recalled, low-importance
   episodes (after 30 days). Also open: a lesson field, and lessons feeding procedural memory.
-- **Conversation extraction (after the episodic read path).** Nothing said in conversation is kept
-  beyond the 10-turn window except as episodes. Add one background LLM step per conversation turn
-  that outputs zero or more items tagged `fact` → semantic, `preference` → procedural (events are
-  covered by the episode builder). Rules the old extractor lacked: never store questions
-  about memory or Karen's own claims, never store a request as a fact, update instead of duplicate.
-- **Semantic memory, rebuilt.** The old fact extraction was removed with the Qdrant stores (it filed
-  events and duplicates as facts). Rebuild with update/merge instead of append, timestamps and
-  speaker scope. Fed by the conversation extraction step.
-- **Procedural memory.** Doesn't exist yet. Preferences from conversation extraction ("sign my
-  emails as Aditya") become rules injected into the loop's prompt.
+- **Semantic memory, checked live.** `python scripts.py extract-facts --dry-run` over real turns on
+  Qwen3.5-9B: does it skip requests and Karen's claims, update instead of duplicating, and cite the
+  right turns? Recall's 0.3 threshold was set on six made-up facts; retune on real ones.
+- **Semantic memory, the rest.** Facts carry the speaker (also in the Qdrant payload) but recall
+  doesn't filter by it yet (needs speaker identification). No way to correct a fact by hand except
+  saying so to Karen.
+- **Procedural memory.** Doesn't exist yet. Preferences said in conversation ("sign my emails as
+  Aditya") become rules injected into the loop's prompt. Could be a second extractor like the
+  fact one; the fact prompt already tells the model to leave preferences out.
 - **Production checkpointer.** Replace `InMemorySaver` with a Redis-backed saver (Redis already
   runs for Celery). Today a restart, including every deploy, drops in-flight interrupts and
   ReAct loops.

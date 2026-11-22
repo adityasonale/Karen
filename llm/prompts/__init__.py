@@ -6,6 +6,8 @@ from ._shared import (
     karenIdentityWho,
     karenEpisodesSystem,
     karenEpisodes,
+    karenFactsSystem,
+    karenFacts,
     karenLoopRules,
     karenLoop,
 )
@@ -72,6 +74,9 @@ class KarenPrompts:
 
     def episodes(self, turns: str, earlier: str) -> tuple[str, str]:
         return karenEpisodesSystem.format(), karenEpisodes.format(turns=turns, earlier=earlier)
+
+    def facts(self, turns: str, known: str) -> tuple[str, str]:
+        return karenFactsSystem.format(), karenFacts.format(turns=turns, known=known)
 
 
 _default_prompts = KarenPrompts()
