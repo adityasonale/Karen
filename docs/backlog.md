@@ -48,7 +48,7 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   similarity (>= 0.3, calibrated on 4 episodes and 6 questions; retune on more). Still open from the
   article: weigh in importance and access count (adds `access_count`, `last_accessed`). Importance is
   0.5 on every episode so far (the model doesn't vary it); set it in code from the tools used, or
-  drop it, before it gets a weight. Each recall loads every episode; fine for thousands.
+  drop it, before it gets a weight.
 - **Episode compression.** From the article: summarise or merge old, rarely recalled, low-importance
   episodes (after 30 days). Also open: a lesson field, and lessons feeding procedural memory.
 - **Semantic memory, checked live.** `python scripts.py extract-facts --dry-run` over real turns on

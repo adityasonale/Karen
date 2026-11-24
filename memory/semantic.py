@@ -2,12 +2,10 @@
 Semantic memory: facts about the user and their world, kept from what they
 said in conversation.
 
-Two stores, one truth: the `facts` table (database/models.py) is the record,
-with the text, its history and the turns it came from; the Qdrant collection
-`karen_facts` is the index, holding one vector per *current* fact (point id =
-fact id). The index is derived: every extractor run first brings it in line
-with the table (FactIndex.sync), so a failed Qdrant write or a wiped server
-heals on the next run.
+The `facts` table (database/models.py) is the record, with the text, its
+history and the turns it came from; the Qdrant collection `karen_facts` is the
+index, holding one vector per *current* fact (memory/vectors.py: two stores,
+one truth, re-synced at the start of every extractor run).
 
 The extractor reads turns it hasn't seen yet (Turn.facts_processed), shows the
 LLM what the user said next to the known facts related to it (found in the
@@ -21,87 +19,26 @@ web page saying something doesn't make it a fact about the user.
 
 Run in the background by Celery beat (background_worker/tasks.py: extract_facts),
 one batch per tick, cut at a pause like the episode builder (episodic.settled);
-by hand: `python scripts.py extract-facts [--dry-run]`. The worker embeds with
-MiniLM on the CPU (cpu_embed), so it never takes GPU memory from the LLM.
+by hand: `python scripts.py extract-facts [--dry-run]`.
 """
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from functools import lru_cache
 
 from utils import strip_code_fences
 from utils.logger import get_logger
 
 from .episodic import _one_line, settled
+from .vectors import VectorIndex
 
 logger = get_logger(__name__)
 
-COLLECTION = "karen_facts"
 # Turns per LLM call, as for episodes.
 _BATCH = 30
 # Known facts shown to the LLM: the ones most like each thing the user said,
 # so it can update instead of duplicate.
 _RELATED_PER_TURN = 5
 _RELATED_MIN_SCORE = 0.3
-
-
-@lru_cache(maxsize=1)
-def cpu_embed():
-    """MiniLM on the CPU, for the memory worker (one per process)."""
-    from langchain_huggingface import HuggingFaceEmbeddings
-    from settings import MINILM_CONFIG
-    return HuggingFaceEmbeddings(model_name=MINILM_CONFIG["model_path"],
-                                 model_kwargs={"device": "cpu"}).embed_query
-
-
-class FactIndex:
-    """The Qdrant collection of current facts' vectors. Payload: speaker_id."""
-
-    def __init__(self, client, embed):
-        from qdrant_client.models import Distance, VectorParams
-        from settings import MINILM_CONFIG
-
-        self._client = client
-        self._embed = embed
-        if not client.collection_exists(COLLECTION):
-            client.create_collection(COLLECTION, vectors_config=VectorParams(
-                size=MINILM_CONFIG["embedding_dim"], distance=Distance.COSINE))
-            logger.info("Created Qdrant collection '%s'", COLLECTION)
-
-    def search(self, text: str, limit: int, threshold: float) -> list[tuple[int, float]]:
-        """(fact id, cosine) of the facts most like `text`, best first."""
-        points = self._client.query_points(COLLECTION, query=self._embed(text), limit=limit,
-                                           score_threshold=threshold).points
-        return [(p.id, p.score) for p in points]
-
-    def add(self, facts: list[tuple[int, str, str | None]]) -> None:
-        """Index facts given as (id, text, speaker_id)."""
-        from qdrant_client.models import PointStruct
-        if facts:
-            self._client.upsert(COLLECTION, points=[
-                PointStruct(id=i, vector=self._embed(text), payload={"speaker_id": speaker})
-                for i, text, speaker in facts])
-
-    def remove(self, ids: list[int]) -> None:
-        if ids:
-            self._client.delete(COLLECTION, points_selector=ids)
-
-    def sync(self, current: list) -> None:
-        """Make the index hold exactly these facts (the table's current ones)."""
-        indexed, offset = set(), None
-        while True:
-            points, offset = self._client.scroll(COLLECTION, limit=1000, offset=offset,
-                                                 with_payload=False, with_vectors=False)
-            indexed.update(p.id for p in points)
-            if offset is None:
-                break
-        by_id = {f.id: f for f in current}
-        missing = [(f.id, f.text, f.speaker_id) for i, f in by_id.items() if i not in indexed]
-        extra = [i for i in indexed if i not in by_id]
-        if missing or extra:
-            logger.info("Fact index: adding %d, removing %d", len(missing), len(extra))
-        self.add(missing)
-        self.remove(extra)
 
 
 def render_turn(turn) -> str:
@@ -172,7 +109,7 @@ class RecalledFact:
 class FactLog:
     """Recalls current facts: ids from the Qdrant index, text from data/karen.db."""
 
-    def __init__(self, index: FactIndex | None = None, session_factory=None):
+    def __init__(self, index: VectorIndex | None = None, session_factory=None):
         """- index: without it (no Qdrant), nothing is recalled."""
         if session_factory is None:
             from database.database import SessionLocal
@@ -201,9 +138,9 @@ class FactLog:
 class FactExtractor:
     """Turns what the user said into facts (data/karen.db, indexed in Qdrant)."""
 
-    def __init__(self, index: FactIndex, session_factory=None, complete=None):
+    def __init__(self, index: VectorIndex, session_factory=None, complete=None):
         """
-        - index: the Qdrant index (FactIndex with cpu_embed in the worker)
+        - index: the karen_facts index (with cpu_embed in the worker)
         - complete(turns_text, known_text) -> raw LLM text; defaults to
           llm.completions.extract_facts (a stub in offline tests)
         """
@@ -240,7 +177,8 @@ class FactExtractor:
 
         db = self._session_factory()
         try:
-            self._index.sync(db.query(Fact).filter(Fact.superseded_at.is_(None)).all())
+            self._index.sync(db.query(Fact.id, Fact.text, Fact.speaker_id)
+                             .filter(Fact.superseded_at.is_(None)).all())
         finally:
             db.close()
 

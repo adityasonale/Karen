@@ -6,7 +6,7 @@ safe to run while Karen is running:
 
     python scripts.py turns                     # print the turn log (every exchange)
     python scripts.py episodes                  # print episodic memory (events)
-    python scripts.py build-episodes [--dry-run] # build episodes from new turns (calls the LLM)
+    python scripts.py build-episodes [--dry-run] # build episodes from new turns (calls the LLM; needs Qdrant)
     python scripts.py facts                     # print semantic memory (current and superseded facts)
     python scripts.py extract-facts [--dry-run] # extract facts from new turns (calls the LLM; needs Qdrant)
     python scripts.py reminders                 # print reminders from the database
@@ -80,11 +80,14 @@ def print_episodes():
 
 def build_episodes(dry_run: bool):
     """Build episodes from the turns not processed yet. A dry run shows one batch and saves nothing."""
+    from qdrant_client import QdrantClient
     from database.database import init_db
     from memory.episodic import EpisodeBuilder
+    from memory.vectors import EPISODES, VectorIndex, cpu_embed
+    from settings import QDRANT_URL
 
     init_db()
-    episodes = EpisodeBuilder().run(dry_run=dry_run)
+    episodes = EpisodeBuilder(VectorIndex(QdrantClient(url=QDRANT_URL), EPISODES, cpu_embed())).run(dry_run=dry_run)
     print("=" * 60)
     print(f"{'DRY RUN — ' if dry_run else ''}{len(episodes)} episode(s) built")
     print("=" * 60)
@@ -119,11 +122,12 @@ def extract_facts(dry_run: bool):
     """Extract facts from the turns not read yet. A dry run shows one batch and saves nothing."""
     from qdrant_client import QdrantClient
     from database.database import init_db
-    from memory.semantic import FactExtractor, FactIndex, cpu_embed
+    from memory.semantic import FactExtractor
+    from memory.vectors import FACTS, VectorIndex, cpu_embed
     from settings import QDRANT_URL
 
     init_db()
-    changes = FactExtractor(FactIndex(QdrantClient(url=QDRANT_URL), cpu_embed())).run(dry_run=dry_run)
+    changes = FactExtractor(VectorIndex(QdrantClient(url=QDRANT_URL), FACTS, cpu_embed())).run(dry_run=dry_run)
     print("=" * 60)
     print(f"{'DRY RUN — ' if dry_run else ''}{len(changes)} fact change(s)")
     print("=" * 60)

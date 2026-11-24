@@ -94,14 +94,19 @@ def build_episodes():
     Beat runs this every episodes.build_every_minutes: one LLM call over the
     oldest unprocessed turns, cut at a pause of episodes.gap_minutes (memory/episodic.py).
     Runs on the memory worker (queue `memory`), never the reminder worker; one
-    batch per run keeps each run to one LLM call.
+    batch per run keeps each run to one LLM call. Embeds with MiniLM on the CPU
+    and writes the vectors to Qdrant (karen_episodes).
     """
     from datetime import timedelta
+    from qdrant_client import QdrantClient
     from database.database import init_db
     from memory.episodic import EpisodeBuilder
+    from memory.vectors import EPISODES as INDEX, VectorIndex, cpu_embed
+    from settings import QDRANT_URL
 
     init_db()
-    episodes = EpisodeBuilder().run(gap=timedelta(minutes=EPISODES["gap_minutes"]), max_batches=1)
+    index = VectorIndex(QdrantClient(url=QDRANT_URL), INDEX, cpu_embed())
+    episodes = EpisodeBuilder(index).run(gap=timedelta(minutes=EPISODES["gap_minutes"]), max_batches=1)
     if episodes:
         logger.info("Built %d episode(s) from turns %s", len(episodes),
                     [i for e in episodes for i in e["turn_ids"]])
@@ -118,11 +123,12 @@ def extract_facts():
     from datetime import timedelta
     from qdrant_client import QdrantClient
     from database.database import init_db
-    from memory.semantic import FactExtractor, FactIndex, cpu_embed
+    from memory.semantic import FactExtractor
+    from memory.vectors import FACTS as INDEX, VectorIndex, cpu_embed
     from settings import QDRANT_URL
 
     init_db()
-    index = FactIndex(QdrantClient(url=QDRANT_URL), cpu_embed())
+    index = VectorIndex(QdrantClient(url=QDRANT_URL), INDEX, cpu_embed())
     changes = FactExtractor(index).run(gap=timedelta(minutes=FACTS["gap_minutes"]), max_batches=1)
     if changes:
         logger.info("Fact changes: %s", [(c["op"], c["id"], c.get("new_id")) for c in changes])

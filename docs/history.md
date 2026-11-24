@@ -134,3 +134,7 @@ Open work: `docs/backlog.md`.
   re-synced from the table each run), fed by a fact extractor on the memory worker (`memory/semantic.py`,
   beat task `extract_facts`, MiniLM on its CPU): one LLM call per settled batch, user's words only, returning
   add/update/delete against the related known facts. Recall adds up to 5 similar facts above the events.
+- **2026-11-24: episodes indexed in Qdrant too.** Episode vectors moved out of `episodes.embedding`
+  into the Qdrant collection `karen_episodes`, embedded by the builder (MiniLM on the worker's CPU)
+  instead of at recall, so a reply never pays for embedding. Facts and episodes now share one index
+  class (`memory/vectors.py`, re-synced from the table each run); recall falls back to the latest 3.

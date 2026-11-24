@@ -89,7 +89,6 @@ class Episode(Base):
     tags = Column(JSON, nullable=False, default=list)
     importance_score = Column(Float, nullable=False, default=0.5)
     parent_episode_id = Column(Integer, ForeignKey("episodes.id"), nullable=True)   # an earlier episode this continues
-    embedding = Column(JSON, nullable=True)     # of observation + action + outcome, set by recall (memory/episodic.py: EpisodeLog)
     created_at = Column(DateTime, nullable=False, default=datetime.now)
 
     turns = relationship("Turn", order_by="Turn.id")

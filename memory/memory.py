@@ -16,7 +16,8 @@ turn log (memory/turns.py), so the reply is never held up by the write.
 Episodes are built from the turn log later (memory/episodic.py).
 
 Facts (semantic memory) are extracted from the turn log in the background too
-(memory/semantic.py).
+(memory/semantic.py). Both keep their records in data/karen.db and their
+vectors in Qdrant (memory/vectors.py).
 
 Read path: recall() shows the known facts similar to the query, the latest
 episodes plus older ones similar to the query, then the action steps of turns not built into an episode yet (so what
@@ -47,7 +48,6 @@ class Memory:
         episodes: EpisodeLog | None = None,
         facts: FactLog | None = None,
         *,
-        embed=None,
         short_term_size: int = 3,
         recent_episodes: int = 3,
         similar_episodes: int = 3,
@@ -58,8 +58,8 @@ class Memory:
     ):
         """
         - executor: runs turn-log writes off the hot path (ThreadWorker)
-        - embed(text) -> vector: the embedding model, to match episodes to the
-          query (without it, recall is by recency only)
+        - episodes, facts: without their Qdrant index, episodes are recalled by
+          recency only and facts not at all
         - recent_episodes: how many of the latest episodes the conversation prompt sees
         - similar_episodes, similarity_threshold: up to this many older episodes
           like the query, at or above this cosine similarity
@@ -69,7 +69,7 @@ class Memory:
         """
         self._executor = executor
         self._turns = turns or TurnLog()
-        self._episodes = episodes or EpisodeLog(embed=embed)
+        self._episodes = episodes or EpisodeLog()
         self._facts = facts or FactLog()
         self._short_term = ShortTermMemory(short_term_size)
         self._short_term_size = short_term_size

@@ -129,13 +129,15 @@ reminders:
 # Episode builder (memory/episodic.py), run by Celery beat in the memory worker
 # (background_worker/tasks.py: build_episodes). Each run makes one LLM call over
 # the oldest new turns, cut at the last pause of at least gap_minutes, so an
-# event still going on (a run of back-and-forth) isn't split in two.
+# event still going on (a run of back-and-forth) isn't split in two. The episodes
+# table is the record; their vectors go to the Qdrant collection karen_episodes
+# (MiniLM on the worker's CPU).
 episodes:
   build_every_minutes: 15
   gap_minutes: 5
   # Recall (memory/episodic.py: EpisodeLog.recall): the latest recall_recent
-  # episodes, plus up to recall_similar older ones whose embedding (MiniLM)
-  # is at least similarity_threshold cosine-similar to the message.
+  # episodes, plus up to recall_similar older ones at least similarity_threshold
+  # cosine-similar (MiniLM, searched in Qdrant) to the message.
   recall_recent: 3
   recall_similar: 3
   similarity_threshold: 0.3

@@ -7,7 +7,9 @@ from database.database import init_db
 from document_services.document_loader import DocumentLoader
 from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
 from memory import Memory
-from memory.semantic import FactIndex, FactLog
+from memory.episodic import EpisodeLog
+from memory.semantic import FactLog
+from memory.vectors import EPISODES as EPISODE_INDEX, FACTS as FACT_INDEX, VectorIndex
 from core.identity import ProfileDirectory
 from core.tools import ToolRegistry, ToolSpec
 from embedding_engine.services import EmbeddingServices
@@ -48,12 +50,12 @@ class AppContainer:
         embed_fn = embedding_service.get_embeddings
 
         # Karen's memory layer (memory/): agents only ever see this object.
-        # Episodes and facts are matched to the query with the same embedding model;
-        # facts through their Qdrant collection (karen_facts), episodes in Python.
+        # Episodes and facts are matched to the query with the same embedding model,
+        # through their Qdrant collections (karen_episodes, karen_facts).
         self.memory = Memory(
             executor=self.thread_worker,
-            facts=FactLog(FactIndex(qdrant_client, embed_fn)),
-            embed=embed_fn,
+            episodes=EpisodeLog(VectorIndex(qdrant_client, EPISODE_INDEX, embed_fn)),
+            facts=FactLog(VectorIndex(qdrant_client, FACT_INDEX, embed_fn)),
             short_term_size=SHORT_TERM_MEM['short_term_mem_context_size'],
             recent_episodes=EPISODES["recall_recent"],
             similar_episodes=EPISODES["recall_similar"],

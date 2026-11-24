@@ -11,6 +11,11 @@ episodes and write the text fields, and saves them. What the log already
 knows is never left to the LLM: the status comes from the steps' outcomes,
 agents and tools from the steps, times and speaker from the turns.
 
+Each episode's observation, action and outcome are embedded (MiniLM on the
+worker's CPU) into the Qdrant collection `karen_episodes`; recall searches it
+for older episodes like the query (memory/vectors.py: two stores, one truth,
+re-synced at the start of every builder run).
+
 Run in the background by Celery beat (background_worker/tasks.py: build_episodes),
 one batch per tick, cut at a pause so an event isn't split while it's going on
 (settled()); by hand: `python scripts.py build-episodes [--dry-run]`.
@@ -19,10 +24,10 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-import numpy as np
-
 from utils import strip_code_fences
 from utils.logger import get_logger
+
+from .vectors import VectorIndex
 
 logger = get_logger(__name__)
 
@@ -167,51 +172,39 @@ def _embedding_text(e) -> str:
     return f"{e.observation} {e.action} {e.outcome}"
 
 
-def _cosine(a, b) -> float:
-    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
-    norm = np.linalg.norm(a) * np.linalg.norm(b)
-    return float(a @ b / norm) if norm else 0.0
-
-
 class EpisodeLog:
-    """Reads episodes from data/karen.db for recall."""
+    """Recalls episodes: the latest from data/karen.db, older similar ones through the Qdrant index."""
 
-    def __init__(self, session_factory=None, embed=None):
-        """
-        - embed(text) -> vector: Karen's embedding model (the one documents use).
-          Without it, recall is by recency only.
-        """
+    def __init__(self, index: VectorIndex | None = None, session_factory=None):
+        """- index: the karen_episodes index; without it (no Qdrant), recall is by recency only."""
         if session_factory is None:
             from database.database import SessionLocal
             session_factory = SessionLocal
+        self._index = index
         self._session_factory = session_factory
-        self._embed = embed
 
     def recall(self, query: str, recent: int, similar: int, threshold: float) -> list[RecalledEpisode]:
         """
         The `recent` latest episodes (by when they ended), which answer "what
         did I ask last?" and "and then?", plus up to `similar` older ones most
         like the query (cosine >= threshold). Oldest first.
-
-        Embeddings are made here, the first time an episode is a candidate,
-        and saved: the episode builder runs in the memory worker, which
-        doesn't load the embedding model (it would take a second copy on the GPU).
         """
         from database.models import Episode
 
         db = self._session_factory()
         try:
-            rows = db.query(Episode).order_by(Episode.ended_at.desc(), Episode.id.desc()).all()
-            chosen, older = rows[:recent], rows[recent:]
-            if self._embed and similar and older and query.strip():
-                missing = [e for e in older if e.embedding is None]
-                for e in missing:
-                    e.embedding = [float(x) for x in self._embed(_embedding_text(e))]
-                if missing:
-                    db.commit()
-                q = self._embed(query)
-                scored = sorted(((_cosine(q, e.embedding), e.id, e) for e in older), reverse=True)
-                chosen += [e for score, _, e in scored[:similar] if score >= threshold]
+            chosen = (db.query(Episode).order_by(Episode.ended_at.desc(), Episode.id.desc())
+                      .limit(recent).all())
+            if self._index and similar and query.strip():
+                try:
+                    ids = [i for i, _ in self._index.search(query, similar, threshold,
+                                                            exclude=[e.id for e in chosen])]
+                except Exception as e:
+                    # The latest episodes still answer "what did I ask last?".
+                    logger.warning("Episode index search failed: %s", e)
+                    ids = []
+                if ids:
+                    chosen += db.query(Episode).filter(Episode.id.in_(ids)).all()
             chosen.sort(key=lambda e: (e.ended_at, e.id))
             return [RecalledEpisode(e.started_at, e.ended_at, e.observation, e.action, e.outcome, e.status)
                     for e in chosen]
@@ -222,8 +215,9 @@ class EpisodeLog:
 class EpisodeBuilder:
     """Turns unprocessed turns into episodes (data/karen.db)."""
 
-    def __init__(self, session_factory=None, complete=None):
+    def __init__(self, index: VectorIndex, session_factory=None, complete=None):
         """
+        - index: the karen_episodes index (with cpu_embed in the worker)
         - complete(turns_text, earlier_text) -> raw LLM text; defaults to
           llm.completions.build_episodes (a stub in offline tests)
         """
@@ -233,6 +227,7 @@ class EpisodeBuilder:
         if complete is None:
             from llm.completions import build_episodes
             complete = build_episodes
+        self._index = index
         self._session_factory = session_factory
         self._complete = complete
 
@@ -246,6 +241,8 @@ class EpisodeBuilder:
           so an event still going on isn't split; None takes every turn
         - max_batches: stop after this many LLM calls (None: until none are left)
         """
+        if not dry_run:
+            self._sync()
         made = []
         batches = 0
         while True:
@@ -254,6 +251,17 @@ class EpisodeBuilder:
             batches += 1
             if dry_run or not done or batches == max_batches:
                 return made
+
+    def _sync(self) -> None:
+        from database.models import Episode
+
+        db = self._session_factory()
+        try:
+            rows = db.query(Episode.id, Episode.observation, Episode.action, Episode.outcome,
+                            Episode.speaker_id).all()
+            self._index.sync([(r.id, _embedding_text(r), r.speaker_id) for r in rows])
+        finally:
+            db.close()
 
     def _batch(self, save: bool, gap: timedelta | None = None) -> tuple[list[dict], int]:
         """One LLM call over the oldest unprocessed turns. Returns (episodes, turns processed)."""
@@ -293,21 +301,29 @@ class EpisodeBuilder:
                 return [], 0
 
             by_id = {t.id: t for t in turns}
+            new = []
             for e in episodes:
                 fields = {k: v for k, v in e.items() if k != "turn_ids"}
                 row = Episode(**fields, created_at=datetime.now())
                 db.add(row)
                 db.flush()                      # assigns row.id
                 e["id"] = row.id
+                new.append((row.id, _embedding_text(row), row.speaker_id))
                 for i in e["turn_ids"]:
                     by_id[i].processed = True
                     by_id[i].episode_id = row.id
             for i in skipped:
                 by_id[i].processed = True
             db.commit()
-            return episodes, sum(len(e["turn_ids"]) for e in episodes) + len(skipped)
         except Exception:
             db.rollback()
             raise
         finally:
             db.close()
+
+        # The table is committed; now the index. If this fails, the next run's sync repairs it.
+        try:
+            self._index.add(new)
+        except Exception as e:
+            logger.warning("Episode index update failed (the next run re-syncs it): %s", e)
+        return episodes, sum(len(e["turn_ids"]) for e in episodes) + len(skipped)
