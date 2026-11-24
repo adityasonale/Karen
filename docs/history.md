@@ -138,3 +138,6 @@ Open work: `docs/backlog.md`.
   into the Qdrant collection `karen_episodes`, embedded by the builder (MiniLM on the worker's CPU)
   instead of at recall, so a reply never pays for embedding. Facts and episodes now share one index
   class (`memory/vectors.py`, re-synced from the table each run); recall falls back to the latest 3.
+- **2026-11-24: facts extracted every 5 min.** `facts.extract_every_minutes` 15 → 5. The 5-min pause
+  rule already keeps the extractor from reading a conversation halfway through, so the longer timer only
+  delayed recall; a run with no unread turns makes no LLM call.

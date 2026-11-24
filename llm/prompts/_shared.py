@@ -80,7 +80,9 @@ Rules:
   Karen's reply claims otherwise.
 - Every turn goes into exactly one episode or into "skip".
 - "skip": turns with nothing worth remembering: greetings, thanks, small talk,
-  questions about Karen herself, questions about what was said earlier.
+  questions about Karen herself, questions about what was said earlier, the user
+  telling Karen something about themselves or their world, or asking her to
+  remember it (facts are kept elsewhere).
 - Write in the third person ("the user asked…", "Karen sent…").
 
 Return only a JSON object:

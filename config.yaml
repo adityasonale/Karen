@@ -148,7 +148,7 @@ episodes:
 # facts from what the user said. The facts table is the record; current facts'
 # vectors go to the Qdrant collection karen_facts (MiniLM on the worker's CPU).
 facts:
-  extract_every_minutes: 15
+  extract_every_minutes: 5
   gap_minutes: 5
   # Recall (memory/semantic.py: FactLog.recall): up to recall_similar current
   # facts at least similarity_threshold cosine-similar (MiniLM, searched in Qdrant) to the message.
