@@ -89,7 +89,8 @@ This file holds only instructions and rules.
 
 **Config, secrets, logging**
 - Read config only through `settings.CONFIG`. Machine paths go in `config.local.yaml`, never `config.yaml`.
-- Secrets live only in `.env` (`LLM_SERVER_API_KEY`, `BENCH_API_KEY`, `VERONICA_API_KEY`, `KAREN_SERVER_ACCESS_KEY`),
+- Secrets live only in `.env` (`LLM_SERVER_API_KEY`, `BENCH_API_KEY`, `VERONICA_API_KEY`, `KAREN_SERVER_ACCESS_KEY`,
+  `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` for eval uploads to Argus),
   never in `config.yaml`. The API never returns raw exception text.
 - Use `get_logger(__name__)`; no `print()`.
 
