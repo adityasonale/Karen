@@ -310,10 +310,12 @@ def score(expect: dict, rec: dict) -> list[str]:
         failures.append(f"error: {rec['error']}")
     calls = rec["calls"]
 
-    # Expected calls, in order, other calls allowed in between
+    # Expected calls, in order (or any order), other calls allowed in between
     pos = 0
     for want in expect.get("calls") or []:
         args = want.get("args") or {}
+        if expect.get("any_order"):
+            pos = 0
         hit = next((i for i in range(pos, len(calls)) if _is(calls[i]["tool"], want["tool"])
                     and all(_matches(calls[i]["args"].get(k, ""), v) for k, v in args.items())), None)
         if hit is None:

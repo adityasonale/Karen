@@ -7,6 +7,7 @@ AgentBase's.
 
     START → start → agent → gate → tools → agent … → finish → store_memory → END
                           ↘ ask (ask_user) → agent
+                          ↘ check (reply claims an action never called) → agent, once
 
 Research stays its own agent (thinking on, web content kept out of this loop's
 context until it is summarised), called as the `research` tool. Veronica's
@@ -14,9 +15,10 @@ status check (ping + reconnect) is the `check_connection` tool. Document
 search is the registry's `search_documents` tool (tools/document_tools.py),
 called when a question needs it instead of on every turn.
 """
+import re
 from datetime import datetime
 
-from langchain_core.messages import HumanMessage, RemoveMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
@@ -38,6 +40,19 @@ _prompts = KarenPrompts()
 
 # Bound through the loop's own tools instead: search_tool via research, ping via check_connection.
 _NOT_BOUND = {"search_tool", "veronica__ping"}
+
+# What a reply may claim, by the tool that must have run this turn for the claim to hold.
+# The model sometimes writes "I've created a reminder" without calling create_reminder.
+_CLAIMS = {
+    "create_reminder": re.compile(r"\b(created|set|added|scheduled)\b[^.!?\n]{0,40}\breminder"
+                                  r"|\breminder\b[^.!?\n]{0,40}\b(created|set|added|scheduled)\b", re.I),
+    "delete_reminder": re.compile(r"\b(deleted|cancell?ed|removed)\b[^.!?\n]{0,40}\breminder"
+                                  r"|\breminder\b[^.!?\n]{0,40}\b(deleted|cancell?ed|removed)\b", re.I),
+    "send_email": re.compile(r"\b(sent|replied|emailed)\b", re.I),
+}
+# A sentence like "the email wasn't sent" reports a failure, not a claim.
+_NEGATION = re.compile(r"n't\b|\b(not|unable|failed|cannot|never)\b", re.I)
+_CHECK_ID = "claim-check"
 
 
 class LoopAgent(AgentBase):
@@ -113,6 +128,21 @@ class LoopAgent(AgentBase):
             result["untrusted_context"] = True
         return result
 
+    def should_continue(self, state: GraphState) -> str:
+        route = super().should_continue(state)
+        if route == "end" and _unbacked_claims(state["messages"]):
+            return "check"
+        return route
+
+    def check_node(self, state: GraphState) -> dict:
+        """The reply claims actions whose tools never ran: one more round to do them or drop the claim."""
+        claimed = ", ".join(_unbacked_claims(state["messages"]))
+        logger.warning("Reply claims %s without calling it; asking the model to check", claimed)
+        return {"messages": [HumanMessage(id=_CHECK_ID, content=(
+            f"Check before replying: your reply says you did something you didn't call a tool for "
+            f"({claimed}). If the user asked for it, call the tool now. Otherwise reply again "
+            "without claiming it."))]}
+
     def finish_node(self, state: GraphState) -> dict:
         messages = state["messages"]
         response = preprocess_response(messages[-1].content or "")
@@ -139,15 +169,35 @@ class LoopAgent(AgentBase):
         builder.add_node("gate", self.gate_node)
         builder.add_node("ask", self.ask_node)
         builder.add_node("tools", self.tools_node)
+        builder.add_node("check", self.check_node)
         builder.add_node("finish", self.finish_node)
         builder.add_node("store_memory", memory_agent.store_node)
         builder.set_entry_point("start")
         builder.add_edge("start", "agent")
-        builder.add_conditional_edges("agent", self.should_continue, {"ask": "ask", "gate": "gate", "end": "finish"})
+        builder.add_conditional_edges("agent", self.should_continue,
+                                      {"ask": "ask", "gate": "gate", "check": "check", "end": "finish"})
         builder.add_edge("tools", "agent")
+        builder.add_edge("check", "agent")
         builder.add_edge("finish", "store_memory")
         builder.add_edge("store_memory", END)
         return builder.compile(checkpointer=get_checkpointer())
+
+
+def _unbacked_claims(messages: list) -> list[str]:
+    """
+    Tools the final reply says were done but that never ran this turn (a call
+    that ran and failed, or was declined, counts as run: the reply may report
+    it). Checked once per turn: after the check, the next reply stands.
+    """
+    if any(getattr(m, "id", None) == _CHECK_ID for m in messages):
+        return []
+    deferred = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)
+                and isinstance(m.artifact, dict) and m.artifact.get("gate") == "deferred"}
+    ran = {tc["name"].split("__")[-1] for m in messages if isinstance(m, AIMessage)
+           for tc in m.tool_calls if tc["id"] not in deferred}
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+|\n+", messages[-1].content or "") if not _NEGATION.search(s)]
+    return [tool for tool, claim in _CLAIMS.items()
+            if tool not in ran and any(claim.search(s) for s in sentences)]
 
 
 def _tool_failed(e: Exception) -> str:

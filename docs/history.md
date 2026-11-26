@@ -166,3 +166,7 @@ Open work: `docs/backlog.md`.
 - **Bench results in Argus.** `evaluation/agent_bench/to_argus.py` uploads a results file as a
   Langfuse experiment (dataset `karen-agent-bench`, one item per case): per-case pass rate, pass_all,
   calls, tokens and time; per-run pass^1 and pass^k. Each case trace joins its run's session.
+- **Harder bench cases + claim check.** 20 new cases (47 total): tool failures, exact arguments,
+  similar tools, 3-4 step chains, injection in emails and track names. They exposed the loop writing
+  "I've created a reminder" without calling the tool; `LoopAgent` now checks the final reply for
+  reminder/email claims whose tool never ran and sends the model back once. Bench: 138/141.
