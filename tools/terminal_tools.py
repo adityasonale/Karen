@@ -339,7 +339,9 @@ def _env() -> dict[str, str]:
     path = os.pathsep.join(p for p in (
         "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin",
     ) if os.path.isdir(p)) if _POSIX else os.environ.get("PATH", "")
-    env = {"PATH": path, "LANG": "C", "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1"}
+    env = {"PATH": path, "LANG": "C", "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1",
+           # git status would otherwise refresh .git/index: a write, however harmless
+           "GIT_OPTIONAL_LOCKS": "0"}
     for key in ("HOME", "SYSTEMROOT", "USERPROFILE"):   # git needs HOME; Windows needs SYSTEMROOT
         if key in os.environ:
             env[key] = os.environ[key]

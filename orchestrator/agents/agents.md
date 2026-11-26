@@ -13,6 +13,8 @@ the reminder/system/terminal/email/music agents were removed; they are at git ta
 
 ```
 start → agent → should_continue ─ "ask"  → ask  (interrupt: question → answer as ToolMessage) → agent
+                                  (any ask_user call in the reply; the first is asked, the other
+                                   calls get "Not run: wait for the user's answer")
                                 ─ "gate" → gate ─ run      → tools → agent
                                                 ─ approve  → interrupt "…? (yes/no)" → yes: tools / no: agent
                                                 ─ refuse   → "Not allowed" ToolMessages → agent
@@ -23,13 +25,18 @@ start → agent → should_continue ─ "ask"  → ask  (interrupt: question →
   `check_connection`), builds the prompt (`KarenPrompts.loop`: persona, reply rules, tool rules,
   known systems, identity; user turn: today, `memory.recall(query)`, query) and drops the last
   turn's messages
-- `tools`: runs the calls; a tool with `untrusted_output` (or `research`) sets `untrusted_context`
+- `tools`: runs this round's calls (`split_calls`): consecutive `parallel_safe` calls together,
+  any other alone; calls after the first non-`read_only` one get "Not run: it has to wait for the
+  result of X" (`gate: deferred`, left out of the turn log). A tool raising anything but
+  `ToolException` fails only its own call (`_tool_failed`). A tool with `untrusted_output` (or
+  `research`) that ran sets `untrusted_context`
 - `finish`: `response` from the last message; `route` is `"complete"` if any tool ran, else
   `"conversation"`; an action turn records one step (`memory.step`)
 - `gate_node` asks `ToolRegistry.decide(tool, speaker relationship)` for each call
   (`core/tools.py: PERMISSIONS`; owner: low/medium run, high approve; family: high refused;
-  guest: only low). One refused call → none of the message's calls run; every call still gets a
-  `ToolMessage` (the next LLM call fails otherwise)
+  guest: only low), for this round's calls only (`split_calls`; the gate and `tools` compute the
+  same split). One refused call → none of this round's calls run; every call, waiting ones
+  included, still gets a `ToolMessage` (the next LLM call fails otherwise)
 - Approval question: `describe_call()` per call ("You are about to run <tool>:" + sanitized
   args), hidden-character warning over `approval_fields` (or all args), the web-research warning
   when `untrusted_context` is set, then `approval_prompt`. Declining → `declined_message`

@@ -54,14 +54,25 @@ class AgentBase:
     def should_continue(self, state: GraphState) -> str:
         last_message = state["messages"][-1]
         if isinstance(last_message, AIMessage) and last_message.tool_calls:
-            if self.tool_registry.asks_user(last_message.tool_calls[0]["name"]):
+            # Any question in the reply, not only a first one: ask_node answers every call
+            if any(self.tool_registry.asks_user(tc["name"]) for tc in last_message.tool_calls):
                 return "ask"
             return "gate"
         return "end"
 
     def tools_node(self, state: GraphState) -> dict:
-        # A method, not the ToolNode itself, so a late _bind_tools() is picked up
-        return self.tool_node.invoke(state)
+        """
+        Runs this round's calls (split_calls), in batches: parallel_safe calls
+        together, any other call alone. Calls that have to wait are answered
+        with a "Not run" message instead.
+        """
+        run, deferred = split_calls(state["messages"][-1].tool_calls, self.tool_registry)
+        messages = []
+        for batch in _batches(run, self.tool_registry):
+            # self.tool_node, not a stored ToolNode, so a late _bind_tools() is picked up
+            batch_state = {**state, "messages": [AIMessage(content="", tool_calls=batch)]}
+            messages += self.tool_node.invoke(batch_state)["messages"]
+        return {"messages": messages + _deferred_messages(deferred, _result_of(run))}
 
     def gate_node(self, state: GraphState):
         """
@@ -74,11 +85,16 @@ class AgentBase:
         outward action: web content can flow into later steps of a turn, and no
         prompt-level defence is reliable.
 
+        All of this applies to this round's calls only (split_calls). The calls
+        that wait are never approved or refused here; they're answered "Not run"
+        and the model calls them again with the earlier result in hand, so an
+        approval always covers what actually runs.
+
         Everything before interrupt() must be side-effect-free — this node
         re-runs from the top on resume.
         """
-        last = state["messages"][-1]
-        calls = last.tool_calls
+        calls, deferred = split_calls(state["messages"][-1].tool_calls, self.tool_registry)
+        waiting = _deferred_messages(deferred, _result_of(calls))
         relationship = (state.get("speaker") or {}).get("relationship")
         decisions = {tc["id"]: self.tool_registry.decide(tc["name"], relationship) for tc in calls}
 
@@ -95,11 +111,11 @@ class AgentBase:
                     artifact={"gate": "refused"},
                 )
                 for tc in calls
-            ]})
+            ] + waiting})
 
         to_approve = [tc for tc in calls if decisions[tc["id"]] == APPROVE]
         if not to_approve:
-            return Command(goto="tools")
+            return Command(goto="tools")   # tools_node answers the waiting calls
 
         question = self.approval_question(to_approve, state)
         # Execution stops here. The checkpoint is saved; on resume with
@@ -114,7 +130,7 @@ class AgentBase:
             ToolMessage(content=self.declined_message, tool_call_id=tc["id"], status="error",
                         artifact={"gate": "declined"})
             for tc in calls
-        ]})
+        ] + waiting})
 
     def approval_question(self, calls: list[dict], state: GraphState) -> str:
         lines: list[str] = []
@@ -151,12 +167,19 @@ class AgentBase:
         return lines
 
     def ask_node(self, state: GraphState):
-        """Clarifying-question gate: pause, deliver the user's answer as the tool result."""
-        tool_call = state["messages"][-1].tool_calls[0]
-        answer = interrupt({"question": tool_call["args"]["question"]})
+        """
+        Clarifying-question gate: pause on the reply's first question and deliver
+        the user's answer as its tool result. Every other call in the reply
+        (before or after it, a second question too) waits: the answer can change
+        what the model should do, so it calls them again once it has it.
+        """
+        calls = state["messages"][-1].tool_calls
+        question = next(tc for tc in calls if self.tool_registry.asks_user(tc["name"]))
+        answer = interrupt({"question": question["args"]["question"]})
+        others = [tc for tc in calls if tc["id"] != question["id"]]
         return Command(goto="agent", update={"messages": [
-            ToolMessage(content=str(answer), tool_call_id=tool_call["id"])
-        ]})
+            ToolMessage(content=str(answer), tool_call_id=question["id"])
+        ] + _deferred_messages(others, "the user's answer")})
 
     def _invoke_with_retry(self, messages):
         # Retries (connection errors, 429, 5xx — incl. llm-server's 503 when the
@@ -170,6 +193,53 @@ class AgentBase:
 
     def _clean_response(self, response: AIMessage) -> str:
         return AIMessage(content=response.content, tool_calls=response.tool_calls)
+
+
+def split_calls(calls: list[dict], registry) -> tuple[list[dict], list[dict]]:
+    """
+    (run, deferred): which calls of one reply run this round. Every call after
+    the first one that isn't read_only waits, because the model chose it
+    before seeing that call's result ("set a reminder and email that it's
+    set"). So a call that changes something is always the last to run, and
+    the model calls the rest again once it knows how that went.
+    """
+    for i, call in enumerate(calls):
+        if not registry.read_only(call["name"]):
+            return calls[:i + 1], calls[i + 1:]
+    return list(calls), []
+
+
+def _batches(calls: list[dict], registry) -> list[list[dict]]:
+    """Consecutive parallel_safe calls run together; any other call runs alone. Order is kept."""
+    batches: list[list[dict]] = []
+    together = False
+    for call in calls:
+        safe = registry.parallel_safe(call["name"])
+        if safe and together:
+            batches[-1].append(call)
+        else:
+            batches.append([call])
+        together = safe
+    return batches
+
+
+def _result_of(run: list[dict]) -> str:
+    """What deferred calls wait for: the last call that runs, the one that changes something."""
+    return f"the result of {run[-1]['name']}" if run else ""
+
+
+def _deferred_messages(deferred: list[dict], waiting_for: str) -> list[ToolMessage]:
+    """Answers for the calls that wait. memory/turns.py leaves them out: they never ran."""
+    return [
+        ToolMessage(
+            content=f"Not run: it has to wait for {waiting_for}. Call it again if it still applies.",
+            tool_call_id=tc["id"],
+            name=tc["name"],
+            status="error",
+            artifact={"gate": "deferred"},
+        )
+        for tc in deferred
+    ]
 
 
 def _tool_rounds(messages) -> int:

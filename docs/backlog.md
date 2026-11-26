@@ -77,8 +77,9 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   serializer can't encode, and nothing acts on an issue. Make them JSON-safe and notify, then reschedule.
 - **Single agent loop, what's left.** The agent benchmark script (27 cases, fake tools) was never
   committed and is lost; only its results are in `evaluation/results/`. Rebuild it, add document
-  questions (does the model call `search_documents`?), and get back to 78/81: no parallel tool calls,
-  the current time in the prompt. Pick tools per turn by `ToolSpec.group` once there are too many.
+  questions (does the model call `search_documents`?), and get back to 78/81: the parallel-call
+  split (benchmark it), the current time in the prompt. Pick tools per turn by `ToolSpec.group` once
+  there are too many.
 - **llm-server** (separate repo): log prompt tokens, cached tokens and prompt time per call,
   tagged by kind of call; translate a generic thinking on/off into each model's own flag in
   `models.yaml`, so Karen stays model-agnostic.

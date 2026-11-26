@@ -9,7 +9,7 @@ Two sources feed it:
   name as its group and no labels.
 
 Agents ask the registry for their tools by group instead of filtering by
-name, and the labels (risk, untrusted output, asks the user) live here rather
+name, and the labels (risk, untrusted output, asks the user, read-only, parallel-safe) live here rather
 than in each agent. This is the base for the single agent loop: the loop will
 read every tool and its labels from this one place.
 
@@ -30,7 +30,7 @@ from langchain_core.tools import BaseTool
 
 # MCP tool names are namespaced "<server>__<tool>" by mcp_tool_adapter
 _SEPARATOR = "__"
-_POLICY_KEYS = {"group", "risk", "untrusted_output", "asks_user"}
+_POLICY_KEYS = {"group", "risk", "untrusted_output", "asks_user", "read_only", "parallel_safe"}
 
 RISK_LEVELS = ("low", "medium", "high")
 
@@ -60,6 +60,15 @@ class ToolSpec:
       must be treated as data, never as instructions.
     - asks_user: the call is a question for the user, answered through an
       interrupt; the tool itself never executes.
+    - read_only: the call changes nothing (no write, send, play or reconnect).
+      Not the same as low risk: list_reminder is medium and read-only, play
+      is medium and isn't.
+    - parallel_safe: the call may run on a thread at the same time as other
+      calls of the same reply. A separate label from read_only: a read-only
+      tool can still be unsafe to run concurrently (a shell, a shared
+      connection).
+    Both are off by default, so an unlabelled tool is treated as changing
+    things and runs alone.
     """
 
     tool: BaseTool
@@ -68,6 +77,8 @@ class ToolSpec:
     source: str = "local"
     untrusted_output: bool = False
     asks_user: bool = False
+    read_only: bool = False
+    parallel_safe: bool = False
 
     def __post_init__(self):
         if self.risk not in RISK_LEVELS:
@@ -140,6 +151,16 @@ class ToolRegistry:
         spec = self.spec(name)
         return bool(spec and spec.asks_user)
 
+    def read_only(self, name: str) -> bool:
+        """False for a name the registry doesn't know (research, check_connection)."""
+        spec = self.spec(name)
+        return bool(spec and spec.read_only)
+
+    def parallel_safe(self, name: str) -> bool:
+        """False for a name the registry doesn't know (research, check_connection): it runs alone."""
+        spec = self.spec(name)
+        return bool(spec and spec.parallel_safe)
+
     def _mcp_spec(self, tool: BaseTool) -> ToolSpec:
         server, sep, _ = tool.name.partition(_SEPARATOR)
         source = server if sep else "mcp"
@@ -151,6 +172,8 @@ class ToolRegistry:
             source=source,
             untrusted_output=bool(entry.get("untrusted_output", False)),
             asks_user=bool(entry.get("asks_user", False)),
+            read_only=bool(entry.get("read_only", False)),
+            parallel_safe=bool(entry.get("parallel_safe", False)),
         )
 
 

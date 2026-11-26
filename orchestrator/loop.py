@@ -26,12 +26,14 @@ from llm.prompts import KarenPrompts
 from settings import CONFIG
 from tools.terminal_tools import Policy
 from utils import preprocess_response, wrap_untrusted
+from utils.logger import get_logger
 from .agents.base import AgentBase
 from .agents.mcp_status import MCPStatusAgent
 from .agents.research import ResearchAgent
 from .checkpoint import get_checkpointer
 from .state import GraphState
 
+logger = get_logger(__name__)
 _prompts = KarenPrompts()
 
 # Bound through the loop's own tools instead: search_tool via research, ping via check_connection.
@@ -74,7 +76,7 @@ class LoopAgent(AgentBase):
         tools += self.extra_tools
         self.tools = tools
         self.llm = self._base_llm.bind_tools(tools + self.tool_registry.asking_tools())
-        self.tool_node = ToolNode(tools)
+        self.tool_node = ToolNode(tools, handle_tool_errors=_tool_failed)
         return tools
 
     # ── nodes ───────────────────────────────────────────────────────────
@@ -104,7 +106,9 @@ class LoopAgent(AgentBase):
     def tools_node(self, state: GraphState) -> dict:
         result = super().tools_node(state)
         # Untrusted output (web, files) in context: later approvals carry the warning.
-        names = {tc["name"] for tc in state["messages"][-1].tool_calls}
+        # Only the calls that ran: a deferred one put nothing in context.
+        names = {m.name for m in result["messages"]
+                 if not (isinstance(m.artifact, dict) and m.artifact.get("gate") == "deferred")}
         if any(self._untrusted(name) for name in names):
             result["untrusted_context"] = True
         return result
@@ -144,6 +148,18 @@ class LoopAgent(AgentBase):
         builder.add_edge("finish", "store_memory")
         builder.add_edge("store_memory", END)
         return builder.compile(checkpointer=get_checkpointer())
+
+
+def _tool_failed(e: Exception) -> str:
+    """
+    A tool raised something other than ToolException (Veronica unreachable, a
+    bug). Without this, ToolNode re-raises it and the whole tools step fails,
+    taking the other calls' results with it; now only this call fails. The
+    exception stays in the log: it may have got partway, so no retry.
+    """
+    logger.error("Tool call failed unexpectedly", exc_info=e)
+    return ("The tool failed with an unexpected error, and it may or may not have completed. "
+            "Don't call it again in this request; tell the user it isn't working right now.")
 
 
 def _research_tool(research_graph) -> StructuredTool:

@@ -9,7 +9,8 @@ The turn log: every exchange as it happened, in three tables (database/models.py
 Recording is the same for every agent and tool; nothing here knows a tool's
 name. A call's status comes from its ToolMessage: status="error" when the tool
 raised ToolException (core/tools.py), plus the approval gate's marker for
-calls it refused or the user declined (orchestrator/agents/base.py).
+calls it refused or the user declined (orchestrator/agents/base.py). Calls
+that waited for an earlier result ("deferred") never ran and aren't recorded.
 """
 from dataclasses import dataclass
 from datetime import datetime
@@ -29,8 +30,12 @@ def _text(content) -> str:
     return str(content)
 
 
+def _gate(message: ToolMessage) -> str | None:
+    return (message.artifact or {}).get("gate") if isinstance(message.artifact, dict) else None
+
+
 def _status(message: ToolMessage) -> str:
-    gate = (message.artifact or {}).get("gate") if isinstance(message.artifact, dict) else None
+    gate = _gate(message)
     if gate in ("refused", "declined"):
         return gate
     return "error" if message.status == "error" else "ok"
@@ -45,7 +50,7 @@ def tool_calls_from_messages(messages: list) -> list[dict]:
             continue
         for call in message.tool_calls:
             answer = answers.get(call["id"])
-            if answer is None:
+            if answer is None or _gate(answer) == "deferred":   # waited, never ran
                 continue
             calls.append({
                 "tool_name": call["name"],

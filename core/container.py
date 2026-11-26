@@ -121,6 +121,7 @@ class AppContainer:
         self.tools.register(ToolSpec(
             make_search_documents(self.retriever, config["similarity_threshold"]),
             group="documents", risk="medium", untrusted_output=True,
+            read_only=True, parallel_safe=True,
         ))
 
     def _reschedule_pending_reminders(self):

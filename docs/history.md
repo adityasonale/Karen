@@ -141,3 +141,13 @@ Open work: `docs/backlog.md`.
 - **2026-11-24: facts extracted every 5 min.** `facts.extract_every_minutes` 15 → 5. The 5-min pause
   rule already keeps the extractor from reading a conversation halfway through, so the longer timer only
   delayed recall; a run with no unread turns makes no LLM call.
+- **2026-11-26: parallel tool calls by label.** Tools carry `read_only` and `parallel_safe`. The gate
+  and `tools` split each reply: parallel-safe calls run together, calls after one that changes
+  something wait ("Not run") so the model sees its result first (the benchmark's email sent before a
+  failed reminder), and approval covers only what runs. A tool raising a non-`ToolException` now
+  fails only its own call instead of the whole round. A question anywhere in a reply is asked and
+  the other calls wait for the answer (before, only a first `ask_user` was seen, leaving calls unanswered).
+  `parallel_tool_calls` stays unset: llama-server then allows several calls only when the model's
+  template can render them (on for Qwen3.5), and the split decides what actually runs.
+  `run_command` is `read_only` (git's optional index refresh turned off) but not `parallel_safe`:
+  recursive grep, du and find over the projects folder are heavy, so it runs alone.

@@ -174,15 +174,16 @@ mcp_servers:
 
 # Labels for MCP tools (core/tools.py). Karen's own tools are labelled in
 # tools/catalog.py. Keys: group, risk (low | medium | high), untrusted_output,
-# asks_user. An MCP tool not listed here gets its server's name as its group
-# and risk high. A tool that sends, pays, posts or deletes for good is high.
+# asks_user, read_only (changes nothing), parallel_safe (may run at the same
+# time as other calls). An MCP tool not listed here gets its server's name as
+# its group and risk high. A tool that sends, pays, posts or deletes for good is high.
 tool_policy:
-  veronica__ping:         {group: veronica, risk: low}
-  veronica__read_emails:  {group: email, risk: medium}
+  veronica__ping:         {group: veronica, risk: low, read_only: true, parallel_safe: true}
+  veronica__read_emails:  {group: email, risk: medium, read_only: true, parallel_safe: true}
   veronica__send_email:   {group: email, risk: high}
-  veronica__search_track: {group: music, risk: low}
+  veronica__search_track: {group: music, risk: low, read_only: true, parallel_safe: true}
   veronica__play:         {group: music, risk: medium}
   veronica__pause:        {group: music, risk: medium}
   veronica__next_track:   {group: music, risk: medium}
   veronica__add_to_queue: {group: music, risk: medium}
-  veronica__now_playing:  {group: music, risk: low}
+  veronica__now_playing:  {group: music, risk: low, read_only: true, parallel_safe: true}
