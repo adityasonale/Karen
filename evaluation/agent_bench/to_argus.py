@@ -88,7 +88,8 @@ def upload(langfuse: Langfuse, path: Path) -> None:
         name=DATASET, run_name=run_name, data=items, task=task, evaluators=[scores], run_evaluators=[overall],
         max_concurrency=1,
         metadata={"label": result["label"], "commit": result["commit"], "model": result["model"],
-                  "runs": str(result["runs"]), "file": path.name},
+                  "runs": str(result["runs"]), "file": path.name,
+                  "real_tools": str(result.get("real_tools", False))},
     )
     print(f"uploaded {path.name} as '{run_name}' ({len(items)} cases)")
 
