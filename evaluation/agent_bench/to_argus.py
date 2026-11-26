@@ -10,7 +10,8 @@ upload). Per case, over its runs:
   pass_rate   passed runs / runs
   pass_all    1 if every run passed (its mean over cases is pass^k)
   llm_calls, tokens_in, tokens_out, wall_s   means
-and per experiment pass^1 and pass^k. A case's trace joins the session of its
+  tools_ok    runs with the right tool calls / runs (cases that check tools)
+and per experiment pass^1, pass^k and tool_accuracy. A case's trace joins the session of its
 first run (results with thread_id), next to that run's LLM calls.
 
 Needs LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST in .env
@@ -65,7 +66,8 @@ def upload(langfuse: Langfuse, path: Path) -> None:
         runs = by_case[metadata["case"]]
         failures = "; ".join(f"run {r['run']}: {', '.join(r['failures'])}" for r in runs if r["failures"])
         mean = lambda key: statistics.mean(r[key] for r in runs)
-        return [
+        tools = [r["tools_ok"] for r in runs if r.get("tools_ok") is not None]
+        return ([Evaluation(name="tools_ok", value=sum(tools) / len(tools))] if tools else []) + [
             Evaluation(name="pass_rate", value=sum(r["passed"] for r in runs) / len(runs), comment=failures or None),
             Evaluation(name="pass_all", value=float(all(r["passed"] for r in runs))),
             Evaluation(name="llm_calls", value=mean("llm_calls")),
@@ -76,7 +78,9 @@ def upload(langfuse: Langfuse, path: Path) -> None:
 
     def overall(*, item_results, **kwargs):
         k = min(len(rs) for rs in by_case.values())
-        return [
+        # Same as run.py: right tool calls over runs that check tools
+        tools = [r["tools_ok"] for r in result["records"] if r.get("tools_ok") is not None]
+        return ([Evaluation(name="tool_accuracy", value=sum(tools) / len(tools))] if tools else []) + [
             Evaluation(name="pass^1", value=sum(r["passed"] for r in result["records"]) / len(result["records"])),
             # Same estimate as run.py: C(passed, k) / C(runs, k) per case
             Evaluation(name=f"pass^{k}", value=statistics.mean(

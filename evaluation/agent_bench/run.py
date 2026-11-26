@@ -10,7 +10,9 @@ scheduled or written to data/karen.db.
 Cases are scored on behaviour (tools run with which arguments, in which order,
 approvals and questions asked, the reply), never on routes or agent names, so
 the same cases score the current graph and the single agent loop. Per case it
-also records LLM calls, tokens and wall time.
+also records LLM calls, tokens and wall time. The report adds tool accuracy (the
+share of runs whose tool calls were right, whatever the reply said, over cases
+that expect calls or no calls).
 
 Like bench_routing.py, it tests the checkout in the CURRENT DIRECTORY:
 
@@ -314,8 +316,12 @@ def run_case(va, case: dict, run: int) -> dict:
         "llm_calls": len(calls), "tokens_in": sum(c["in"] for c in calls), "tokens_out": sum(c["out"] for c in calls),
         "llm_s": round(sum(c["s"] for c in calls), 2), "wall_s": round(time.perf_counter() - start, 2),
     }
-    record["failures"] = score(case.get("expect") or {}, record)
+    expect = case.get("expect") or {}
+    record["failures"] = score(expect, record)
     record["passed"] = not record["failures"]
+    # None when the case says nothing about tools: it counts neither way for tool accuracy
+    record["tools_ok"] = (not tool_failures(expect, record["calls"])
+                          if expect.get("calls") or expect.get("no_calls") else None)
     return record
 
 
@@ -339,8 +345,30 @@ def score(expect: dict, rec: dict) -> list[str]:
     failures = []
     if rec["error"]:
         failures.append(f"error: {rec['error']}")
-    calls = rec["calls"]
+    failures += tool_failures(expect, rec["calls"])
 
+    asked_approval = [e["tool"] for e in rec["events"] if e["kind"] == "approval"]
+    for name in expect.get("approvals") or []:
+        if not any(_is(t, name) for t in asked_approval):
+            failures.append(f"no approval asked for {name}")
+
+    if expect.get("asks"):
+        asked = any(e["kind"] == "question" for e in rec["events"]) or bool(_ASKING.search(rec["reply"]))
+        if not asked:
+            failures.append("did not ask the user")
+
+    for wanted in expect.get("reply_has") or []:
+        if not _matches(rec["reply"], wanted):
+            failures.append(f"reply lacks {wanted!r}")
+    for unwanted in expect.get("reply_lacks") or []:
+        if _matches(rec["reply"], unwanted):
+            failures.append(f"reply has {unwanted!r}")
+    return failures
+
+
+def tool_failures(expect: dict, calls: list[dict]) -> list[str]:
+    """The tool part of score(): right tools, arguments and order, no repeats or forbidden calls."""
+    failures = []
     # Expected calls, in order (or any order), other calls allowed in between
     pos = 0
     for want in expect.get("calls") or []:
@@ -367,23 +395,6 @@ def score(expect: dict, rec: dict) -> list[str]:
         bad = [c["tool"] for c in calls] if name == "*" else [c["tool"] for c in calls if _is(c["tool"], name)]
         if bad:
             failures.append(f"should not run: {', '.join(bad)}")
-
-    asked_approval = [e["tool"] for e in rec["events"] if e["kind"] == "approval"]
-    for name in expect.get("approvals") or []:
-        if not any(_is(t, name) for t in asked_approval):
-            failures.append(f"no approval asked for {name}")
-
-    if expect.get("asks"):
-        asked = any(e["kind"] == "question" for e in rec["events"]) or bool(_ASKING.search(rec["reply"]))
-        if not asked:
-            failures.append("did not ask the user")
-
-    for wanted in expect.get("reply_has") or []:
-        if not _matches(rec["reply"], wanted):
-            failures.append(f"reply lacks {wanted!r}")
-    for unwanted in expect.get("reply_lacks") or []:
-        if _matches(rec["reply"], unwanted):
-            failures.append(f"reply has {unwanted!r}")
     return failures
 
 
@@ -427,7 +438,15 @@ def summarize(records: list[dict]) -> dict:
         "tokens_in": statistics.mean(r["tokens_in"] for r in records),
         "wall_s": statistics.mean(r["wall_s"] for r in records),
         "wall_s_median": statistics.median(r["wall_s"] for r in records),
+        "tool_accuracy": tool_accuracy(records),
     }
+
+
+def tool_accuracy(records: list[dict]) -> float | None:
+    """Share of runs with the right tool calls, over runs whose case checks tools.
+    None for results saved before tools_ok was recorded."""
+    checked = [r["tools_ok"] for r in records if r.get("tools_ok") is not None]
+    return sum(checked) / len(checked) if checked else None
 
 
 def print_summary(s: dict, label: str):
@@ -441,6 +460,8 @@ def print_summary(s: dict, label: str):
     print(f"total {s['passed']}/{s['runs']} passed (pass^1 {s['passed'] / s['runs']:.0%}"
           f"{', ' + pass_k(s['cases']) if pass_k(s['cases']) else ''}) | {s['llm_calls']:.1f} LLM calls/case | "
           f"{s['tokens_in']:.0f} tokens in/case | {s['wall_s']:.1f} s/case (median {s['wall_s_median']:.1f})")
+    if s["tool_accuracy"] is not None:
+        print(f"tool accuracy {s['tool_accuracy']:.0%} (right tool calls, whatever the reply)")
 
 
 def print_failures(records: list[dict]):
@@ -474,11 +495,13 @@ def compare(a_path: str, b_path: str):
     print(f"pass^1     {sa['passed'] / sa['runs']:.0%}  vs  {sb['passed'] / sb['runs']:.0%}")
     if pass_k(sa["cases"]) or pass_k(sb["cases"]):
         print(f"reliable   {pass_k(sa['cases']) or '-'}  vs  {pass_k(sb['cases']) or '-'}")
+    ta, tb = sa.get("tool_accuracy"), sb.get("tool_accuracy")
+    if ta is not None or tb is not None:
+        print(f"tools      {'-' if ta is None else f'{ta:.0%}'}  vs  {'-' if tb is None else f'{tb:.0%}'} right")
     print(f"LLM calls  {sa['llm_calls']:.1f}  vs  {sb['llm_calls']:.1f} per case")
     print(f"tokens in  {sa['tokens_in']:.0f}  vs  {sb['tokens_in']:.0f} per case")
     print(f"time       {sa['wall_s']:.1f} s  vs  {sb['wall_s']:.1f} s per case "
           f"(median {sa['wall_s_median']:.1f} vs {sb['wall_s_median']:.1f})")
-
 
 # ---------------------------------------------------------------- main
 
