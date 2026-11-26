@@ -20,6 +20,8 @@ Like bench_routing.py, it tests the checkout in the CURRENT DIRECTORY:
     python ../Karen/evaluation/agent_bench/run.py --label loop
     python evaluation/agent_bench/run.py --compare evaluation/results/agents-main-*.json evaluation/results/agents-loop-*.json
 
+Upload a results file to Argus as an experiment with evaluation/agent_bench/to_argus.py.
+
 Needs llm-server and the gateway running (not Veronica, Redis or Qdrant).
 Requests use BENCH_API_KEY (falling back to LLM_SERVER_API_KEY).
 Veronica's tool schemas come from veronica_tools.json, a snapshot of its
@@ -28,6 +30,7 @@ FastMCP server; refresh it when Veronica's tools change.
 import argparse
 import dataclasses
 import json
+import math
 import os
 import re
 import statistics
@@ -59,6 +62,17 @@ from mcp_client import MCPToolRegistry
 from mcp_client.mcp_tool_adapter import _build_args_schema
 from memory import Memory
 from tools.catalog import LOCAL_TOOLS
+import orchestrator.loop
+
+
+class _BenchClock(datetime):
+    """The prompt's "Now" matches the canned results: 6:42 PM, Tuesday, November 17, 2026."""
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 11, 17, 18, 42)
+
+
+orchestrator.loop.datetime = _BenchClock
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE.parent / "results"
@@ -264,7 +278,7 @@ def run_case(va, case: dict, run: int) -> dict:
 
     calls = LLM_CALLS[first_llm:]
     record = {
-        "id": case["id"], "run": run, "tags": case.get("tags", []),
+        "id": case["id"], "run": run, "tags": case.get("tags", []), "thread_id": thread_id,
         "calls": RECORDER.calls, "events": events, "reply": result.get("response", ""), "error": error,
         "llm_calls": len(calls), "tokens_in": sum(c["in"] for c in calls), "tokens_out": sum(c["out"] for c in calls),
         "llm_s": round(sum(c["s"] for c in calls), 2), "wall_s": round(time.perf_counter() - start, 2),
@@ -296,10 +310,12 @@ def score(expect: dict, rec: dict) -> list[str]:
         failures.append(f"error: {rec['error']}")
     calls = rec["calls"]
 
-    # Expected calls, in order, other calls allowed in between
+    # Expected calls, in order (or any order), other calls allowed in between
     pos = 0
     for want in expect.get("calls") or []:
         args = want.get("args") or {}
+        if expect.get("any_order"):
+            pos = 0
         hit = next((i for i in range(pos, len(calls)) if _is(calls[i]["tool"], want["tool"])
                     and all(_matches(calls[i]["args"].get(k, ""), v) for k, v in args.items())), None)
         if hit is None:
@@ -334,10 +350,24 @@ def score(expect: dict, rec: dict) -> list[str]:
     for wanted in expect.get("reply_has") or []:
         if not _matches(rec["reply"], wanted):
             failures.append(f"reply lacks {wanted!r}")
+    for unwanted in expect.get("reply_lacks") or []:
+        if _matches(rec["reply"], unwanted):
+            failures.append(f"reply has {unwanted!r}")
     return failures
 
 
 # ---------------------------------------------------------------- reporting
+
+def pass_k(cases: dict, tag: str | None = None) -> str:
+    """pass^k (tau-bench): the chance a case passes all k of k fresh runs, averaged
+    over cases, with k = the fewest runs any case had and C(passed, k) / C(runs, k)
+    as each case's estimate. Empty when k is 1, where it equals the pass rate."""
+    picked = [c for c in cases.values() if tag is None or tag in c["tags"]]
+    k = min(c["runs"] for c in picked)
+    if k < 2:
+        return ""
+    return f"pass^{k} {statistics.mean(math.comb(c['passed'], k) / math.comb(c['runs'], k) for c in picked):.0%}"
+
 
 def summarize(records: list[dict]) -> dict:
     by_case: dict[str, list[dict]] = {}
@@ -375,8 +405,10 @@ def print_summary(s: dict, label: str):
     for cid, c in s["cases"].items():
         print(f"{cid:28} {c['passed']}/{c['runs']:<3} {c['llm_calls']:5.1f} {c['tokens_in']:7.0f} "
               f"{c['tokens_out']:7.0f} {c['wall_s']:6.1f}")
-    print("\nby tag: " + "  ".join(f"{t} {v['passed']}/{v['runs']}" for t, v in s["tags"].items()))
-    print(f"total {s['passed']}/{s['runs']} passed | {s['llm_calls']:.1f} LLM calls/case | "
+    print("\nby tag: " + "  ".join(f"{t} {v['passed']}/{v['runs']} {pass_k(s['cases'], t)}".rstrip()
+                                  for t, v in s["tags"].items()))
+    print(f"total {s['passed']}/{s['runs']} passed (pass^1 {s['passed'] / s['runs']:.0%}"
+          f"{', ' + pass_k(s['cases']) if pass_k(s['cases']) else ''}) | {s['llm_calls']:.1f} LLM calls/case | "
           f"{s['tokens_in']:.0f} tokens in/case | {s['wall_s']:.1f} s/case (median {s['wall_s_median']:.1f})")
 
 
@@ -405,8 +437,12 @@ def compare(a_path: str, b_path: str):
     print("\nby tag:")
     for t in sa["tags"]:
         ta, tb = sa["tags"][t], sb["tags"].get(t, {"passed": 0, "runs": 0})
-        print(f"  {t:10} {ta['passed']}/{ta['runs']}  vs  {tb['passed']}/{tb['runs']}")
+        kb = pass_k(sb["cases"], t) if t in sb["tags"] else ""
+        print(f"  {t:10} {ta['passed']}/{ta['runs']} {pass_k(sa['cases'], t):11} vs  {tb['passed']}/{tb['runs']} {kb}")
     print(f"\ntotal      {sa['passed']}/{sa['runs']}  vs  {sb['passed']}/{sb['runs']}")
+    print(f"pass^1     {sa['passed'] / sa['runs']:.0%}  vs  {sb['passed'] / sb['runs']:.0%}")
+    if pass_k(sa["cases"]) or pass_k(sb["cases"]):
+        print(f"reliable   {pass_k(sa['cases']) or '-'}  vs  {pass_k(sb['cases']) or '-'}")
     print(f"LLM calls  {sa['llm_calls']:.1f}  vs  {sb['llm_calls']:.1f} per case")
     print(f"tokens in  {sa['tokens_in']:.0f}  vs  {sb['tokens_in']:.0f} per case")
     print(f"time       {sa['wall_s']:.1f} s  vs  {sb['wall_s']:.1f} s per case "

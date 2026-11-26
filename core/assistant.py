@@ -3,6 +3,7 @@ from langgraph.types import Command
 from orchestrator.agents import MemoryAgent
 from orchestrator.loop import LoopAgent
 from core.capabilities import CapabilityCatalog
+from llm.client import llm_session
 
 
 class VirtualAssistant:
@@ -38,6 +39,10 @@ class VirtualAssistant:
         # bound is _MAX_TOOL_ROUNDS in orchestrator/agents/base.py.
         config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 25}
 
+        with llm_session(thread_id):
+            return self._run(query, thread_id, speaker_id, config)
+
+    def _run(self, query: str, thread_id: str, speaker_id: str | None, config: dict) -> dict:
         state = self.graph.get_state(config)
         # Resume only when a node is actually waiting on interrupt(). `state.next`
         # alone isn't enough: a run that crashed (e.g. GraphRecursionError) also

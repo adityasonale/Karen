@@ -47,6 +47,7 @@ pocket-tts==2.0.0
 
 ragas==0.2.14
 datasets==2.20.0
+langfuse==4.15.2              # evaluation/agent_bench/to_argus.py only
 # MCP client + web search (imported by mcp_client/ and tools/search_tools.py)
 mcp==1.28.1
 tavily==1.1.0

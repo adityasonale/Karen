@@ -75,11 +75,14 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   `background_worker/tasks.py` were never run (beat wasn't started) and were taken off the beat
   schedule when beat came on for episodes: they return `HealthIssue` dataclasses the JSON result
   serializer can't encode, and nothing acts on an issue. Make them JSON-safe and notify, then reschedule.
-- **Single agent loop, what's left.** The agent benchmark script (27 cases, fake tools) was never
-  committed and is lost; only its results are in `evaluation/results/`. Rebuild it, add document
-  questions (does the model call `search_documents`?), and get back to 78/81: the parallel-call
-  split (benchmark it), the current time in the prompt. Pick tools per turn by `ToolSpec.group` once
+- **Single agent loop, what's left.** The agent benchmark (`evaluation/agent_bench/run.py`, 27
+  cases, fake tools) exists, but its `dataset.yaml` and `veronica_tools.json` aren't committed yet.
+  Add document questions (does the model call `search_documents`?), and get back to 78/81: the parallel-call
+  split (benchmark it). Pick tools per turn by `ToolSpec.group` once
   there are too many.
+- **Multi-part replies drop a question.** "What time is it? Also remind me in 2 hours": the
+  reminder is set but the reply leaves out the time (bench `time_then_reminder`, 0/3). Two rule
+  tweaks (answer every question) didn't help; try it after the next prompt or model change.
 - **llm-server** (separate repo): log prompt tokens, cached tokens and prompt time per call,
   tagged by kind of call; translate a generic thinking on/off into each model's own flag in
   `models.yaml`, so Karen stays model-agnostic.

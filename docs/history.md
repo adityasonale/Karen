@@ -151,3 +151,22 @@ Open work: `docs/backlog.md`.
   template can render them (on for Qwen3.5), and the split decides what actually runs.
   `run_command` is `read_only` (git's optional index refresh turned off) but not `parallel_safe`:
   recursive grep, du and find over the projects folder are heavy, so it runs alone.
+- **Agent bench reports pass^k.** Besides the pass rate (pass^1) it reports pass^k (τ-bench): the
+  chance a case passes all k of k runs, k = runs per case. It separates flaky cases from consistent
+  failures and works on old result files too, since it's computed from per-case pass counts.
+- **Don't act on a failed step.** When a reminder failed, the loop still emailed that it was set, and
+  once stopped, it claimed it had sent the email. The loop rule now says what to reply (what failed,
+  what was held back, ask before going on); the bench gained `reply_lacks` to catch false claims.
+- **Current time in the prompt.** The user turn says `Now: <date>, <time>` instead of only the date.
+  Given the date alone, the loop made up a time ("10:00 AM") rather than call current_time; now a time
+  question needs no tool call. The bench pins that clock to its canned 6:42 PM (`_BenchClock`).
+- **LLM calls labelled for Argus.** `llm/client.py` sends gateway `metadata` with every call: the
+  role as `generation_name` and a `role:` tag, and the thread as `session_id` (`llm_session()`, set by
+  `VirtualAssistant.run`). A conversation is one session in Argus; no Langfuse code in Karen.
+- **Bench results in Argus.** `evaluation/agent_bench/to_argus.py` uploads a results file as a
+  Langfuse experiment (dataset `karen-agent-bench`, one item per case): per-case pass rate, pass_all,
+  calls, tokens and time; per-run pass^1 and pass^k. Each case trace joins its run's session.
+- **Harder bench cases + claim check.** 20 new cases (47 total): tool failures, exact arguments,
+  similar tools, 3-4 step chains, injection in emails and track names. They exposed the loop writing
+  "I've created a reminder" without calling the tool; `LoopAgent` now checks the final reply for
+  reminder/email claims whose tool never ran and sends the model back once. Bench: 138/141.

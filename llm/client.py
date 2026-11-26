@@ -6,7 +6,14 @@ Every call — the agent loop, research, and the episode builder — goes
 through create_chat_model(). Which
 model serves it is llm-server's concern; Karen only names it (e.g.
 "qwen3.5-9b") in config.yaml.
+
+Each request carries gateway metadata for traces (Argus): the call's role as
+its name and tag, and the conversation it belongs to as session_id (set by
+llm_session()). The gateway's key adds the project tag.
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from langchain_openai import ChatOpenAI
 
 from llm.prompts.profiles import get_profile
@@ -14,6 +21,31 @@ from settings import LLM_CONFIG, LLM_SERVER_API_KEY
 
 # How the configured model wants its prompts (config.yaml llm.prompt_profile).
 PROFILE = get_profile(LLM_CONFIG.get("prompt_profile"))
+
+# The conversation the current calls belong to; None outside one (background tasks).
+_SESSION: ContextVar[str | None] = ContextVar("llm_session", default=None)
+
+
+@contextmanager
+def llm_session(session_id: str):
+    """Tag every LLM call made inside this block with session_id."""
+    token = _SESSION.set(session_id)
+    try:
+        yield
+    finally:
+        _SESSION.reset(token)
+
+
+class _GatewayChatModel(ChatOpenAI):
+    role: str = "agent"
+
+    def _get_request_payload(self, input_, *, stop=None, **kwargs) -> dict:
+        payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+        metadata = {"generation_name": self.role, "tags": [f"role:{self.role}"]}
+        if session := _SESSION.get():
+            metadata["session_id"] = session
+        payload["metadata"] = metadata
+        return payload
 
 
 def create_chat_model(role: str = "agent", **overrides) -> ChatOpenAI:
@@ -50,4 +82,4 @@ def create_chat_model(role: str = "agent", **overrides) -> ChatOpenAI:
         kwargs["extra_body"] = extras
 
     kwargs.update(overrides)
-    return ChatOpenAI(**kwargs)
+    return _GatewayChatModel(role=role, **kwargs)

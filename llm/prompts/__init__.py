@@ -64,13 +64,13 @@ class KarenPrompts:
             return ""
         return self._term_of_address.get(speaker.get("relationship", "guest"), "")
 
-    def loop(self, query: str, memory: str, today: str, roots: str, known_systems: str,
+    def loop(self, query: str, memory: str, now: str, roots: str, known_systems: str,
              identity: str = "") -> tuple[str, str]:
-        """The single agent loop: persona + reply rules + tool rules; today, memory and the query as the user turn."""
+        """The single agent loop: persona + reply rules + tool rules; the date and time, memory and the query as the user turn."""
         system = "\n".join(part for part in (self._persona, self._rules, karenLoopRules.format(roots=roots),
                                              known_systems, identity) if part)
         memory = f"Memory:\n{memory}\n\n" if memory else ""
-        return system, karenLoop.format(today=today, memory=memory, query=query)
+        return system, karenLoop.format(now=now, memory=memory, query=query)
 
     def episodes(self, turns: str, earlier: str) -> tuple[str, str]:
         return karenEpisodesSystem.format(), karenEpisodes.format(turns=turns, earlier=earlier)
