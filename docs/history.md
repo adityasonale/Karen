@@ -170,3 +170,6 @@ Open work: `docs/backlog.md`.
   similar tools, 3-4 step chains, injection in emails and track names. They exposed the loop writing
   "I've created a reminder" without calling the tool; `LoopAgent` now checks the final reply for
   reminder/email claims whose tool never ran and sends the model back once. Bench: 138/141.
+- **Bench `--real-tools`.** Runs the read-only tools for real (time, battery, list reminders,
+  terminal, web search, Veronica's reads) to measure real tool latency; anything that changes
+  something stays fake and case overrides still win. Results and Argus runs carry `real_tools`.

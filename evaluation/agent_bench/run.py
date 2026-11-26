@@ -22,6 +22,13 @@ Like bench_routing.py, it tests the checkout in the CURRENT DIRECTORY:
 
 Upload a results file to Argus as an experiment with evaluation/agent_bench/to_argus.py.
 
+--real-tools runs the read-only tools for real (time, battery, list reminders,
+terminal, web search, Veronica's read_emails, search_track, now_playing, ping)
+to measure real tool latency. Tools that change something stay fake. A case's
+canned results still win, and "Now" is the real clock, so cases that check
+canned content (reply_has, args from a canned list) can fail: read latency and
+calls from these runs, not the pass rate. Needs Veronica running.
+
 Needs llm-server and the gateway running (not Veronica, Redis or Qdrant).
 Requests use BENCH_API_KEY (falling back to LLM_SERVER_API_KEY).
 Veronica's tool schemas come from veronica_tools.json, a snapshot of its
@@ -56,6 +63,7 @@ from langchain_core.tools import StructuredTool, ToolException
 from langchain_openai.chat_models.base import BaseChatOpenAI
 
 from core.assistant import VirtualAssistant
+from mcp_client import MCPClient, MCPServerConfig
 from core.identity import ProfileDirectory
 from core.tools import ToolRegistry
 from mcp_client import MCPToolRegistry
@@ -72,7 +80,6 @@ class _BenchClock(datetime):
         return cls(2026, 11, 17, 18, 42)
 
 
-orchestrator.loop.datetime = _BenchClock
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE.parent / "results"
@@ -117,6 +124,10 @@ DEFAULT_RESULTS = {
 }
 
 
+# Tool name -> the real tool, for the ones --real-tools runs for real
+REAL: dict = {}
+
+
 class Recorder:
     """The tool calls of the case being run, and its canned-result overrides."""
 
@@ -136,7 +147,9 @@ class Recorder:
         override = self.overrides.get(short, self.overrides.get(name))
         if isinstance(override, dict) and set(override) == {"error"}:
             raise ToolException(override["error"])
-        return override if override is not None else DEFAULT_RESULTS[short](args)
+        if override is not None:
+            return override
+        return REAL[name](args) if name in REAL else DEFAULT_RESULTS[short](args)
 
 
 RECORDER = Recorder()
@@ -159,6 +172,24 @@ def fake_mcp_tools() -> list:
     snapshot = json.loads((HERE / "veronica_tools.json").read_text(encoding="utf-8"))
     return [_fake(f"{MCP_SERVER}__{t['name']}", t["description"] or "", _build_args_schema(t["inputSchema"]), as_text=True)
             for t in snapshot]
+
+
+def use_real_tools() -> None:
+    """Fill REAL with the read-only tools: local ones by their spec, Veronica's by tool_policy."""
+    for spec in LOCAL_TOOLS:
+        if spec.read_only:
+            REAL[spec.name] = spec.tool.invoke
+    cfg = next(c for c in settings.CONFIG["mcp_servers"] if c["name"] == MCP_SERVER)
+    client = MCPClient([MCPServerConfig(**cfg, api_key=settings.VERONICA_API_KEY or "")])
+    client.connect_all_sync()    # fails here, not mid-run, when Veronica is down
+    policy = settings.CONFIG.get("tool_policy") or {}
+
+    def call(tool):
+        # The text Veronica returns, as the real adapter's result reaches the model
+        return lambda args: "\n".join(getattr(b, "text", str(b)) for b in client.call_tool_sync(MCP_SERVER, tool, args))
+    for name, p in policy.items():
+        if name.startswith(MCP_SERVER + "__") and p.get("read_only"):
+            REAL[name] = call(name.split("__", 1)[1])
 
 
 # ---------------------------------------------------------------- a container without services
@@ -457,6 +488,8 @@ def main():
     ap.add_argument("--runs", type=int, default=3, help="times to run each case (default 3)")
     ap.add_argument("--only", nargs="*", help="case ids or tags to run")
     ap.add_argument("--compare", nargs=2, metavar=("A.json", "B.json"))
+    ap.add_argument("--real-tools", action="store_true",
+                    help="run read-only tools for real (latency runs; see above)")
     args = ap.parse_args()
 
     if args.compare:
@@ -467,6 +500,10 @@ def main():
     if args.only:
         cases = [c for c in cases if c["id"] in args.only or set(c.get("tags", [])) & set(args.only)]
 
+    if args.real_tools:
+        use_real_tools()
+    else:
+        orchestrator.loop.datetime = _BenchClock
     va = VirtualAssistant(BenchContainer())
     records = []
     for run in range(1, args.runs + 1):
@@ -485,7 +522,7 @@ def main():
     out = RESULTS / f"agents-{args.label}-{datetime.now():%Y%m%d-%H%M%S}.json"
     out.write_text(json.dumps({
         "label": args.label, "commit": commit, "model": settings.LLM_CONFIG["model"],
-        "when": datetime.now().isoformat(timespec="seconds"), "runs": args.runs,
+        "when": datetime.now().isoformat(timespec="seconds"), "runs": args.runs, "real_tools": args.real_tools,
         "summary": summary, "records": records,
     }, indent=1, default=str), encoding="utf-8")
     print(f"\nsaved {out}")
