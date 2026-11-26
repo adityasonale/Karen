@@ -173,3 +173,6 @@ Open work: `docs/backlog.md`.
 - **Bench `--real-tools`.** Runs the read-only tools for real (time, battery, list reminders,
   terminal, web search, Veronica's reads) to measure real tool latency; anything that changes
   something stays fake and case overrides still win. Results and Argus runs carry `real_tools`.
+- **Bench tool accuracy.** The tool part of scoring is its own check; each run records `tools_ok`
+  and the report (and Argus experiment) gives tool accuracy: right tool calls, whatever the reply
+  said. Separates wrong tool use from wrong wording in the pass rate.
