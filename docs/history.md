@@ -160,3 +160,6 @@ Open work: `docs/backlog.md`.
 - **Current time in the prompt.** The user turn says `Now: <date>, <time>` instead of only the date.
   Given the date alone, the loop made up a time ("10:00 AM") rather than call current_time; now a time
   question needs no tool call. The bench pins that clock to its canned 6:42 PM (`_BenchClock`).
+- **LLM calls labelled for Argus.** `llm/client.py` sends gateway `metadata` with every call: the
+  role as `generation_name` and a `role:` tag, and the thread as `session_id` (`llm_session()`, set by
+  `VirtualAssistant.run`). A conversation is one session in Argus; no Langfuse code in Karen.

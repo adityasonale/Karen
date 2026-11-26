@@ -276,7 +276,7 @@ def run_case(va, case: dict, run: int) -> dict:
 
     calls = LLM_CALLS[first_llm:]
     record = {
-        "id": case["id"], "run": run, "tags": case.get("tags", []),
+        "id": case["id"], "run": run, "tags": case.get("tags", []), "thread_id": thread_id,
         "calls": RECORDER.calls, "events": events, "reply": result.get("response", ""), "error": error,
         "llm_calls": len(calls), "tokens_in": sum(c["in"] for c in calls), "tokens_out": sum(c["out"] for c in calls),
         "llm_s": round(sum(c["s"] for c in calls), 2), "wall_s": round(time.perf_counter() - start, 2),
