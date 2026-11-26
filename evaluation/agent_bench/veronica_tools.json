@@ -1,0 +1,144 @@
+[
+  {
+    "name": "ping",
+    "description": "Health check \u2014 returns pong if the server is reachable.",
+    "inputSchema": {
+      "properties": {},
+      "title": "pingArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "read_emails",
+    "description": "Read recent emails from Gmail. Optionally filter with a Gmail search query (e.g. 'is:unread').",
+    "inputSchema": {
+      "properties": {
+        "max_results": {
+          "default": 10,
+          "title": "Max Results",
+          "type": "integer"
+        },
+        "query": {
+          "default": "",
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "title": "read_emailsArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "send_email",
+    "description": "Send an email via Gmail, Returns the sent message's id and threadId",
+    "inputSchema": {
+      "properties": {
+        "to": {
+          "title": "To",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "cc": {
+          "default": "",
+          "title": "Cc",
+          "type": "string"
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body"
+      ],
+      "title": "send_emailArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "search_track",
+    "description": "Search Spotify for tracks. Returns name, artists, album and uri per match.",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "limit": {
+          "default": 5,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "search_trackArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "play",
+    "description": "Start/resume Spotify playback. Pass a track uri (from search_track) to play it, or nothing to resume.",
+    "inputSchema": {
+      "properties": {
+        "uri": {
+          "default": "",
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "title": "playArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "pause",
+    "description": "Pause Spotify playback.",
+    "inputSchema": {
+      "properties": {},
+      "title": "pauseArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "next_track",
+    "description": "Skip to the next track on Spotify.",
+    "inputSchema": {
+      "properties": {},
+      "title": "next_trackArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "add_to_queue",
+    "description": "Add a track (uri from search_track) to the Spotify playback queue.",
+    "inputSchema": {
+      "properties": {
+        "uri": {
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri"
+      ],
+      "title": "add_to_queueArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "now_playing",
+    "description": "What's currently playing on Spotify, or a note that nothing is.",
+    "inputSchema": {
+      "properties": {},
+      "title": "now_playingArguments",
+      "type": "object"
+    }
+  }
+]

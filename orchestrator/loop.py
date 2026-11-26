@@ -87,7 +87,7 @@ class LoopAgent(AgentBase):
         system, user = _prompts.loop(
             query=state["query"],
             memory=self.memory.recall(state["query"]),
-            today=datetime.now().strftime("%A, %B %d, %Y"),
+            now=datetime.now().strftime("%A, %B %d, %Y, %I:%M %p"),
             roots=self._roots,
             known_systems=self.capabilities.known_systems(),
             identity=_prompts.identity(state.get("speaker")),
