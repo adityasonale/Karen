@@ -20,6 +20,8 @@ Like bench_routing.py, it tests the checkout in the CURRENT DIRECTORY:
     python ../Karen/evaluation/agent_bench/run.py --label loop
     python evaluation/agent_bench/run.py --compare evaluation/results/agents-main-*.json evaluation/results/agents-loop-*.json
 
+Upload a results file to Argus as an experiment with evaluation/agent_bench/to_argus.py.
+
 Needs llm-server and the gateway running (not Veronica, Redis or Qdrant).
 Requests use BENCH_API_KEY (falling back to LLM_SERVER_API_KEY).
 Veronica's tool schemas come from veronica_tools.json, a snapshot of its

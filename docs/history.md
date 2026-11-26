@@ -163,3 +163,6 @@ Open work: `docs/backlog.md`.
 - **LLM calls labelled for Argus.** `llm/client.py` sends gateway `metadata` with every call: the
   role as `generation_name` and a `role:` tag, and the thread as `session_id` (`llm_session()`, set by
   `VirtualAssistant.run`). A conversation is one session in Argus; no Langfuse code in Karen.
+- **Bench results in Argus.** `evaluation/agent_bench/to_argus.py` uploads a results file as a
+  Langfuse experiment (dataset `karen-agent-bench`, one item per case): per-case pass rate, pass_all,
+  calls, tokens and time; per-run pass^1 and pass^k. Each case trace joins its run's session.
