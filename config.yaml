@@ -36,9 +36,11 @@ vault:
 knowledge:
   collection: karen_docs
   chunk_tokens: 200     # per chunk, header line included; MiniLM reads at most 256
-  # Below this cross-encoder score the best passage counts as no match. Measured:
-  # answerable questions scored -5.4 to 2.0, unrelated ones about -11.
-  min_rerank_score: -8
+  # No-match cutoff on the cross-encoder score; null = none, the model judges the passages.
+  # ms-marco's scores overlap (answerable questions down to -11.1, unrelated ones about
+  # -11.2: evaluation/retrieval), so a cutoff dropped right answers. Set a number only
+  # with a reranker whose scores separate the two on the eval.
+  min_rerank_score: null
 
 # Every LLM call goes through the gateway (~/projects/gateway, LiteLLM on 4000),
 # which forwards local models to llm-server (8100). Karen's own API uses 8000.

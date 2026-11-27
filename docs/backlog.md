@@ -77,7 +77,7 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   serializer can't encode, and nothing acts on an issue. Make them JSON-safe and notify, then reschedule.
 - **Single agent loop, what's left.** The agent benchmark (`evaluation/agent_bench/run.py`, 27
   cases, fake tools) exists, but its `dataset.yaml` and `veronica_tools.json` aren't committed yet.
-  Add document questions (does the model call `search_documents`?), and get back to 78/81: the parallel-call
+  Get back to 78/81: the parallel-call
   split (benchmark it). Pick tools per turn by `ToolSpec.group` once
   there are too many.
 - **Multi-part replies drop a question.** "What time is it? Also remind me in 2 hours": the

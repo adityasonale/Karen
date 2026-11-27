@@ -67,11 +67,13 @@ from langchain_openai.chat_models.base import BaseChatOpenAI
 from core.assistant import VirtualAssistant
 from mcp_client import MCPClient, MCPServerConfig
 from core.identity import ProfileDirectory
-from core.tools import ToolRegistry
+from core.tools import ToolRegistry, ToolSpec
 from mcp_client import MCPToolRegistry
 from mcp_client.mcp_tool_adapter import _build_args_schema
 from memory import Memory
 from tools.catalog import LOCAL_TOOLS
+from tools.document_tools import make_search_documents
+from utils import wrap_untrusted
 import orchestrator.loop
 
 
@@ -123,6 +125,12 @@ DEFAULT_RESULTS = {
     "next_track": lambda a: {"status": "skipped"},
     "add_to_queue": lambda a: {"status": "queued", "uri": a.get("uri")},
     "now_playing": lambda a: {"track": "Blinding Lights", "artists": "The Weeknd", "uri": "spotify:track:blinding-lights"},
+    "search_documents": lambda a: wrap_untrusted(
+        "[fitness/workout-routine.md#Workout routine > Push day]\nWorkout routine > Push day\n"
+        "| Bench press | 4 × 6–8 | 60 kg | 2–3 min |\n| Overhead press | 3 × 8–10 | 35 kg | 2 min |\n"
+        "| Triceps pushdown | 3 × 12 | 25 kg | 60 s |\n\n"
+        "[fitness/workout-routine.md#Workout routine > Legs day]\nWorkout routine > Legs day\n"
+        "| Back squat | 4 × 6–8 | 80 kg | 3 min |\n| Leg press | 3 × 10–12 | 140 kg | 2 min |", "documents"),
 }
 
 
@@ -242,6 +250,13 @@ class BenchContainer:
         self.mcp_tool_registry = MCPToolRegistry(fake_mcp_tools())
         self.mcp_client = _FakeMCPClient(self.mcp_tool_registry)
         self.tools = ToolRegistry(fake_local_specs(), self.mcp_tool_registry, self.config.get("tool_policy"))
+        # search_documents is registered by the container, not LOCAL_TOOLS: fake it with the
+        # schema and labels the real one has (core/container.py).
+        real = make_search_documents(_NoDocs(), min_score=0)
+        self.tools.register(ToolSpec(
+            _fake(real.name, real.description, real.tool_call_schema, as_text=False),
+            group="documents", risk="medium", untrusted_output=True, read_only=True, parallel_safe=True,
+        ))
 
 
 # ---------------------------------------------------------------- LLM call accounting

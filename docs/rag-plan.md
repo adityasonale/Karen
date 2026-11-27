@@ -39,24 +39,10 @@ step moves to `docs/history.md` as one bullet and is deleted here.
 | D1 | Where Karen reads personal data | — | **Decided:** laptop only for now. |
 | D2 | Vault location and sync to the phone | — | **Decided:** `D:/Vault`. Phone sync is still open: Obsidian Sync, Syncthing or git. |
 | D3 | Todos: SQLite rows or Markdown tasks | Step 6 | SQLite + a generated read-only `Todos.md` |
-| D4 | Embedding model for documents; whether memory moves to it too | Step 4 | Decide from eval numbers (candidates: bge-m3, Qwen3-Embedding-0.6B) |
+| D4 | Embedding model for documents; whether memory moves to it too | Later | **Deferred:** MiniLM already puts the right section in the top 5 for every golden question. Compare when the vault has real content: `evaluation/retrieval/run.py --models …`, one model per run (three at once ran out of memory). Candidates: bge-base-en-v1.5, Qwen3-Embedding-0.6B; bge-m3 needs torch ≥ 2.6. |
 | D5 | How "owner-only" is expressed for tools (finance) | — | **Decided:** an `owner_only` flag on `ToolSpec`; `ToolRegistry.decide()` refuses it for anyone but the owner. Built in step 8, the first tool that needs it. |
 
 ---
-
-## Step 4 — Evaluation, then the embedding model
-
-- A golden retrieval set of 30–50 real questions over the vault, each with its expected
-  path(s) and heading(s), including some no-answer questions.
-- Metrics: recall@5, MRR, and no-answer precision (how often Karen correctly finds nothing),
-  recorded as a baseline.
-- Try the candidate embedding models (D4). Swap only if the numbers improve. If memory stays on
-  MiniLM, documents get their own embedder in `container.py`.
-- Add document questions to the agent bench (an existing backlog item): does the loop call the
-  right tool?
-
-**Done when:** baseline and candidate numbers are recorded in `evaluation/results`; the chosen
-model is in config; the bench has document cases.
 
 ## Step 5 — Note tools and the write path
 
@@ -110,5 +96,7 @@ are refused.
 
 ## Later (only when eval numbers ask for it)
 
-Query rewriting (already deferred in the backlog), summary or parent-document indexes,
+A reranker whose scores separate answerable from unanswerable questions (try
+`BAAI/bge-reranker-v2-m3` with `evaluation/retrieval/run.py --reranker`), which would let
+`knowledge.min_rerank_score` come back. Query rewriting (already deferred in the backlog), summary or parent-document indexes,
 multi-hop retrieval, bank-statement import, and syncing the vault to the VM (D1).

@@ -191,3 +191,8 @@ Open work: `docs/backlog.md`.
   weighted RRF, filtered to the access levels the speaker may read, taken from graph state via
   InjectedState), then the reranker; no match below a reranker score of -8 (measured, replaces the
   0.3 cosine). Passages cite `file#section`; each search is a retriever observation in Argus.
+- **Retrieval eval (personal knowledge, step 4).** `evaluation/retrieval/run.py` scores 31 golden
+  questions (kept in the vault: they describe private notes) per pipeline stage. MiniLM baseline
+  with the reranker: hit@1 0.87, hit@5 1.00, MRR 0.91. The -8 reranker cutoff dropped 4/23
+  answerable questions (ms-marco scores overlap: -11.1 vs -11.2), so it's off and the model judges
+  the passages; 6 new bench cases (no-match, injection in a note, guest) pass 18/18.

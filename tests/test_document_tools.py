@@ -60,8 +60,18 @@ def test_result_cites_file_and_section():
     assert "Bench press 4 x 6" in out
 
 
-def test_low_reranker_score_is_no_match():
+def test_low_reranker_score_is_no_match_with_a_cutoff():
     tool = make_search_documents(FakeRetriever([push_day(score=-11.2)]), min_score=-8)
+    assert run(tool, {"speaker": {"relationship": "owner"}}) == NO_MATCH
+
+
+def test_without_a_cutoff_the_model_gets_low_scored_passages():
+    tool = make_search_documents(FakeRetriever([push_day(score=-11.2)]), min_score=None)
+    assert "Bench press" in run(tool, {"speaker": {"relationship": "owner"}})
+
+
+def test_without_a_cutoff_an_empty_search_is_still_no_match():
+    tool = make_search_documents(FakeRetriever([]), min_score=None)
     assert run(tool, {"speaker": {"relationship": "owner"}}) == NO_MATCH
 
 
