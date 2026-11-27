@@ -14,9 +14,10 @@ Base = declarative_base()
 
 
 def init_db():
-    """Create all tables if they don't exist yet."""
+    """Bring data/karen.db up to the latest migration (database/migrate.py)."""
     from database import models  # noqa: F401 — import so models register with Base
-    Base.metadata.create_all(bind=engine)
+    from database.migrate import upgrade
+    upgrade(engine, Base.metadata)
 
 
 def get_db():

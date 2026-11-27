@@ -24,8 +24,8 @@ from ragas.llms import LangchainLLMWrapper
 from ragas.embeddings import LangchainEmbeddingsWrapper
 
 from embedding_engine.services import EmbeddingServices
-from document_services.document_loader import DocumentLoader
 from document_services.hybrid_retriever import HybridRetriever
+from document_services.indexer import document_roots, index_from_config
 from document_services.reranker import LocalReranker
 from llm.client import create_chat_model
 from settings import MINILM_CONFIG, QDRANT_URL
@@ -42,18 +42,12 @@ def load_samples() -> list[dict]:
 
 
 def build_retriever(config: dict) -> HybridRetriever:
-    base_dir = config["document_paths"]["base"]
     qdrant_client = QdrantClient(url=QDRANT_URL)
     embedding_service = EmbeddingServices()
     embed_fn = embedding_service.get_embeddings
 
-    loader = DocumentLoader(directory_path=base_dir)
-    docs = loader.sync_all_collections(qdrant_client, embed_fn)
-
-    collection_names = [
-        f for f in os.listdir(base_dir)
-        if os.path.isdir(os.path.join(base_dir, f))
-    ]
+    index = index_from_config(config, qdrant_client, embed_fn)
+    index.sync(document_roots(config))
 
     hs_cfg = config.get("hybrid_search", {})
     rr_cfg = config.get("reranker", {})
@@ -67,8 +61,7 @@ def build_retriever(config: dict) -> HybridRetriever:
     return HybridRetriever(
         qdrant_client=qdrant_client,
         embed_fn=embed_fn,
-        docs=docs,
-        collection_names=collection_names,
+        collection=index.collection,
         k=hs_cfg.get("k", 5),
         retrieval_k=hs_cfg.get("retrieval_k", 20),
         bm25_weight=hs_cfg.get("bm25_weight", 0.4),

@@ -26,6 +26,17 @@ special_intents:
 document_paths:
   base: "./data/documents/"
 
+# The owner's Obsidian vault (docs/rag-plan.md): notes Karen searches and edits.
+# A git repo of its own, outside this one. Set the path in config.local.yaml.
+vault:
+  path: null
+
+# The document index (document_services/indexer.py): the vault and document_paths,
+# chunked by heading into one Qdrant collection, synced at startup.
+knowledge:
+  collection: karen_docs
+  chunk_tokens: 200     # per chunk, header line included; MiniLM reads at most 256
+
 # Every LLM call goes through the gateway (~/projects/gateway, LiteLLM on 4000),
 # which forwards local models to llm-server (8100). Karen's own API uses 8000.
 llm:
@@ -53,7 +64,7 @@ llm:
 # Qdrant runs as a server (docker compose up -d qdrant), so Karen and the
 # Celery worker can both use it. QDRANT_URL overrides this (docker-compose).
 qdrant:
-  url: "http://localhost:6333"
+  url: "http://127.0.0.1:6333"   # not localhost: on Windows that tries IPv6 first, +2 s per connection
 
 minilm:
   model_path: sentence-transformers/all-MiniLM-L6-v2

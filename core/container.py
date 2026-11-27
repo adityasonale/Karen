@@ -1,10 +1,10 @@
 # container.py
-import os
 from qdrant_client import QdrantClient
 import threading
 
 from database.database import init_db
 from document_services.document_loader import DocumentLoader
+from document_services.indexer import document_roots, index_from_config
 from mcp_client import MCPClient, MCPServerConfig, MCPToolRegistry, build_langchain_tools
 from memory import Memory
 from memory.episodic import EpisodeLog
@@ -73,14 +73,9 @@ class AppContainer:
             else:
                 logger.warning("USE_GCS is true but GCS_BUCKET_NAME is not set — skipping sync")
 
-        logger.info("Syncing document collections...")
-        docs = loader.sync_all_collections(qdrant_client, embed_fn)
-
-        collection_names = [
-            f for f in os.listdir(base_dir)
-            if os.path.isdir(os.path.join(base_dir, f))
-        ]
-        logger.info("Active collections: %s", collection_names)
+        # The vault + data/documents, chunked into one collection; only changed files are embedded
+        self.document_index = index_from_config(config, qdrant_client, embed_fn)
+        self.document_index.sync(document_roots(config))
 
         logger.info("Building hybrid retriever...")
         from document_services.hybrid_retriever import HybridRetriever
@@ -95,8 +90,7 @@ class AppContainer:
         self.retriever = HybridRetriever(
             qdrant_client=qdrant_client,
             embed_fn=embed_fn,
-            docs=docs,
-            collection_names=collection_names,
+            collection=self.document_index.collection,
             k=hs_cfg.get("k", 5),
             retrieval_k=hs_cfg.get("retrieval_k", 20),
             bm25_weight=hs_cfg.get("bm25_weight", 0.4),

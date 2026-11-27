@@ -1,15 +1,16 @@
 """
-Hybrid retriever: combines BM25 (keyword) and Qdrant (semantic) search
-using Reciprocal Rank Fusion (RRF) to produce a single ranked result list.
+Hybrid retriever over the document index (document_services/indexer.py):
+dense (embedding) and BM25 (sparse, built by the Qdrant server) searches of
+the same collection, fused with Reciprocal Rank Fusion (RRF), then reranked.
 
 RRF formula: score(d) = Σ weight / (k + rank(d))
 where k=60 is a smoothing constant that reduces the impact of high ranks.
-
-Queries all Qdrant collections and merges results before fusion.
 """
 
-from langchain_community.retrievers import BM25Retriever
 from langchain_core.documents import Document
+from qdrant_client import models
+
+from document_services.indexer import BM25_MODEL, DENSE, SPARSE
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -22,8 +23,7 @@ class HybridRetriever:
         self,
         qdrant_client,
         embed_fn,
-        docs,
-        collection_names: list,
+        collection: str,
         k: int = 5,
         retrieval_k: int = 20,
         bm25_weight: float = 0.4,
@@ -33,29 +33,22 @@ class HybridRetriever:
         """
         Args:
             qdrant_client:     Shared QdrantClient instance.
-            embed_fn:          Callable(text) → list[float].
-            docs:              All split documents across all folders — used for BM25.
-            collection_names:  List of Qdrant collection names to query.
+            embed_fn:          Callable(text) → list[float], the model the index was built with.
+            collection:        The document index collection.
             k:                 Final number of docs returned to the caller.
             retrieval_k:       Candidates fetched before fusion/reranking (should be > k).
             bm25_weight:       Weight applied to BM25 ranks in RRF.
             semantic_weight:   Weight applied to semantic ranks in RRF.
-            reranker:          Optional reranker instance (LocalReranker or CohereReranker).
+            reranker:          Optional reranker instance (LocalReranker).
         """
         self.client           = qdrant_client
         self.embed_fn         = embed_fn
-        self.collection_names = collection_names
+        self.collection       = collection
         self.k                = k
         self.retrieval_k      = retrieval_k
         self.bm25_weight      = bm25_weight
         self.semantic_weight  = semantic_weight
         self.reranker         = reranker
-
-        logger.info(
-            "Building BM25 index over %d chunks across %d collection(s)",
-            len(docs), len(collection_names),
-        )
-        self.bm25 = BM25Retriever.from_documents(docs, k=retrieval_k)
 
     # ------------------------------------------------------------------
     # Public API
@@ -63,39 +56,22 @@ class HybridRetriever:
 
     def search(self, query: str):
         """
-        Run hybrid search across all collections and return:
-            hybrid_docs  — List[Document] ranked by RRF score
+        Run hybrid search and return:
+            hybrid_docs  — List[Document] ranked by RRF score (then the reranker)
             score_info   — List[(cosine_score, text)] from the semantic leg,
                            used by the caller as a relevance quality gate.
         """
-        query_vector = self.embed_fn(query)
+        semantic = self.client.query_points(
+            self.collection, query=self.embed_fn(query), using=DENSE, limit=self.retrieval_k,
+        ).points
+        keyword = self.client.query_points(
+            self.collection, query=models.Document(text=query, model=BM25_MODEL), using=SPARSE,
+            limit=self.retrieval_k,
+        ).points
 
-        # Query every collection, pool results, sort by score
-        all_results = []
-        for collection_name in self.collection_names:
-            results = self.client.query_points(
-                collection_name=collection_name,
-                query=query_vector,
-                limit=self.retrieval_k,
-            ).points
-            all_results.extend(results)
-
-        # Keep the top retrieval_k highest scoring across all collections
-        all_results.sort(key=lambda r: r.score, reverse=True)
-        top_results = all_results[: self.retrieval_k]
-
-        # score_info uses Qdrant cosine scores — used by quality gate, not for ordering
-        score_info = [(r.score, r.payload["page_content"]) for r in top_results]
-        semantic_docs = [
-            Document(
-                page_content=r.payload["page_content"],
-                metadata=r.payload.get("metadata", {}),
-            )
-            for r in top_results
-        ]
-
-        bm25_docs = self.bm25.invoke(query)
-        hybrid_docs = self._rrf(semantic_docs, bm25_docs)
+        # score_info uses cosine scores — used by the quality gate, not for ordering
+        score_info = [(p.score, p.payload["text"]) for p in semantic]
+        hybrid_docs = self._rrf(semantic, keyword)
 
         # Re-rank if available, then trim to final k
         if self.reranker:
@@ -104,9 +80,8 @@ class HybridRetriever:
             hybrid_docs = hybrid_docs[: self.k]
 
         logger.debug(
-            "Hybrid search — semantic: %d, bm25: %d, fused: %d, returned: %d (query='%s')",
-            len(top_results), len(bm25_docs), len(hybrid_docs) + (self.retrieval_k - self.k),
-            len(hybrid_docs), query[:60],
+            "Hybrid search — semantic: %d, bm25: %d, returned: %d (query='%s')",
+            len(semantic), len(keyword), len(hybrid_docs), query[:60],
         )
         return hybrid_docs, score_info
 
@@ -114,24 +89,24 @@ class HybridRetriever:
     # Internals
     # ------------------------------------------------------------------
 
-    def _rrf(self, semantic_docs, bm25_docs):
-        """Reciprocal Rank Fusion with per-source weights."""
-        scores  = {}
-        doc_map = {}
+    def _rrf(self, semantic, keyword):
+        """Reciprocal Rank Fusion with per-source weights, over Qdrant points (keyed by id)."""
+        scores = {}
+        points = {}
 
-        for rank, doc in enumerate(semantic_docs):
-            key = self._key(doc)
-            scores[key]  = scores.get(key, 0.0) + self.semantic_weight / (_RRF_K + rank + 1)
-            doc_map[key] = doc
+        for weight, ranked in ((self.semantic_weight, semantic), (self.bm25_weight, keyword)):
+            for rank, p in enumerate(ranked):
+                scores[p.id] = scores.get(p.id, 0.0) + weight / (_RRF_K + rank + 1)
+                points[p.id] = p
 
-        for rank, doc in enumerate(bm25_docs):
-            key = self._key(doc)
-            scores[key]  = scores.get(key, 0.0) + self.bm25_weight / (_RRF_K + rank + 1)
-            doc_map[key] = doc
-
-        ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
-        return [doc_map[key] for key, _ in ranked[: self.k]]
+        best = sorted(scores, key=scores.get, reverse=True)[: self.retrieval_k]
+        return [self._document(points[pid]) for pid in best]
 
     @staticmethod
-    def _key(doc) -> str:
-        return doc.page_content[:120]
+    def _document(point) -> Document:
+        payload = point.payload
+        return Document(
+            page_content=payload["text"],
+            metadata={"id": point.id, "source": payload["path"],
+                      "heading_path": payload.get("heading_path", ""), "access": payload.get("access")},
+        )

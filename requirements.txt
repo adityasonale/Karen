@@ -28,8 +28,9 @@ dateparser==1.4.0
 python-dotenv==1.1.1
 PyYAML==6.0.3
 sentence_transformers==5.1.0
-rank-bm25==0.2.2
 sqlalchemy==2.0.44
+alembic==1.20.1
+filelock==4.1.0               # database/migrate.py: one process migrates at a time
 qdrant-client==1.17.1
 pyttsx3==2.98
 pypdf==6.10.2
@@ -46,6 +47,7 @@ simpleaudio==1.0.4
 pocket-tts==2.0.0
 
 ragas==0.2.14
+pytest==9.2.0                 # tests/ (python -m pytest)
 datasets==2.20.0
 langfuse==4.15.2              # evaluation/agent_bench/to_argus.py only
 # MCP client + web search (imported by mcp_client/ and tools/search_tools.py)

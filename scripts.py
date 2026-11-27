@@ -10,6 +10,7 @@ safe to run while Karen is running:
     python scripts.py facts                     # print semantic memory (current and superseded facts)
     python scripts.py extract-facts [--dry-run] # extract facts from new turns (calls the LLM; needs Qdrant)
     python scripts.py reminders                 # print reminders from the database
+    python scripts.py reindex [--rebuild]       # sync the document index (vault + data/documents); --rebuild starts over (needs Qdrant)
 """
 
 import sys
@@ -138,6 +139,26 @@ def extract_facts(dry_run: bool):
     print()
 
 
+def reindex(rebuild: bool):
+    """Bring the document index in line with the files, or rebuild it from scratch."""
+    from qdrant_client import QdrantClient
+    from document_services.indexer import document_roots, index_from_config
+    from memory.vectors import cpu_embed
+    from settings import CONFIG, QDRANT_URL
+
+    index = index_from_config(CONFIG, QdrantClient(url=QDRANT_URL), cpu_embed())
+    roots = document_roots(CONFIG)
+    report = index.rebuild(roots) if rebuild else index.sync(roots)
+    print("=" * 60)
+    print(f"DOCUMENT INDEX '{index.collection}' — {'rebuilt' if rebuild else 'synced'} from {roots}")
+    print("=" * 60)
+    for label, paths in (("added", report.added), ("updated", report.updated),
+                         ("removed", report.removed), ("failed", report.failed)):
+        for p in paths:
+            print(f"  {label:8} {p}")
+    print(f"\n{report.unchanged} unchanged, {report.chunks_embedded} chunks embedded")
+
+
 def print_reminders():
     """Print every reminder in the database (SQLite), newest due first."""
     from datetime import timezone
@@ -190,6 +211,8 @@ if __name__ == "__main__":
         extract_facts(dry_run="--dry-run" in sys.argv)
     elif target == "reminders":
         print_reminders()
+    elif target == "reindex":
+        reindex(rebuild="--rebuild" in sys.argv)
     elif target == "notifications":
         NotificationService().notify(
             title="System Initialization",

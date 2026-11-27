@@ -28,8 +28,9 @@ dateparser==1.4.0
 python-dotenv==1.1.1
 PyYAML==6.0.3
 sentence_transformers==5.1.0
-rank-bm25==0.2.2
 sqlalchemy==2.0.44
+alembic==1.20.1
+filelock==4.1.0               # database/migrate.py: one process migrates at a time
 qdrant-client==1.17.1
 pyttsx3==2.98
 pypdf==6.10.2

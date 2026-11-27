@@ -176,3 +176,14 @@ Open work: `docs/backlog.md`.
 - **Bench tool accuracy.** The tool part of scoring is its own check; each run records `tools_ok`
   and the report (and Argus experiment) gives tool accuracy: right tool calls, whatever the reply
   said. Separates wrong tool use from wrong wording in the pass rate.
+- **Alembic migrations + the vault (personal knowledge, step 1).** `init_db()` now runs `upgrade
+  head` under a file lock, backing up first; the existing `karen.db` was checked against the
+  models and stamped at baseline `0001`, rows kept. Vault: `D:/Vault`, its own git repo.
+- **Document index rewrite (personal knowledge, step 2).** The vault and `data/documents` go into
+  one collection (`karen_docs`), chunked by heading, with stable ids and server-built BM25 vectors;
+  sync by content hash (kept in the payloads) embeds only changed files and drops deleted ones.
+  Replaces per-folder collections and the in-memory BM25. Qdrant URL is `127.0.0.1`: `localhost`
+  cost 2 s per connection on Windows.
+- **Qdrant on a named volume.** On the Windows bind mount (`data/qdrant_storage`) collection
+  deletes failed (`Permission denied`) and writes timed out. `qdrant-ecosystem` now uses the
+  `qdrant_storage` volume; docs re-indexed and memory vectors refilled from SQLite.

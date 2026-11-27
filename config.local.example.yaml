@@ -17,6 +17,10 @@ reranker:
 # reranker:
 #   model: D:\vs code\python\models\cross-encoder\ms-marco-MiniLM-L6-v2
 
+# The Obsidian vault (config.yaml: vault), a git repo outside this one
+# vault:
+#   path: D:/Vault
+
 # Who you are (config.yaml: profiles). Names stay out of the committed config.
 profiles:
   owner:
@@ -33,7 +37,8 @@ profiles:
 #     startup_timeout: 180
 #   - name: qdrant                    # create once: docker run -d --name qdrant-ecosystem
 #     cwd: D:/Projects/Karen          #   -p 127.0.0.1:6333:6333 -p 127.0.0.1:6334:6334
-#     command: [docker, start, qdrant-ecosystem]  # -v D:/Projects/Karen/data/qdrant_storage:/qdrant/storage qdrant/qdrant:v1.17.1
+#     command: [docker, start, qdrant-ecosystem]  # --restart unless-stopped -v qdrant_storage:/qdrant/storage qdrant/qdrant:v1.17.1
+#                                     # (a named volume: on a Windows folder, Qdrant renames fail and writes crawl)
 #     port: 6333
 #     startup_timeout: 60
 #   - name: celery-worker             # fires reminders; no port, so it's always started

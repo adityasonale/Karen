@@ -19,7 +19,7 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
   offered all 11 commands. Show only `available_commands()`, or implement ls/find/du/head/wc/grep
   in Python so they work on both machines.
 - **Duplicate Celery tasks** after a restart before a reminder fires. Harmless (`is_done` check).
-  Fix: store `celery_task_id` on the reminder (needs Alembic first, see Upgrades).
+  Fix: store `celery_task_id` on the reminder (the column exists; nothing writes it yet).
 - **Terminal agent in Docker.** `~/projects` doesn't exist in the container, so every command is
   refused there until `terminal.roots` points at a mounted folder.
 - **Ecosystem pages** (separate `ecosystem` repo): footers still cite the Step 28 branch; point
@@ -86,11 +86,14 @@ that already work. Background: the ecosystem site (`~/projects/ecosystem`) and
 - **llm-server** (separate repo): log prompt tokens, cached tokens and prompt time per call,
   tagged by kind of call; translate a generic thinking on/off into each model's own flag in
   `models.yaml`, so Karen stays model-agnostic.
+- **Personal knowledge (RAG + personal data).** Vault + SQLite as sources of truth, Qdrant as a
+  derived index, note/todo/workout/finance tools. Step-by-step plan: `docs/rag-plan.md`.
 - **Query rewriting** for RAG. Deferred: adds latency, low benefit for direct personal queries.
 
 ## Upgrades to existing systems
-
-- **Alembic migrations.** Today a schema change means deleting `data/karen.db`.
+- **`localhost` on Windows.** It tries IPv6 first; a service bound only to `127.0.0.1` then costs
+  2 s per new connection (Qdrant did: fixed in `config.yaml`). Check Redis (6380) and llm-server
+  (8100) the same way while they're running; the gateway (4000) is fine.
 - **Latency.** ~1 s from query to reply on Qwen3.5-9B (RTX 4060, Vulkan). Levers: shorter prompts
   (every loop call carries every tool definition), prefix caching, an official llama.cpp CUDA build instead
   of Docker's Vulkan one, and memory extraction competing with the next turn for the model.
