@@ -1,7 +1,10 @@
 """
-Hybrid retriever over the document index (document_services/indexer.py):
-dense (embedding) and BM25 (sparse, built by the Qdrant server) searches of
-the same collection, fused with Reciprocal Rank Fusion (RRF), then reranked.
+Hybrid retriever over the document index (document_services/indexer.py).
+
+One Qdrant query: a dense (embedding) and a BM25 (sparse, built by the Qdrant
+server) search of the same collection, both limited to the access levels the
+caller may see, fused server-side with weighted Reciprocal Rank Fusion, then
+reranked by the cross-encoder.
 
 RRF formula: score(d) = Σ weight / (k + rank(d))
 where k=60 is a smoothing constant that reduces the impact of high ranks.
@@ -50,57 +53,33 @@ class HybridRetriever:
         self.semantic_weight  = semantic_weight
         self.reranker         = reranker
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
-
-    def search(self, query: str):
+    def search(self, query: str, access: tuple[str, ...]) -> list[Document]:
         """
-        Run hybrid search and return:
-            hybrid_docs  — List[Document] ranked by RRF score (then the reranker)
-            score_info   — List[(cosine_score, text)] from the semantic leg,
-                           used by the caller as a relevance quality gate.
+        The best chunks for `query` among those whose access level is in
+        `access` (indexer.visible_access). Best first. With a reranker, each
+        doc's metadata["score"] is its cross-encoder score.
         """
-        semantic = self.client.query_points(
-            self.collection, query=self.embed_fn(query), using=DENSE, limit=self.retrieval_k,
-        ).points
-        keyword = self.client.query_points(
-            self.collection, query=models.Document(text=query, model=BM25_MODEL), using=SPARSE,
+        visible = models.Filter(must=[models.FieldCondition(key="access", match=models.MatchAny(any=list(access)))])
+        points = self.client.query_points(
+            self.collection,
+            prefetch=[
+                models.Prefetch(query=self.embed_fn(query), using=DENSE, limit=self.retrieval_k, filter=visible),
+                models.Prefetch(query=models.Document(text=query, model=BM25_MODEL), using=SPARSE,
+                                limit=self.retrieval_k, filter=visible),
+            ],
+            query=models.RrfQuery(rrf=models.Rrf(k=_RRF_K, weights=[self.semantic_weight, self.bm25_weight])),
             limit=self.retrieval_k,
         ).points
+        docs = [self._document(p) for p in points]
 
-        # score_info uses cosine scores — used by the quality gate, not for ordering
-        score_info = [(p.score, p.payload["text"]) for p in semantic]
-        hybrid_docs = self._rrf(semantic, keyword)
-
-        # Re-rank if available, then trim to final k
         if self.reranker:
-            hybrid_docs = self.reranker.rerank(query, hybrid_docs, top_n=self.k)
+            docs = self.reranker.rerank(query, docs, top_n=self.k)
         else:
-            hybrid_docs = hybrid_docs[: self.k]
+            docs = docs[: self.k]
 
-        logger.debug(
-            "Hybrid search — semantic: %d, bm25: %d, returned: %d (query='%s')",
-            len(semantic), len(keyword), len(hybrid_docs), query[:60],
-        )
-        return hybrid_docs, score_info
-
-    # ------------------------------------------------------------------
-    # Internals
-    # ------------------------------------------------------------------
-
-    def _rrf(self, semantic, keyword):
-        """Reciprocal Rank Fusion with per-source weights, over Qdrant points (keyed by id)."""
-        scores = {}
-        points = {}
-
-        for weight, ranked in ((self.semantic_weight, semantic), (self.bm25_weight, keyword)):
-            for rank, p in enumerate(ranked):
-                scores[p.id] = scores.get(p.id, 0.0) + weight / (_RRF_K + rank + 1)
-                points[p.id] = p
-
-        best = sorted(scores, key=scores.get, reverse=True)[: self.retrieval_k]
-        return [self._document(points[pid]) for pid in best]
+        logger.debug("Hybrid search — %d candidates, returned %d (access=%s, query='%s')",
+                     len(points), len(docs), access, query[:60])
+        return docs
 
     @staticmethod
     def _document(point) -> Document:

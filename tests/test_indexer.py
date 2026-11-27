@@ -10,7 +10,7 @@ import pytest
 from qdrant_client import QdrantClient, models
 
 from document_services.hybrid_retriever import HybridRetriever
-from document_services.indexer import DocumentIndex
+from document_services.indexer import DocumentIndex, visible_access
 from settings import QDRANT_URL
 
 DIM = 16
@@ -175,7 +175,26 @@ def test_two_sources_with_the_same_path_dont_collide(client, collection, vault, 
 def test_hybrid_search_finds_the_section(client, collection, vault):
     make_index(client, collection).sync({"vault": str(vault)})
     retriever = HybridRetriever(client, fake_embed, collection, k=1, retrieval_k=5)
-    docs, score_info = retriever.search("squat")
+    docs = retriever.search("squat", visible_access("owner"))
     assert docs[0].metadata["source"] == "fitness/routine.md"
     assert docs[0].metadata["heading_path"] == "Routine > Legs day"
-    assert score_info   # the dense leg's cosines, for the tool's quality gate
+
+
+def test_search_only_returns_what_the_speaker_may_see(client, collection, tmp_path):
+    root = tmp_path / "vault"
+    root.mkdir()
+    for level in ("owner", "family", "public"):
+        (root / f"{level}.md").write_text(f"---\naccess: {level}\n---\n# Gym\nSquat day notes.\n",
+                                          encoding="utf-8")
+    (root / "unset.md").write_text("# Gym\nSquat day notes.\n", encoding="utf-8")   # no access → owner
+    make_index(client, collection).sync({"vault": str(root)})
+    retriever = HybridRetriever(client, fake_embed, collection, k=10, retrieval_k=10)
+
+    def seen(relationship):
+        return {d.metadata["source"] for d in retriever.search("squat", visible_access(relationship))}
+
+    assert seen("owner") == {"owner.md", "family.md", "public.md", "unset.md"}
+    assert seen("family") == {"family.md", "public.md"}
+    assert seen("guest") == {"public.md"}
+    assert seen(None) == {"public.md"}
+    assert seen("stranger") == {"public.md"}

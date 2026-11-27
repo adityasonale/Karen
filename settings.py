@@ -66,7 +66,6 @@ MINILM_CONFIG["model_path"] = os.getenv("MINILM_MODEL_PATH", MINILM_CONFIG["mode
 
 # Other global settings (e.g., logging level, API keys)
 DEBUG = cfg["debug"]
-SIMILARITY_THRESHOLD = cfg["similarity_threshold"]
 
 
 ####################

@@ -113,7 +113,7 @@ class AppContainer:
         self.tools = ToolRegistry.from_config(config, self.mcp_tool_registry)
         # The owner's documents: private, so medium (guests are refused). Text from files: untrusted.
         self.tools.register(ToolSpec(
-            make_search_documents(self.retriever, config["similarity_threshold"]),
+            make_search_documents(self.retriever, config["knowledge"]["min_rerank_score"]),
             group="documents", risk="medium", untrusted_output=True,
             read_only=True, parallel_safe=True,
         ))

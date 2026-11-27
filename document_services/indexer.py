@@ -36,6 +36,9 @@ CHUNKER_VERSION = 1
 BM25_MODEL = "qdrant/bm25"
 DENSE, SPARSE = "dense", "bm25"
 ACCESS_LEVELS = ("owner", "family", "public")
+# Who may read which chunks, by the speaker's relationship (core/identity.py).
+# A relationship not listed here (or no speaker) sees only public chunks.
+_VISIBLE = {"owner": ACCESS_LEVELS, "family": ("family", "public")}
 SUFFIXES = {".md", ".markdown", ".txt", ".pdf"}
 _ID_NAMESPACE = uuid.UUID("6f1c2a4e-9b7d-4c3a-8e5f-2d1b0a9c8e7f")
 _BATCH = 64
@@ -185,6 +188,11 @@ class DocumentIndex:
         if stale:
             self._client.delete(self._collection, points_selector=list(stale))
         return len(points)
+
+
+def visible_access(relationship: str | None) -> tuple[str, ...]:
+    """The access levels this speaker may read: owner all, family family + public, anyone else public."""
+    return _VISIBLE.get(relationship or "", ("public",))
 
 
 def document_roots(config: dict) -> dict[str, str]:

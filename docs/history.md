@@ -187,3 +187,7 @@ Open work: `docs/backlog.md`.
 - **Qdrant on a named volume.** On the Windows bind mount (`data/qdrant_storage`) collection
   deletes failed (`Permission denied`) and writes timed out. `qdrant-ecosystem` now uses the
   `qdrant_storage` volume; docs re-indexed and memory vectors refilled from SQLite.
+- **Document search by speaker (personal knowledge, step 3).** One Qdrant query (dense + BM25,
+  weighted RRF, filtered to the access levels the speaker may read, taken from graph state via
+  InjectedState), then the reranker; no match below a reranker score of -8 (measured, replaces the
+  0.3 cosine). Passages cite `file#section`; each search is a retriever observation in Argus.

@@ -211,7 +211,7 @@ class _NoEpisodes:
 
 
 class _NoDocs:
-    def search(self, query): return [], []
+    def search(self, query, access): return []
 
 
 class _FakeMCPClient:

@@ -36,6 +36,9 @@ vault:
 knowledge:
   collection: karen_docs
   chunk_tokens: 200     # per chunk, header line included; MiniLM reads at most 256
+  # Below this cross-encoder score the best passage counts as no match. Measured:
+  # answerable questions scored -5.4 to 2.0, unrelated ones about -11.
+  min_rerank_score: -8
 
 # Every LLM call goes through the gateway (~/projects/gateway, LiteLLM on 4000),
 # which forwards local models to llm-server (8100). Karen's own API uses 8000.
@@ -69,8 +72,6 @@ qdrant:
 minilm:
   model_path: sentence-transformers/all-MiniLM-L6-v2
   embedding_dim: 384
-
-similarity_threshold: 0.3
 
 hybrid_search:
   k: 5                  # final docs returned to the LLM

@@ -69,6 +69,8 @@ This file holds only instructions and rules.
 - A new Veronica tool needs a `config.yaml: tool_policy` entry (group + risk). Unlisted means
   group `veronica`, risk `high`, and no agent binds it.
 - Permissions are enforced in code by the gate. A prompt rule is not a security boundary.
+- A tool that needs to know who is speaking takes it from graph state
+  (`Annotated[dict, InjectedState]`, as `search_documents` does), never from a model argument.
 - Tool docstrings and return values are prompts the LLM reads; write errors it can act on.
 
 **LLM and prompts**

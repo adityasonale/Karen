@@ -24,13 +24,15 @@ class LocalReranker:
     def rerank(self, query: str, docs: list[Document], top_n: int = 5) -> list[Document]:
         """
         Score each (query, chunk) pair with the cross-encoder and return
-        the top_n highest-scoring documents.
+        the top_n highest-scoring documents, each with metadata["score"] set.
         """
         if not docs:
             return docs
 
         pairs  = [(query, doc.page_content) for doc in docs]
         scores = self.model.predict(pairs)
+        for doc, score in zip(docs, scores):
+            doc.metadata["score"] = float(score)
 
         ranked  = sorted(zip(docs, scores), key=lambda x: x[1], reverse=True)
         top = [doc for doc, _ in ranked[:top_n]]

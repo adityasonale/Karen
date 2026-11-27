@@ -25,7 +25,7 @@ from ragas.embeddings import LangchainEmbeddingsWrapper
 
 from embedding_engine.services import EmbeddingServices
 from document_services.hybrid_retriever import HybridRetriever
-from document_services.indexer import document_roots, index_from_config
+from document_services.indexer import document_roots, index_from_config, visible_access
 from document_services.reranker import LocalReranker
 from llm.client import create_chat_model
 from settings import MINILM_CONFIG, QDRANT_URL
@@ -106,7 +106,7 @@ def run_evaluation(config: dict) -> dict:
         question    = sample["question"]
         ground_truth = sample["ground_truth"]
 
-        hybrid_docs, _ = retriever.search(question)
+        hybrid_docs = retriever.search(question, visible_access("owner"))
         retrieved_contexts = [doc.page_content for doc in hybrid_docs]
         answer = generate_answer(llm, question, retrieved_contexts)
 

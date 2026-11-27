@@ -40,22 +40,9 @@ step moves to `docs/history.md` as one bullet and is deleted here.
 | D2 | Vault location and sync to the phone | — | **Decided:** `D:/Vault`. Phone sync is still open: Obsidian Sync, Syncthing or git. |
 | D3 | Todos: SQLite rows or Markdown tasks | Step 6 | SQLite + a generated read-only `Todos.md` |
 | D4 | Embedding model for documents; whether memory moves to it too | Step 4 | Decide from eval numbers (candidates: bge-m3, Qwen3-Embedding-0.6B) |
-| D5 | How "owner-only" is expressed for tools (finance) | Step 3 | An `access` level on `ToolSpec`, checked by the gate |
+| D5 | How "owner-only" is expressed for tools (finance) | — | **Decided:** an `owner_only` flag on `ToolSpec`; `ToolRegistry.decide()` refuses it for anyone but the owner. Built in step 8, the first tool that needs it. |
 
 ---
-
-## Step 3 — Retrieval and the search tool
-
-- One Qdrant Query API call: dense + sparse prefetch fused with RRF, then the cross-encoder
-  reranker. (Today: two queries fused in Python, the old retriever interface kept in step 2.)
-- An access filter built from `state["speaker"]["relationship"]`: owner sees all, family sees
-  `family` and `public`, guest sees `public`. Settle D5 here.
-- The "no match" decision uses the reranker score instead of the cosine threshold.
-- Results carry citations (`path#heading`), and the output stays wrapped as untrusted.
-- Each search shows up in Argus as its own trace step: query, filter, candidates, reranker scores.
-
-**Done when:** tests show a family or guest speaker never gets an `owner` chunk; answers cite
-sources; the trace is visible in Argus.
 
 ## Step 4 — Evaluation, then the embedding model
 
