@@ -14,7 +14,9 @@ from core.identity import ProfileDirectory
 from core.tools import ToolRegistry, ToolSpec
 from embedding_engine.services import EmbeddingServices
 from modules.response_module import Speaker
+from document_services.vault import Vault
 from tools.document_tools import make_search_documents
+from tools.note_tools import make_note_tools
 from settings import MINILM_CONFIG, USE_GCS, GCS_BUCKET_NAME, VERONICA_API_KEY, SHORT_TERM_MEM, QDRANT_URL, EPISODES, FACTS
 from background_worker.thread_worker import ThreadWorker
 from utils.logger import get_logger
@@ -112,11 +114,19 @@ class AppContainer:
         # Every tool Karen can call — local + MCP — with its labels (core/tools.py)
         self.tools = ToolRegistry.from_config(config, self.mcp_tool_registry)
         # The owner's documents: private, so medium (guests are refused). Text from files: untrusted.
+        # Each search first syncs the index, so notes changed since startup are searched as they are now.
+        roots = document_roots(config)
+        refresh = lambda: self.document_index.sync(roots)
         self.tools.register(ToolSpec(
-            make_search_documents(self.retriever, config["knowledge"]["min_rerank_score"]),
+            make_search_documents(self.retriever, config["knowledge"]["min_rerank_score"], refresh),
             group="documents", risk="medium", untrusted_output=True,
             read_only=True, parallel_safe=True,
         ))
+        # The owner's notes, readable and changeable (tools/note_tools.py), when a vault is configured.
+        vault_path = (config.get("vault") or {}).get("path")
+        if vault_path:
+            for spec in make_note_tools(Vault(vault_path, on_change=refresh)):
+                self.tools.register(spec)
 
     def _reschedule_pending_reminders(self):
         """

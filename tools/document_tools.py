@@ -12,7 +12,7 @@ or sets it), and decides which chunks the search may return
 Argus in the turn's session, next to the turn's LLM calls.
 """
 from contextlib import contextmanager
-from typing import Annotated
+from typing import Annotated, Callable
 
 from langchain_core.tools import StructuredTool, ToolException
 from langgraph.prebuilt import InjectedState
@@ -26,9 +26,13 @@ logger = get_logger(__name__)
 NO_MATCH = "No relevant documents found."
 
 
-def make_search_documents(retriever, min_score: float | None) -> StructuredTool:
+def make_search_documents(retriever, min_score: float | None,
+                          refresh: Callable[[], object] | None = None) -> StructuredTool:
     """
-    `retriever` is document_services.HybridRetriever.
+    `retriever` is document_services.HybridRetriever. `refresh`, if given, runs
+    before each search: the index sync, so notes changed since (in Obsidian, by
+    Karen, or synced from the phone) are searched as they are now. Only changed
+    files are re-embedded; if it fails, the search runs on the index as it is.
 
     min_score None (the default, knowledge.min_rerank_score): the top passages
     always go to the model, which judges whether they answer the question. The
@@ -41,6 +45,11 @@ def make_search_documents(retriever, min_score: float | None) -> StructuredTool:
     def search_documents(query: str, state: Annotated[dict, InjectedState]) -> str:
         speaker = state.get("speaker") or {}
         access = visible_access(speaker.get("relationship"))
+        if refresh:
+            try:
+                refresh()
+            except Exception:
+                logger.exception("Document index sync before search failed; searching the index as it is")
         with _traced(state.get("thread_id"), speaker.get("id"), query, access) as observation:
             try:
                 docs = retriever.search(query, access)

@@ -69,6 +69,8 @@ class ToolSpec:
       connection).
     Both are off by default, so an unlabelled tool is treated as changing
     things and runs alone.
+    - owner_only: refused for anyone but the owner, whatever the risk table
+      says (editing the owner's notes: family may run medium tools, not these).
     """
 
     tool: BaseTool
@@ -79,6 +81,7 @@ class ToolSpec:
     asks_user: bool = False
     read_only: bool = False
     parallel_safe: bool = False
+    owner_only: bool = False
 
     def __post_init__(self):
         if self.risk not in RISK_LEVELS:
@@ -144,6 +147,8 @@ class ToolRegistry:
         spec = self.spec(name)
         if spec is None:
             return RUN
+        if spec.owner_only and relationship != "owner":
+            return REFUSE
         table = PERMISSIONS.get(relationship or "", PERMISSIONS["guest"])
         return table[spec.risk]
 

@@ -40,22 +40,9 @@ step moves to `docs/history.md` as one bullet and is deleted here.
 | D2 | Vault location and sync to the phone | — | **Decided:** `D:/Vault`. Phone sync is still open: Obsidian Sync, Syncthing or git. |
 | D3 | Todos: SQLite rows or Markdown tasks | Step 6 | SQLite + a generated read-only `Todos.md` |
 | D4 | Embedding model for documents; whether memory moves to it too | Later | **Deferred:** MiniLM already puts the right section in the top 5 for every golden question. Compare when the vault has real content: `evaluation/retrieval/run.py --models …`, one model per run (three at once ran out of memory). Candidates: bge-base-en-v1.5, Qwen3-Embedding-0.6B; bge-m3 needs torch ≥ 2.6. |
-| D5 | How "owner-only" is expressed for tools (finance) | — | **Decided:** an `owner_only` flag on `ToolSpec`; `ToolRegistry.decide()` refuses it for anyone but the owner. Built in step 8, the first tool that needs it. |
+| D5 | How "owner-only" is expressed for tools (finance) | — | **Decided:** an `owner_only` flag on `ToolSpec`; `ToolRegistry.decide()` refuses it for anyone but the owner. Built in step 5 (the note-changing tools). |
 
 ---
-
-## Step 5 — Note tools and the write path
-
-- Read: `list_notes(folder)`, `read_note(path)`.
-- Write: `create_note`, `append_to_note`, `update_section(path, heading)`, `set_frontmatter`.
-  `medium` risk; rewriting or deleting a whole note is `high`.
-- Every write: path check (inside the vault, `.md` only), atomic write (temp file + rename),
-  git commit with a message saying what changed, and an immediate reindex of that file.
-- A file watcher (`watchdog`, debounced) reindexes edits made in Obsidian or arriving through sync.
-
-**Done when:** a write through Karen shows up in `git log` and is searchable right after; an edit
-in Obsidian is reindexed within seconds; path traversal and non-vault paths are refused with an
-error the model can act on.
 
 ## Step 6 — Todos
 
@@ -100,3 +87,6 @@ A reranker whose scores separate answerable from unanswerable questions (try
 `BAAI/bge-reranker-v2-m3` with `evaluation/retrieval/run.py --reranker`), which would let
 `knowledge.min_rerank_score` come back. Query rewriting (already deferred in the backlog), summary or parent-document indexes,
 multi-hop retrieval, bank-statement import, and syncing the vault to the VM (D1).
+
+Note tools left out of step 5 until something needs them: deleting a note (would be `high`) and
+editing frontmatter. A file watcher wasn't needed: `search_documents` syncs the index first.

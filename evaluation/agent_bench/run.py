@@ -73,6 +73,7 @@ from mcp_client.mcp_tool_adapter import _build_args_schema
 from memory import Memory
 from tools.catalog import LOCAL_TOOLS
 from tools.document_tools import make_search_documents
+from tools.note_tools import make_note_tools
 from utils import wrap_untrusted
 import orchestrator.loop
 
@@ -97,6 +98,34 @@ MAX_INTERRUPTS = 6
 def _slug(text) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")
 
+
+# The note read_note returns (canned): the vault's dummy routine, shortened.
+BENCH_ROUTINE = """---
+type: routine
+access: owner
+---
+# Workout routine
+
+Push / Pull / Legs, 6 days a week, Sunday off.
+
+## Push day
+
+| Exercise | Sets × reps | Weight | Rest |
+|---|---|---|---|
+| Bench press | 4 × 6–8 | 60 kg | 2–3 min |
+| Overhead press | 3 × 8–10 | 35 kg | 2 min |
+
+## Legs day
+
+| Exercise | Sets × reps | Weight | Rest |
+|---|---|---|---|
+| Back squat | 4 × 6–8 | 80 kg | 3 min |
+
+## Goals
+
+- Bench press 80 kg × 5 by March 2027
+- Squat 100 kg × 5 by March 2027
+"""
 
 DEFAULT_RESULTS = {
     "create_reminder": lambda a: f"Reminder '{a.get('title')}' set for {a.get('due_date') or 'November 17, 2026'} at {a.get('due_time')}.",
@@ -131,6 +160,11 @@ DEFAULT_RESULTS = {
         "| Triceps pushdown | 3 × 12 | 25 kg | 60 s |\n\n"
         "[fitness/workout-routine.md#Workout routine > Legs day]\nWorkout routine > Legs day\n"
         "| Back squat | 4 × 6–8 | 80 kg | 3 min |\n| Leg press | 3 × 10–12 | 140 kg | 2 min |", "documents"),
+    "list_notes": lambda a: "fitness/workout-routine.md\nplans/japan-trip.md",
+    "read_note": lambda a: wrap_untrusted(BENCH_ROUTINE, "note"),
+    "create_note": lambda a: f"Create {a.get('path')}.",
+    "append_to_note": lambda a: f"Add to {a.get('path')}" + (f" ({a['section']})" if a.get("section") else "") + ".",
+    "update_section": lambda a: f"Update {a.get('path')} ({a.get('section')}).",
 }
 
 
@@ -257,6 +291,10 @@ class BenchContainer:
             _fake(real.name, real.description, real.tool_call_schema, as_text=False),
             group="documents", risk="medium", untrusted_output=True, read_only=True, parallel_safe=True,
         ))
+        # The note tools, faked with their real schemas and labels (owner_only included).
+        for spec in make_note_tools(vault=None):
+            self.tools.register(dataclasses.replace(
+                spec, tool=_fake(spec.name, spec.tool.description, spec.tool.tool_call_schema, as_text=False)))
 
 
 # ---------------------------------------------------------------- LLM call accounting

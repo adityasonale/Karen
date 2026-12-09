@@ -85,3 +85,19 @@ def test_unscored_results_are_not_gated():
     del doc.metadata["score"]   # reranker off
     tool = make_search_documents(FakeRetriever([doc]), min_score=-8)
     assert "Bench press" in run(tool, {"speaker": {"relationship": "owner"}})
+
+
+def test_search_syncs_the_index_first():
+    order = []
+    retriever = FakeRetriever([push_day()])
+    retriever.search = lambda q, a: order.append("search") or [push_day()]
+    tool = make_search_documents(retriever, min_score=None, refresh=lambda: order.append("sync"))
+    run(tool, {"speaker": {"relationship": "owner"}})
+    assert order == ["sync", "search"]
+
+
+def test_a_failed_sync_still_searches():
+    def broken():
+        raise RuntimeError("qdrant hiccup")
+    tool = make_search_documents(FakeRetriever([push_day()]), min_score=None, refresh=broken)
+    assert "Bench press" in run(tool, {"speaker": {"relationship": "owner"}})

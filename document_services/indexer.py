@@ -18,6 +18,7 @@ always matches what's indexed. The collection's metadata records the embedding
 model and chunker settings; when they change, the collection is rebuilt.
 """
 import hashlib
+import threading
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -66,6 +67,8 @@ class DocumentIndex:
         self._chunk_tokens = chunk_tokens
         self._metadata = {"embed_model": embed_model, "embedding_dim": embedding_dim,
                           "chunker": CHUNKER_VERSION, "chunk_tokens": chunk_tokens}
+        # One sync at a time: startup, every search (search_documents) and every note change sync.
+        self._lock = threading.Lock()
 
     @property
     def collection(self) -> str:
@@ -73,6 +76,10 @@ class DocumentIndex:
 
     def sync(self, roots: dict[str, str]) -> SyncReport:
         """Bring the collection in line with the files under `roots` ({source name: folder})."""
+        with self._lock:
+            return self._sync(roots)
+
+    def _sync(self, roots: dict[str, str]) -> SyncReport:
         self._ensure_collection()
         report = SyncReport()
         indexed = self._indexed_files()
@@ -101,7 +108,9 @@ class DocumentIndex:
             self._client.delete(self._collection, points_selector=list(indexed[key][1]))
             report.removed.append(f"{key[0]}/{key[1]}")
 
-        logger.info("Document index synced: %d added, %d updated, %d removed, %d unchanged, "
+        changed = report.added or report.updated or report.removed or report.failed
+        # Runs before every search: quiet unless something changed.
+        (logger.info if changed else logger.debug)("Document index synced: %d added, %d updated, %d removed, %d unchanged, "
                     "%d failed, %d chunks embedded", len(report.added), len(report.updated),
                     len(report.removed), report.unchanged, len(report.failed), report.chunks_embedded)
         return report

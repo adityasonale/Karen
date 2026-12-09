@@ -71,6 +71,8 @@ This file holds only instructions and rules.
 - Permissions are enforced in code by the gate. A prompt rule is not a security boundary.
 - A tool that needs to know who is speaking takes it from graph state
   (`Annotated[dict, InjectedState]`, as `search_documents` does), never from a model argument.
+- Changes to the vault go only through `document_services/vault.py` (path checks, atomic write,
+  a git commit as "Karen", reindex). Tools that change the owner's things are `owner_only`.
 - Tool docstrings and return values are prompts the LLM reads; write errors it can act on.
 
 **LLM and prompts**

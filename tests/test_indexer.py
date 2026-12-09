@@ -198,3 +198,15 @@ def test_search_only_returns_what_the_speaker_may_see(client, collection, tmp_pa
     assert seen("guest") == {"public.md"}
     assert seen(None) == {"public.md"}
     assert seen("stranger") == {"public.md"}
+
+
+def test_a_note_karen_changes_is_searchable_right_away(client, collection, vault):
+    from document_services.vault import Vault
+    index = make_index(client, collection)
+    roots = {"vault": str(vault)}
+    index.sync(roots)
+    notes = Vault(str(vault), on_change=lambda: index.sync(roots))   # as core/container.py wires it
+    notes.append("fitness/routine.md", "Hip thrust 3 x 10 at 90 kg.", section="Legs day")
+    retriever = HybridRetriever(client, fake_embed, collection, k=1, retrieval_k=5)
+    top = retriever.search("hip thrust", visible_access("owner"))[0]
+    assert top.metadata["heading_path"] == "Routine > Legs day" and "Hip thrust" in top.page_content

@@ -196,3 +196,7 @@ Open work: `docs/backlog.md`.
   with the reranker: hit@1 0.87, hit@5 1.00, MRR 0.91. The -8 reranker cutoff dropped 4/23
   answerable questions (ms-marco scores overlap: -11.1 vs -11.2), so it's off and the model judges
   the passages; 6 new bench cases (no-match, injection in a note, guest) pass 18/18.
+- **Karen edits notes (personal knowledge, step 5).** `list_notes`, `read_note`, `create_note`,
+  `append_to_note`, `update_section` over the vault (`document_services/vault.py`): paths stay
+  inside, writes are atomic, each change is a git commit by "Karen" and reindexed. Reads follow
+  `access`; changes are `owner_only` (new ToolSpec flag). No file watcher: search syncs first.
